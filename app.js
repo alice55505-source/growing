@@ -415,7 +415,7 @@ function chRange(a, b) {
   return a === b ? `${ba} ${ca}` : ba === bb ? `${ba} ${ca}–${cb}` : `${ba} ${ca} – ${bb} ${cb}`;
 }
 const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
-// 一年一遍：沒有開始日期，從「讀到哪」接下去；每天的份量照一年 365 天平均切
+// 不設每日份量：從「讀到哪」接下去，列出接下來的章，讀幾章都可以
 function trackDay(k) {
   const [, name, from, to] = TRACKS.find(t => t[0] === k);
   const len = to - from, t = db.bp[k];
@@ -425,11 +425,15 @@ function trackDay(k) {
     t.date = today(); save();
   }
   const start = t.pos;
-  const n = Math.min(364, Math.floor((start - from) * 365 / len));
-  const end = start >= to ? start - 1 : Math.max(start, Math.min(to, from + Math.ceil((n + 1) * len / 365)) - 1);
-  let done = 0; for (let i = start; i <= end; i++) if (read.has(i)) done++;
-  return { k, name, from, to, len, day: n + 1, start, end, quota: end - start + 1, done, finished: start >= to };
+  let last = start - 1; for (let i = start; i < to; i++) if (read.has(i)) last = i;
+  const end = start >= to ? start - 1 : Math.min(to - 1, Math.max(start + 4, last + 2));   // 至少列 5 章，讀到哪就再往後多列
+  const td = bpToday();
+  const done = td.filter(i => i >= from && i < to).length;
+  let next = start; while (next < to && read.has(next)) next++;
+  return { k, name, from, to, len, start, end, next, quota: end - start + 1, done, finished: next >= to };
 }
+// 今天勾讀完的章
+function bpToday() { const d = db.bp.td; return d && d.d === today() ? d.c : []; }
 function ring(pct, label, cls = '') {
   const C = 2 * Math.PI * 22;
   return `<div class="ring2 ${cls}"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" class="bg"/><circle cx="26" cy="26" r="22" class="fg"
@@ -440,17 +444,17 @@ function bibleCard() {
   const s = streak('bible');
   const ts = TRACKS.map(([k]) => trackDay(k));
   const read = new Set(db.bp.read);
-  const done = ts.reduce((a, t) => a + t.done, 0), quota = ts.reduce((a, t) => a + Math.max(0, t.quota), 0);
+  const done = bpToday().length;
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.bible}</span>
-      <div class="task-t">讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">一年一遍 · 今日 ${done} / ${quota} 章</div></div>
+      <div class="task-t">讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${done ? `今日讀了 ${done} 章` : '從讀到的地方接下去'}</div></div>
       <button class="status" data-act="toggle" data-key="bible" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     <div class="bp-stats">
       ${ts.map(t => { const n = db.bp.read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
-      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍' : `進度第 ${t.day} 天`}</div></div></div>`; }).join('')}
+      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍' : `下一章 ${chName(t.next)}`}</div></div></div>`; }).join('')}
     </div>
     ${ts.map(t => {
       const rows = [];
@@ -459,7 +463,7 @@ function bibleCard() {
           <button class="ch-check" data-act="ch" data-v="${i}" aria-label="讀完">${SVG.check}</button>
           <button class="ch-open" data-act="ch-open" data-v="${i}">${chName(i)}<span>›</span></button>
         </div>`);
-      return `<div class="ch-group"><div class="lbl">${t.name}　${t.done} / ${t.quota}</div><div class="ch-list">${rows.join('') || `<div class="muted small">${t.name}已讀完一遍，可在「設定進度」重新指定</div>`}</div></div>`;
+      return `<div class="ch-group"><div class="lbl">${t.name}${t.done ? `　今日 ${t.done} 章` : ''}</div><div class="ch-list">${rows.join('') || `<div class="muted small">${t.name}已讀完一遍，可在「設定進度」重新指定</div>`}</div></div>`;
     }).join('')}
     <details class="fold-in mr-set">
       <summary>設定進度</summary>
@@ -477,15 +481,18 @@ function bibleCard() {
   </section>`;
 }
 function checkBibleDone() {
-  const ts = TRACKS.map(([k]) => trackDay(k));
-  if (ts.every(t => t.done >= t.quota) && !todayEntry('bible')) {
-    db.bible.push({ id: uid(), date: today(), progress: ts.filter(t => t.quota > 0).map(t => chRange(t.start, t.end)).join('；'), word: '' });
-    toast('今日讀經完成');
-  }
+  // 今天有讀任何一章就算讀經打卡
+  const c = bpToday().slice().sort((a, b) => a - b);
+  const e = todayEntry('bible');
+  const prog = c.length ? chRange(c[0], c[c.length - 1]) : '';
+  if (c.length && !e) { db.bible.push({ id: uid(), date: today(), progress: prog, word: '', auto: 1 }); toast('今日讀經打卡'); }
+  else if (e && e.auto) { if (c.length) e.progress = prog; else db.bible = db.bible.filter(x => x !== e); }
 }
 function readChapter(i, force) {
   const set = new Set(db.bp.read);
-  if (set.has(i) && !force) set.delete(i); else set.add(i);
+  const t = today(); if (!db.bp.td || db.bp.td.d !== t) db.bp.td = { d: t, c: [] };
+  if (set.has(i) && !force) { set.delete(i); db.bp.td.c = db.bp.td.c.filter(x => x !== i); }
+  else { set.add(i); if (!db.bp.td.c.includes(i)) db.bp.td.c.push(i); }
   db.bp.read = [...set];
   checkBibleDone();
   save();
