@@ -74,7 +74,8 @@ async function article(id) {
   const lines = decode(html.slice(start, end)
     .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, ''))
     .split('\n').map(s => s.trim()).filter(Boolean);
-  const cut = lines.findIndex(l => /^WEEK\s+\d+/i.test(l));
+  // 英文從「WEEK 8」或「Week Eight」那行開始
+  const cut = lines.findIndex(l => /^WEEK\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b/i.test(l));
   const zh = (cut > 0 ? lines.slice(0, cut) : lines).filter(l => !/^W\d+-d?\w+-(ch|en)$/i.test(l));
   const en = cut > 0 ? lines.slice(cut).filter(l => !/^W\d+-d?\w+-(ch|en)$/i.test(l)) : [];
   return { id, title, url: `${BLOG}/ymch130/${id}`, zh, en };
@@ -110,7 +111,7 @@ export async function onRequestGet(ctx) {
       id = idx.index[`${w}-${d}`];
     }
     if (!id) return json({ error: `找不到「${idx.series || series}」第${w}週${d ? '週' + '一二三四五六日'[d - 1] : '綱目'}`, series: idx.series }, 404);
-    const art = await cached(ctx, 'art:' + id, 7 * 86400, () => article(id));
+    const art = await cached(ctx, 'art2:' + id, 7 * 86400, () => article(id));
     return json({ series: idx.series, week: w, day: d, ...art });
   } catch (e) {
     return json({ error: '讀取失敗：' + e.message }, 502);

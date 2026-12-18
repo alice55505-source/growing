@@ -1073,7 +1073,7 @@ function blocksHtml(data, lang, limit) {
   return html;
 }
 
-const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr') || '{}');
+const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr2') || '{}');
 async function getMR(week, d) {
   const key = `${db.mr.series}|${week}|${d}`;
   const cache = mrCache();
@@ -1082,7 +1082,7 @@ async function getMR(week, d) {
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || '讀取失敗');
   const c2 = mrCache(); const keys = Object.keys(c2); if (keys.length > 40) delete c2[keys[0]];
-  c2[key] = data; localStorage.setItem(STORE + '-mr', JSON.stringify(c2));
+  c2[key] = data; localStorage.setItem(STORE + '-mr2', JSON.stringify(c2));
   return data;
 }
 
