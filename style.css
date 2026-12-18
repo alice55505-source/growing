@@ -581,3 +581,9 @@ dialog.guide{width:min(92vw,380px)}
 #bellDlg .bell-t b { font-size: 26px; }
 #bellDlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
 .bell-warn { color: var(--danger); }
+/* 加到主畫面 */
+#insDlg .ins-go { width: 100%; margin: 6px 0 12px; }
+#insDlg .ins-t { font-weight: 700; margin: 10px 0 4px; color: var(--primary); }
+#insDlg .ins-s { margin: 0 0 12px; padding-left: 1.4em; line-height: 1.9; }
+#insDlg .ins-ic { display: inline-block; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; margin-left: 2px; }
+#insDlg .btns { display: flex; justify-content: flex-end; }

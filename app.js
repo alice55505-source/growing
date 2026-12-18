@@ -1,4 +1,7 @@
 const PCATS_DEF = ['自己', '家人', '朋友', '聖徒', '小羊', '召會', '全台'];
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let bip = null;
 const VAPID_PUB = 'BCpU8i1kxhtpb2xN81FEUIjFA-J5XHoZ3Mq6XMqyZ6Vf4TzPkJkwjur5H075NrsDgbOuPWoWIGtRFQGwjJoqGXo';
 const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
 let pushLast = '', pushT = 0;
@@ -2035,7 +2038,10 @@ function showName() {
   document.title = n ? `${n}的屬靈打卡` : '屬靈打卡';
 }
 showName();
-if (!(db.name || '').trim()) document.getElementById('nameDlg').showModal();
+function startFlow() {
+  if (!(db.name || '').trim()) document.getElementById('nameDlg').showModal();
+  else if ((db.guided || 0) < 3) showGuide();
+}
 document.getElementById('nameDlg').addEventListener('cancel', e => e.preventDefault());
 document.getElementById('nameForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -2190,7 +2196,9 @@ document.getElementById('guideRow').addEventListener('click', e => {
   const b = e.target.closest('[data-guide]'); if (!b) return;
   document.getElementById('menu').close(); showGuide(b.dataset.guide || undefined);
 });
-if ((db.name || '').trim() && (db.guided || 0) < 3) showGuide();
+document.getElementById('guideRow').insertAdjacentHTML('afterbegin', '<button class="chip ghost" data-install>加到主畫面</button>');
+document.getElementById('guideRow').addEventListener('click', e => { if (e.target.closest('[data-install]')) { document.getElementById('menu').close(); showInstall(true); } });
+if (!standalone() && isMobile() && !db.installSeen) showInstall(); else startFlow();
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
@@ -2260,8 +2268,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 /* ---------- 提醒推播 ---------- */
 function bell(k) { const t = (db.rem || {})[k]; return `<button class="bell ${t ? 'on' : ''}" data-act="bell" data-key="${k}" aria-label="提醒">${BELL}${t ? `<b>${t}</b>` : ''}</button>`; }
 const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 function doneKeys() { const t = today(); return [...LOGS.map(l => l.key), 'pray'].filter(k => k === 'pray' ? db.prayLog.includes(t) : (db[k] && todayEntry(k))); }
 const opts = (n, v) => Array.from({ length: n }, (_, i) => `<option value="${String(i).padStart(2, '0')}" ${i === v ? 'selected' : ''}>${String(i).padStart(2, '0')}</option>`).join('');
 function openBell(k) {
@@ -2317,3 +2323,37 @@ function pushSyncSoon() {
   }, 1500);
 }
 if (db.rem && Object.keys(db.rem).length) pushSyncSoon();   // 開啟時同步一次（換日、換訂閱）
+
+/* ---------- 加到主畫面教學（依機型） ---------- */
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); bip = e; const b = document.getElementById('insBtn'); if (b) b.hidden = false; });
+addEventListener('appinstalled', () => { db.installSeen = 1; save(); const d = document.getElementById('insDlg'); if (d && d.open) d.close(); });
+function isMobile() { return isIOS() || /Android|Mobile/i.test(navigator.userAgent); }
+function installSteps() {
+  const ua = navigator.userAgent;
+  if (/Line\//i.test(ua)) return { t: '先用瀏覽器打開', s: isIOS() ? ['點右下角「分享」或右上「⋯」', '選「用 Safari 開啟」', '在 Safari 裡再點這個按鈕看下一步'] : ['點右上角「⋮」', '選「用其他應用程式開啟」→ Chrome', '在 Chrome 裡會再出現這個教學'] };
+  if (/FBAN|FBAV|Instagram|MicroMessenger/i.test(ua)) return { t: '先用瀏覽器打開', s: ['點右上角「⋯」', isIOS() ? '選「用 Safari 開啟」' : '選「用瀏覽器開啟」', '打開後會再出現這個教學'] };
+  if (isIOS()) {
+    if (/CriOS|FxiOS|EdgiOS/i.test(ua)) return { t: 'iPhone（Chrome）', s: ['點網址列右邊的「分享」<span class="ins-ic">⬆︎</span>', '往下滑，選「加入主畫面」', '按右上「新增」', '之後從主畫面的圖示打開'] };
+    return { t: 'iPhone（Safari）', s: ['點下方的「分享」<span class="ins-ic">⬆︎</span>（方框加箭頭）', '往下滑，選「加入主畫面」', '按右上「新增」', '之後從主畫面的圖示打開，才收得到提醒'] };
+  }
+  if (/SamsungBrowser/i.test(ua)) return { t: 'Samsung 網際網路', s: ['點右下角選單「≡」', '選「新增頁面至」→「主螢幕」', '按「新增」'] };
+  if (/Android/i.test(ua)) return { t: 'Android（Chrome）', s: ['點右上角「⋮」', '選「安裝應用程式」或「加到主畫面」', '按「安裝」'] };
+  return { t: '電腦', s: ['Chrome / Edge：點網址列右邊的「安裝」圖示', '或選單 →「投放、儲存及分享」→「安裝」'] };
+}
+function showInstall(manual) {
+  let d = document.getElementById('insDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'insDlg'; document.body.appendChild(d); }
+  const st = standalone(), x = installSteps();
+  d.innerHTML = st ? `<h3>已經是 App 了</h3><p class="muted small">你現在就是從主畫面打開的，不用再加。</p><div class="btns"><button class="btn" id="insOk">好</button></div>`
+    : `<h3>先存到桌面，變成 App</h3><p class="muted small">存到主畫面後，像 App 一樣全螢幕打開，也才能收提醒通知。</p>
+    <button class="btn ins-go" id="insBtn" ${bip ? '' : 'hidden'}>一鍵安裝</button>
+    <div class="ins-t">${x.t}</div><ol class="ins-s">${x.s.map(v => `<li>${v}</li>`).join('')}</ol>
+    ${isIOS() ? '<p class="muted small">注意：iPhone 主畫面的 App 和 Safari 資料是分開的，建議先加好，再從主畫面開始使用。</p>' : ''}
+    <div class="btns"><button class="btn ghost" id="insOk">${manual ? '關閉' : '之後再說'}</button></div>`;
+  d.showModal();
+  const done = () => { d.close(); if (!manual) { db.installSeen = 1; save(); startFlow(); } };
+  d.querySelector('#insOk').onclick = done;
+  d.oncancel = e => { e.preventDefault(); done(); };
+  const b = d.querySelector('#insBtn');
+  if (b) b.onclick = async () => { if (!bip) return; bip.prompt(); const r = await bip.userChoice; bip = null; b.hidden = true; if (r.outcome === 'accepted') done(); };
+}
