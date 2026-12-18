@@ -842,7 +842,7 @@ function noteHtml() {
 }
 document.addEventListener('input', ev => {
   const pn = ev.target.closest('[data-pr-note]');
-  if (pn) { const x = db.prayer.find(p => p.id === pn.dataset.prNote); if (x) { x.result = pn.value; save(); } return; }
+  if (pn) { const x = db.prayer.find(p => p.id === pn.dataset.prNote); if (x) { x.result = pn.value; x.noteDate = today(); save(); } return; }
   const t = ev.target.closest('[data-rn]'); if (!t) return;
   const c = hlCtx(); if (!c) return;
   const r = db.rnote[c.key] || (db.rnote[c.key] = { ...c.meta });
@@ -1096,7 +1096,7 @@ function mrBar() {
 
 /* ---------- 簿本 ---------- */
 function notebookView() {
-  const secs = [['week', '本週筆記'], ['land', '美地'], ['prophecy', '申言稿']];
+  const secs = [['week', '本週摸著'], ['land', '美地'], ['prophecy', '申言稿']];
   return `
   <h2 class="page-t">簿本</h2>
   <div class="seg big">${secs.map(([k, n]) => `<button data-act="nb-sec" data-key="${k}" class="${nbSec === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -1114,7 +1114,7 @@ function actsHtml(key, id) {
 }
 const isEditing = (key, id) => editing && editing.key === key && editing.id === id;
 
-/* 本週筆記：晨興、讀經、生命讀經、書報 */
+/* 本週摸著：晨興、讀經、生命讀經、書報、代禱 */
 function weekNotes() {
   const mon = mondayOf(new Date()); mon.setDate(mon.getDate() + nbWeek * 7);
   const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
@@ -1149,7 +1149,25 @@ function weekNotes() {
           ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${esc(touchText(e))}</div>` : ''}
         </div>`).join('')}
     </section>`;
-  }).join('')}`;
+  }).join('')}
+  ${weekPray(from, to)}`;
+}
+// 代禱：這週寫了摸著的事項
+function weekPray(from, to) {
+  const list = db.prayer.filter(x => (x.result || '').trim() && (x.noteDate || x.okDate || x.date) >= from && (x.noteDate || x.okDate || x.date) <= to)
+    .sort((a, b) => (a.noteDate || a.okDate || a.date).localeCompare(b.noteDate || b.okDate || b.date));
+  return `
+    <section class="card">
+      <div class="task-h">
+        <span class="task-ic">${SVG.prayer}</span>
+        <div class="task-t">代禱<div class="task-sub">${list.length ? `${list.length} 項有摸著` : '代禱事項寫了摸著，會出現在這裡'}</div></div>
+      </div>
+      ${list.map(x => `
+        <div class="entry">
+          <div class="meta"><span>${fmtDate(x.noteDate || x.okDate || x.date)} · ${esc([x.who, x.content].filter(Boolean).join('：'))}${x.answered ? '<span class="tag ok">已應允</span>' : ''}</span></div>
+          <div class="lbl">摸著</div><div class="word res">${esc(x.result)}</div>
+        </div>`).join('')}
+    </section>`;
 }
 
 // 某類讀物在這週的劃記＋筆記，依篇整理
