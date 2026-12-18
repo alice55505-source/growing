@@ -28,7 +28,7 @@ let current = localStorage.getItem(STORE + '-tab') || 'today';
 if (!TABS.some(t => t.key === current)) current = 'today';
 let editing = null;            // { key, id }
 let prayerFilter = 'wait';
-let mrOpt = { outline: false, lang: 'zh', expand: false };
+let mrOpt = { outline: false };
 let mrSeriesList = null;
 let keepScroll = false;
 let mrOff = 0;   // 晨興檢視：與今天相差幾天
@@ -45,6 +45,7 @@ function withDefaults(d) {
   if (!d.mr.anchor) d.mr.anchor = ymd(mondayOf(new Date()));
   delete d.mr.day;
   for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!d.hl || typeof d.hl !== 'object') d.hl = {};
   return d;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
@@ -162,57 +163,165 @@ function taskCard(l) {
 }
 
 /* ---------- 晨興聖言閱讀 ---------- */
+const PEN_COLORS = ['#f2c94c', '#6fbf73', '#5aa9e6', '#e88aa0', '#f0a04b', '#a98bd6'];
+const PEN_STYLES = [['marker', '螢光筆'], ['half', '半格螢光'], ['under', '底線'], ['wave', '波浪線']];
+const PEN_ALPHA = [0.25, 0.4, 0.55, 0.7];
+let pen = Object.assign({ c: 0, s: 'marker', a: 0.4 }, JSON.parse(localStorage.getItem(STORE + '-pen') || '{}'));
+let rd = { lang: 'zh', hl: false, data: null, title: '', date: null };
+
 function mrReader() {
   return `
   <div class="reader">
     <div class="seg-row">
       <span class="seg"><button data-act="mr-day" class="${!mrOpt.outline ? 'on' : ''}">本日</button><button data-act="mr-outline" class="${mrOpt.outline ? 'on' : ''}">綱目</button></span>
-      <span class="seg"><button data-act="mr-zh" class="${mrOpt.lang === 'zh' ? 'on' : ''}">中</button><button data-act="mr-en" class="${mrOpt.lang === 'en' ? 'on' : ''}">EN</button></span>
       <a class="seg-link" id="mrLink" href="${MR_URL}" target="_blank" rel="noopener">原文</a>
     </div>
-    <div id="mrBody" class="mr-body ${mrOpt.expand ? 'open' : ''}"><div class="muted small center">載入中…</div></div>
-    <button class="more" data-act="mr-expand" id="mrMore" hidden>${mrOpt.expand ? '收合' : '閱讀全文'}</button>
+    <div id="mrBody" class="mr-body"><div class="muted small center">載入中…</div></div>
+    <button class="more" data-act="rd-open" id="mrMore" hidden>閱讀全文</button>
   </div>`;
 }
 
-function mrParas(lines) {
-  return lines.map(l => {
-    const t = esc(l);
-    if (/^(晨興餧養|信息選讀|Morning Nourishment|Today'?s Reading)$/i.test(l)) return `<h4>${t}</h4>`;
-    if (/^(第.+週|WEEK\s+\d+)/i.test(l)) return `<div class="mr-day">${t}</div>`;
-    if (/^【週.】$/.test(l)) return `<h4>${t}</h4>`;
-    if (/^(參讀|Further Reading)/i.test(l)) return `<p class="ref">${t}</p>`;
-    if (/^[^\d壹貳參肆伍陸柒捌玖拾一二三四五六七八九十（(a-z][^『]{0,14}『|^[1-3]?\s?[A-Z][a-z]+\.?\s\d+:\d+/.test(l) && l.length < 260) return `<p class="verse">${t}</p>`;
-    return `<p>${t}</p>`;
-  }).join('');
+const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+function hlStyle(h) {
+  const col = PEN_COLORS[h.c] || PEN_COLORS[0];
+  if (h.s === 'half') return `background:linear-gradient(transparent 55%,${hexA(col, h.a)} 55%)`;
+  if (h.s === 'under') return `text-decoration:underline ${hexA(col, Math.min(1, h.a + .3))};text-decoration-thickness:3px;text-underline-offset:5px`;
+  if (h.s === 'wave') return `text-decoration:underline wavy ${hexA(col, Math.min(1, h.a + .3))};text-decoration-thickness:2px;text-underline-offset:5px`;
+  return `background:${hexA(col, h.a)}`;
+}
+
+// 把文章拆成段落區塊：{h:標題} 或 {p:內容, id, kind}
+function blocks(lines, lang) {
+  const out = []; let i = 0;
+  for (const l of lines) {
+    if (/^(第.+週.*週.|WEEK\s+\d+\s*[—-]\s*DAY\s*\d+)$/i.test(l)) continue;
+    if (/^(晨興餧養|信息選讀|Morning Nourishment|Today'?s Reading)$/i.test(l) || /^【週.】$/.test(l)) { out.push({ h: l }); continue; }
+    if (/^(詩歌|讀經|Hymns?|Scripture Reading)[:：]/i.test(l)) { out.push({ p: l, id: `${lang}-${i++}`, kind: 'meta' }); continue; }
+    const kind = /^(參讀|Further Reading)/i.test(l) ? 'ref'
+      : /^[^\d壹貳參肆伍陸柒捌玖拾一二三四五六七八九十（(a-z][^『]{0,14}『|^[1-3]?\s?[A-Z][a-z]+\.?\s\d+:\d+/.test(l) && l.length < 260 ? 'verse' : '';
+    out.push({ p: l, id: `${lang}-${i++}`, kind });
+  }
+  return out;
+}
+const hlKey = data => `${data.series}|${data.week}|${data.day}`;
+function blocksHtml(data, lang, limit) {
+  const marks = (db.hl[hlKey(data)] || {}).items || {};
+  const langs = lang === 'both' ? ['zh', 'en'] : [lang === 'en' && data.en && data.en.length ? 'en' : 'zh'];
+  let html = '';
+  for (const lg of langs) {
+    let bs = blocks(data[lg] || [], lg);
+    if (lang === 'both' && lg === 'en') html += '<div class="lang-sep">English</div>';
+    if (limit) bs = bs.slice(0, limit);
+    html += bs.map(b => b.h ? `<h4>${esc(b.h)}</h4>`
+      : `<div class="para ${b.kind}" data-pid="${b.id}"><span ${marks[b.id] ? `class="hl" style="${hlStyle(marks[b.id])}"` : ''}>${esc(b.p)}</span></div>`).join('');
+  }
+  return html;
+}
+
+const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr') || '{}');
+async function getMR(week, d) {
+  const key = `${db.mr.series}|${week}|${d}`;
+  const cache = mrCache();
+  if (cache[key]) return cache[key];
+  const r = await fetch(`api/mr?series=${encodeURIComponent(db.mr.series)}&w=${week}&d=${d}`);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || '讀取失敗');
+  const c2 = mrCache(); const keys = Object.keys(c2); if (keys.length > 40) delete c2[keys[0]];
+  c2[key] = data; localStorage.setItem(STORE + '-mr', JSON.stringify(c2));
+  return data;
 }
 
 async function loadMR() {
   const body = document.getElementById('mrBody');
-  const m = db.mr;
-  const at = mrAt(mrViewDate());
+  const date = mrViewDate();
+  const at = mrAt(date);
   const d = mrOpt.outline ? 0 : at.day;
-  const key = `${m.series}|${at.week}|${d}`;
-  const cache = JSON.parse(localStorage.getItem(STORE + '-mr') || '{}');
-  const show = data => {
-    if (!document.body.contains(body)) return;
-    const lines = mrOpt.lang === 'en' && data.en && data.en.length ? data.en : data.zh;
-    body.innerHTML = mrParas(lines);
-    document.getElementById('mrLink').href = data.url;
-    document.getElementById('mrMore').hidden = body.scrollHeight <= body.clientHeight + 4 && !mrOpt.expand;
-  };
-  if (cache[key]) return show(cache[key]);
   try {
-    const r = await fetch(`api/mr?series=${encodeURIComponent(m.series)}&w=${at.week}&d=${d}`);
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || '讀取失敗');
-    const keys = Object.keys(cache); if (keys.length > 40) delete cache[keys[0]];
-    cache[key] = data; localStorage.setItem(STORE + '-mr', JSON.stringify(cache));
-    show(data);
+    const data = await getMR(at.week, d);
+    if (!document.body.contains(body)) return;
+    rd.data = data; rd.date = ymd(date);
+    body.innerHTML = blocksHtml(data, 'zh', 4);
+    document.getElementById('mrLink').href = data.url;
+    document.getElementById('mrMore').hidden = false;
+    // 週標題（來自綱目第一行）
+    getMR(at.week, 0).then(o => { rd.title = (o.zh[0] || '').replace(/\s+/g, ' ').trim(); }).catch(() => {});
   } catch (e) {
     if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`;
   }
 }
+
+/* 全文閱讀（底部抽屜） */
+function openReader() {
+  if (!rd.data) return;
+  const dlg = document.getElementById('reader');
+  renderReader();
+  dlg.showModal();
+  dlg.querySelector('.rd-body').scrollTop = 0;
+}
+function renderReader() {
+  const dlg = document.getElementById('reader');
+  const data = rd.data;
+  const dt = parseYmd(rd.date);
+  const dayLabel = data.day === 0 ? '綱目' : dayName(data.day);
+  const n = Object.keys((db.hl[hlKey(data)] || {}).items || {}).length;
+  const scroll = dlg.querySelector('.rd-body') ? dlg.querySelector('.rd-body').scrollTop : 0;
+  dlg.innerHTML = `
+  <div class="rd-head">
+    <div class="grab"></div>
+    <div class="rd-t">晨興聖言・${dayLabel}（${dt.getMonth() + 1}/${dt.getDate()}）</div>
+    <div class="muted small">${esc(rd.title || `第${data.week}週`)}</div>
+    <div class="rd-row">
+      <span class="seg">${[['zh', '中文'], ['en', 'EN'], ['both', '中英']].map(([k, t]) => `<button data-rd="lang" data-v="${k}" class="${rd.lang === k ? 'on' : ''}">${t}</button>`).join('')}</span>
+      <button class="x" data-rd="close" aria-label="關閉">✕</button>
+    </div>
+  </div>
+  <div class="rd-body ${rd.hl ? 'hl-mode' : ''}">
+    <div class="pen card">
+      <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-rd="hl">✎ 畫重點模式 ${rd.hl ? '開啟（點段落劃記）' : '關閉'}</button>
+      <div class="muted small">已存 ${n} 處重點</div>
+      ${rd.hl ? `
+      <div class="pen-colors">${PEN_COLORS.map((c, i) => `<button data-rd="c" data-v="${i}" style="background:${c}" class="${pen.c === i ? 'on' : ''}" aria-label="顏色"></button>`).join('')}</div>
+      <div class="seg pen-styles">${PEN_STYLES.map(([k, t]) => `<button data-rd="s" data-v="${k}" class="${pen.s === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="pen-alpha"><span class="muted small">濃度</span>${PEN_ALPHA.map(a => `<button data-rd="a" data-v="${a}" class="${pen.a === a ? 'on' : ''}">${Math.round(a * 100)}%</button>`).join('')}
+        ${n ? '<button class="x sm" data-rd="clear" aria-label="清除全部重點">✕</button>' : ''}</div>` : ''}
+    </div>
+    ${blocksHtml(data, rd.lang)}
+    <a class="more ghost-link" href="${data.url}" target="_blank" rel="noopener">看原文</a>
+  </div>`;
+  dlg.querySelector('.rd-body').scrollTop = scroll;
+}
+
+function toggleHL(pid, text) {
+  const data = rd.data, k = hlKey(data);
+  const rec = db.hl[k] || (db.hl[k] = { date: rd.date, week: data.week, day: data.day, items: {} });
+  rec.date = rd.date;
+  const cur = rec.items[pid];
+  if (cur && cur.c === pen.c && cur.s === pen.s && cur.a === pen.a) delete rec.items[pid];
+  else rec.items[pid] = { c: pen.c, s: pen.s, a: pen.a, t: text };
+  if (!Object.keys(rec.items).length) delete db.hl[k];
+  save();
+}
+
+document.getElementById('reader').addEventListener('click', ev => {
+  const dlg = ev.currentTarget;
+  if (ev.target === dlg) return dlg.close();      // 點背景關閉
+  const b = ev.target.closest('[data-rd]');
+  if (b) {
+    const { rd: act, v } = b.dataset;
+    if (act === 'close') return dlg.close();
+    if (act === 'lang') rd.lang = v;
+    if (act === 'hl') rd.hl = !rd.hl;
+    if (act === 'c') pen.c = +v;
+    if (act === 's') pen.s = v;
+    if (act === 'a') pen.a = +v;
+    if (act === 'clear' && confirm('清除這篇所有重點？')) { delete db.hl[hlKey(rd.data)]; save(); }
+    localStorage.setItem(STORE + '-pen', JSON.stringify(pen));
+    return renderReader();
+  }
+  const p = ev.target.closest('.para');
+  if (p && rd.hl) { toggleHL(p.dataset.pid, p.textContent.trim()); renderReader(); }
+});
+document.getElementById('reader').addEventListener('close', () => { keepScroll = true; render(); });
 
 async function loadSeriesList() {
   if (mrSeriesList) return;
@@ -309,9 +418,18 @@ function weekNotes() {
           ${e.note ? `<div class="lbl">筆記</div><div class="word">${esc(e.note)}</div>` : ''}
           ${e.word ? `<div class="lbl">摸著</div><div class="word res">${esc(e.word)}</div>` : ''}
         </div>`).join('')}
+      ${l.key === 'morning' ? weekHL(from, to) : ''}
       ${!list.length && !isAdd ? '<div class="muted small pad0">這週還沒有紀錄</div>' : ''}
     </section>`;
   }).join('')}`;
+}
+
+function weekHL(from, to) {
+  const recs = Object.values(db.hl).filter(r => r.date >= from && r.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  if (!recs.length) return '';
+  return `<div class="hl-list"><div class="lbl">晨興聖言劃記</div>${recs.map(r => `
+    <div class="hl-day">${fmtDate(r.date)} · ${r.day === 0 ? '綱目' : dayName(r.day)}</div>
+    ${Object.values(r.items).map(h => `<div class="hl-item" style="border-color:${PEN_COLORS[h.c]}"><span style="${hlStyle(h)}">${esc(h.t)}</span></div>`).join('')}`).join('')}</div>`;
 }
 
 function logForm(l, e, weekStart) {
@@ -497,17 +615,15 @@ view.addEventListener('click', ev => {
   const { act, id, key } = b.dataset;
   if (act === 'mr-prev' || act === 'mr-next' || act === 'mr-today') {
     mrOff = act === 'mr-today' ? 0 : mrOff + (act === 'mr-next' ? 1 : -1);
-    mrOpt.expand = false; keepScroll = true; return render();
+    keepScroll = true; return render();
   }
   if (act === 'nb-sec') { nbSec = key; adding = null; editing = null; return render(); }
   if (act === 'nb-prev' || act === 'nb-next') { nbWeek = Math.min(0, nbWeek + (act === 'nb-next' ? 1 : -1)); adding = null; editing = null; keepScroll = true; return render(); }
   if (act === 'nb-add') { adding = key; editing = null; keepScroll = true; return render(); }
+  if (act === 'rd-open') return openReader();
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') mrOpt.outline = false;
     if (act === 'mr-outline') mrOpt.outline = true;
-    if (act === 'mr-zh') mrOpt.lang = 'zh';
-    if (act === 'mr-en') mrOpt.lang = 'en';
-    if (act === 'mr-expand') mrOpt.expand = !mrOpt.expand;
     keepScroll = true; return render();
   }
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }

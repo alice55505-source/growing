@@ -135,12 +135,9 @@ details.fold-in{margin-top:10px;padding-top:10px;border-top:1px solid var(--line
 .seg button.on{background:var(--primary);color:#fff}
 .seg-link{margin-left:auto;font-size:13px;color:var(--primary);text-decoration:none}
 .seg-link::after{content:" ›"}
-.mr-body{position:relative;max-height:300px;overflow:hidden;margin-top:12px}
+.mr-body{position:relative;max-height:340px;overflow:hidden;margin-top:12px}
 .mr-body.open{max-height:none}
 .mr-body:not(.open)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:80px;background:linear-gradient(rgba(255,255,255,0),#fff)}
-.mr-body p{margin:10px 0;font-size:16px;line-height:1.95;letter-spacing:.02em;font-weight:400}
-.mr-body p.verse{background:var(--primary-soft);color:#3b5a78;padding:12px 16px;border-radius:16px}
-.mr-body p.ref{font-size:13px;color:var(--muted)}
 .mr-body h4{font-size:13px;font-weight:500;letter-spacing:.3em;color:var(--primary);margin:16px 0 4px}
 .mr-body .mr-day{font-size:13px;letter-spacing:.15em;color:var(--muted)}
 .more{display:block;margin:6px auto 0;border:0;background:var(--primary);color:#fff;font-family:var(--sans);font-size:14px;letter-spacing:.15em;
@@ -192,3 +189,51 @@ details.proph[open] summary::after{transform:rotate(180deg)}
 .proph-acts{text-align:right;margin-top:10px}
 input[type=time]{width:100%;font-family:var(--sans);font-size:16px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);min-height:46px;-webkit-appearance:none;appearance:none}
 button.status{background:none;cursor:pointer;padding:0;color:inherit}
+
+/* 段落卡片 */
+.para{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:10px 0;font-size:16.5px;line-height:2;letter-spacing:.03em;color:#2c3a48}
+.para.verse{background:var(--primary-soft);border-color:transparent;color:#34506b}
+.para.ref,.para.meta{font-size:14px;color:var(--muted);background:#f8fafc;padding:10px 16px}
+.para .hl{border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:1px 0}
+.mr-body .para{margin:8px 0}
+.mr-body h4,.rd-body h4{font-size:14px;font-weight:500;letter-spacing:.15em;color:var(--primary);margin:20px 2px 4px}
+.mr-body h4:first-child{margin-top:6px}
+.lang-sep{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.3em;margin:26px 0 6px}
+.lang-sep::before,.lang-sep::after{content:"—";margin:0 10px;opacity:.5}
+
+/* 底部抽屜 */
+dialog.sheet{position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:640px;height:94vh;max-height:94vh;padding:0;border-radius:26px 26px 0 0;
+  background:#f3f6f9;display:flex;flex-direction:column;overflow:hidden}
+dialog.sheet:not([open]){display:none}
+dialog.sheet[open]{animation:up .28s ease}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.rd-head{padding:8px 20px 12px;background:#fff;border-bottom:1px solid var(--line)}
+.grab{width:42px;height:5px;border-radius:9px;background:#d5dde5;margin:0 auto 10px}
+.rd-t{font-size:20px;font-weight:500;letter-spacing:.06em}
+.rd-row{display:flex;align-items:center;gap:10px;margin-top:8px}
+.rd-row .seg button{padding:4px 14px}
+.x{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:14px;cursor:pointer}
+.x.sm{width:28px;height:28px;font-size:12px;margin-left:auto}
+.rd-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 16px calc(30px + env(safe-area-inset-bottom))}
+.pen{padding:16px;border-radius:20px}
+.pen-toggle{border:0;border-radius:99px;background:var(--primary-soft);color:var(--primary);font-family:var(--sans);font-size:14px;padding:8px 18px;cursor:pointer;letter-spacing:.05em}
+.pen-toggle.on{background:var(--primary);color:#fff}
+.pen .muted.small{margin-top:6px}
+.pen-colors{display:flex;gap:12px;margin:12px 0}
+.pen-colors button{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer}
+.pen-colors button.on{box-shadow:0 0 0 2px var(--ink)}
+.pen-styles{display:flex;width:100%}
+.pen-styles button{flex:1;padding:5px 0;font-size:13px}
+.pen-alpha{display:flex;align-items:center;gap:6px;margin-top:10px}
+.pen-alpha button{border:0;background:none;font-family:var(--sans);font-size:13px;color:var(--muted);padding:3px 8px;border-radius:99px;cursor:pointer}
+.pen-alpha button.on{background:var(--primary-soft);color:var(--primary)}
+.hl-mode .para{cursor:pointer;transition:transform .1s}
+.hl-mode .para:active{transform:scale(.99)}
+.ghost-link{display:block;width:max-content;margin:20px auto 0;text-decoration:none}
+
+/* 簿本劃記 */
+.hl-list{margin-top:10px;padding-top:6px;border-top:1px solid var(--line)}
+.hl-day{font-size:13px;color:var(--muted);margin:10px 0 4px}
+.hl-item{border-left:3px solid;padding:4px 0 4px 12px;margin:6px 0;font-size:15px;line-height:1.9}
+.hl-item span{-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.hl-list .lbl{font-size:12px;color:var(--muted);letter-spacing:.1em;margin-top:6px}
