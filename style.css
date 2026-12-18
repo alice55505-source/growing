@@ -380,3 +380,4 @@ dialog.sheet[open]{animation:up .28s ease}
 .bk-btns{display:flex;gap:8px;margin-top:6px}
 .bk-btns .btn{flex:none}
 .bk-btns .more{flex:1;margin-top:0}
+.bk-h{font-size:17px;font-weight:600;color:var(--primary);letter-spacing:.05em;margin:22px 4px 6px;line-height:1.6}

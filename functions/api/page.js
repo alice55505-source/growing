@@ -14,7 +14,7 @@ function tocLinks(body, base) {
     u.hash = '';
     const href = u.href, t = strip(m[2]).replace(/\s+/g, ' ').trim();
     if (!t || t.length > 80 || seen.has(href) || href === base) continue;
-    if (/^(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回目錄|回目录|目錄|目录|登入|登录|註冊|注册|more|next|prev|home)$/i.test(t)) continue;
+    if (/^(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|登入|登录|註冊|注册|more|next|prev|home)$/i.test(t)) continue;
     seen.add(href);
     const path = u.pathname.replace(/\d+/g, '#'), q = '?' + [...u.searchParams.keys()].sort().join('&');
     const dir = path.replace(/[^/]*$/, ''), ext = (path.match(/\.[a-z]+$/i) || [''])[0];
@@ -28,7 +28,9 @@ function tocLinks(body, base) {
 }
 
 function extract(html, base) {
-  const title = strip((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)/i) || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+  let title = strip((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)/i) || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+  // 去掉標題前的編號、後面的「丨目录」之類
+  title = title.replace(/^\d+\s*/, '').replace(/\s*[丨|｜\-–—_]\s*(目[录錄]|首[页頁]|目次)\s*$/, '').trim();
   let body = (html.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [, html])[1]
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|select|iframe)\b[\s\S]*?<\/\1>/gi, '');
@@ -43,7 +45,7 @@ function extract(html, base) {
       .split(/\n+/).map(t => t.trim()).filter(Boolean);
   }
   // 去掉上一章、下一章、目錄之類的導覽字
-  paras = paras.filter(t => !/^[\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回目錄|回目录|目錄|目录|書籤|书签|加入書架|加入书架)([\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回目錄|回目录|目錄|目录|書籤|书签))*[\s|｜·•<>《》«»←→]*$/.test(t));
+  paras = paras.filter(t => !/^[\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|書籤|书签|加入書架|加入书架)([\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|書籤|书签))*[\s|｜·•<>《》«»←→]*$/.test(t));
   return { title, paras, toc };
 }
 

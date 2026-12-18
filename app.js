@@ -312,6 +312,8 @@ async function openBook(id, ci) {
   const at = b.at != null && document.getElementById('bp-' + b.at);
   if (at) at.scrollIntoView({ block: 'center' }); else dlg.querySelector('.rd-body').scrollTop = 0;
 }
+// 短、沒有句讀的行當小標題
+const isHead = p => p.length <= 24 && !/[。，；？！、,.;?!」』”"）)]$/.test(p) && !/[。，；]/.test(p);
 function bookProgress(b) {
   return b.toc.length > 1 ? `${b.title}・${b.toc[b.ci].t}${b.at != null ? ` 第 ${b.at + 1} 段` : ''}` : `${b.title}${b.at != null ? ` 第 ${b.at + 1} 段` : ''}`;
 }
@@ -513,7 +515,7 @@ function renderText() {
       const ci = ts.ci, isCur = ci === bk.ci;
       title = N > 1 ? bk.toc[ci].t : bk.title;
       sub = (N > 1 ? `${bk.title}・第 ${ci + 1} / ${N} 章` : `共 ${d.paras.length} 段`) + '・點段落記錄讀到哪';
-      body = d.paras.map((p, i) => { const at = isCur && i === bk.at; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(p, hlList(marks['b' + i]), 'b' + i)}</span></div>`; }).join('')
+      body = d.paras.map((p, i) => { const at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(p)}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(p, hlList(marks['b' + i]), 'b' + i)}</span></div>`; }).join('')
         + (N > 1 ? `<div class="bk-nav">
             ${ci > 0 ? `<button class="btn ghost" data-ts="ch" data-v="${ci - 1}">‹ 上一章</button>` : '<span></span>'}
             <button class="btn ghost" data-ts="toc">目錄</button>
