@@ -386,3 +386,15 @@ dialog.sheet[open]{animation:up .28s ease}
 .bk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:#f8fafc}
 .bk-row b{font-weight:600;font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bk-row .chip{flex:none}
+.rd-tt{flex:1;min-width:0}
+.ol-btn{flex:none;align-self:flex-start;margin-top:4px;border:1.5px solid var(--primary);background:#fff;color:var(--primary);border-radius:999px;padding:5px 12px;font:600 14px var(--sans);letter-spacing:.1em;cursor:pointer}
+.ol-btn.on{background:var(--primary);color:#fff}
+.ol-pop{margin-top:10px;max-height:45vh;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:16px;background:#f8fafc;border:1px solid var(--line)}
+.ol-i{border:0;background:none;text-align:left;font:500 15px/1.5 var(--sans);color:#b0703f;padding:8px 10px;border-radius:10px;cursor:pointer}
+.ol-i:active{background:#fff}
+.ol-i.lv2{padding-left:24px;color:var(--ink);font-weight:400}
+.ol-i.lv3,.ol-i.lv4{padding-left:38px;color:var(--muted);font-weight:400;font-size:14px}
+.ol-toc{margin-top:6px}
+.bk-chips{display:flex;gap:6px;flex:none}
+.chip.ghost{background:#fff;border:1px solid var(--line)}
+select.ls-book{margin-bottom:12px}

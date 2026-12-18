@@ -64,12 +64,12 @@ function withDefaults(d) {
     }
     delete t.start;
   }
-  d.ls = Object.assign({ b: 1, m: 1 }, d.ls);
-  if (!d.ls.anchor) {   // 舊版用開始日期 → 換成「本週第幾篇」
-    if (d.ls.start) { const w = Math.max(0, Math.floor((mondayOf(new Date()) - mondayOf(parseYmd(d.ls.start))) / 6048e5)); d.ls.m += 2 * w; }
-    d.ls.anchor = ymd(mondayOf(new Date()));
-  }
-  delete d.ls.start;
+  d.ls = Object.assign({ b: 1, m: 1, at: null }, d.ls);
+  // 舊版依日期／每週自動往後 → 換成「讀到哪一篇」
+  if (d.ls.start) { d.ls.m += 2 * Math.max(0, Math.floor((mondayOf(new Date()) - mondayOf(parseYmd(d.ls.start))) / 6048e5)); }
+  if (d.ls.anchor) { d.ls.m += 2 * Math.max(0, Math.round((mondayOf(new Date()) - parseYmd(d.ls.anchor)) / 6048e5)); }
+  delete d.ls.start; delete d.ls.anchor;
+  if (!d.ls.titles) d.ls.titles = {};
   return d;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
@@ -133,7 +133,6 @@ function render() {
   v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : notebookView();
   if (document.getElementById('mrBody')) loadMR();
   if (document.getElementById('landVerse')) loadLandVerse();
-  if (document.getElementById('lsTitle0')) loadLS();
   if (!keepScroll) window.scrollTo(0, 0);
   keepScroll = false;
 }
@@ -313,6 +312,11 @@ function zhNum(n) {
   if (n < 100) return d[Math.floor(n / 10)] + '十' + (n % 10 ? d[n % 10] : '');
   return String(n);
 }
+function lsCheckin(d) {
+  const progress = `${d.book} ${d.title}`;
+  const e = todayEntry('lifestudy');
+  if (e) e.progress = progress; else { db.lifestudy.push({ id: uid(), date: today(), progress, word: '' }); toast('打卡完成'); }
+}
 function bookProgress(b) {
   return b.toc.length > 1 ? `${b.title}・${b.toc[b.ci].t}${b.at != null ? ` 第 ${b.at + 1} 段` : ''}` : `${b.title}${b.at != null ? ` 第 ${b.at + 1} 段` : ''}`;
 }
@@ -429,32 +433,22 @@ function readChapter(i, force) {
 }
 
 /* ---------- 生命讀經 ---------- */
-// 一週兩篇：設定時那週讀第 m、m+1 篇，之後每週往後兩篇
-function lsWeekFirst() { return db.ls.m + 2 * Math.max(0, Math.floor(daysBetween(db.ls.anchor, ymd(mondayOf(new Date()))) / 7)); }
+// 像書報一樣：選卷、選篇，記錄讀到哪一篇、哪一段
 const lsRead = () => db.ls.read || (db.ls.read = []);
+const lsName = b => BOOKS[b - 1][0];
 function lifeCard() {
   const e = todayEntry('lifestudy');
   const s = streak('lifestudy');
-  const m = lsWeekFirst();
+  const { b, m } = db.ls, t = db.ls.titles[`${b}_${m}`];
+  const started = lsRead().length || db.ls.at != null;
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.lifestudy}</span>
-      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub" id="lsSub">${esc(BOOKS[db.ls.b - 1][0])}生命讀經 · 本週 第 ${m}、${m + 1} 篇</div></div>
+      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${esc(lsName(b))}生命讀經</div></div>
       <button class="status" data-act="toggle" data-key="lifestudy" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
-    ${[0, 1].map(i => `<button class="ls-open" data-act="ls-open" data-v="${m + i}"><span class="ls-ck" id="lsCk${i}"></span><span id="lsTitle${i}">第 ${m + i} 篇 載入中…</span><span>›</span></button>`).join('')}
-    <details class="fold-in mr-set">
-      <summary>設定進度</summary>
-      <form id="lsForm">
-        <div class="row">
-          <div><label class="f">書卷</label><select name="b">${BOOKS.map(([b], i) => `<option value="${i + 1}" ${db.ls.b === i + 1 ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
-          <div><label class="f">本週從第幾篇</label><input type="number" name="m" min="1" max="200" value="${m}" inputmode="numeric" required></div>
-        </div>
-        <p class="muted small">本週讀這篇和下一篇，之後每週自動往後兩篇。</p>
-        <div class="btns"><button class="btn" type="submit">儲存</button></div>
-      </form>
-    </details>
+    <div class="bk-row"><b>${t ? esc(t) : `第${zhNum(m)}篇`}</b><span class="bk-chips"><button class="chip ghost" data-act="ls-toc">目錄</button><button class="chip" data-act="ls-open">${started ? '繼續讀' : '開始讀'}</button></span></div>
   </section>`;
 }
 async function getJSON(url, cacheKey) {
@@ -466,18 +460,21 @@ async function getJSON(url, cacheKey) {
   c2[cacheKey] = d; try { localStorage.setItem(STORE + '-txt', JSON.stringify(c2)); } catch (e) {}
   return d;
 }
-const getLS = m => getJSON(`api/ls?b=${db.ls.b}&m=${m}`, `ls${db.ls.b}_${m}`);
-function loadLS() {
-  const m = lsWeekFirst();
-  [0, 1].forEach(async i => {
-    const el = document.getElementById('lsTitle' + i);
-    try {
-      const d = await getLS(m + i);
-      if (!document.body.contains(el)) return;
-      el.textContent = `${d.book} ${d.m}・${d.title}`;
-      if (lsRead().includes(`${d.b}_${d.m}`)) { el.parentNode.classList.add('read'); document.getElementById('lsCk' + i).innerHTML = SVG.check; }
-    } catch (e) { if (document.body.contains(el)) el.textContent = navigator.onLine ? e.message : '離線中，無法載入'; }
-  });
+const getLS = (b, m) => getJSON(`api/ls?b=${b}&m=${m}`, `ls${b}_${m}`).then(d => { if (db.ls.titles[`${d.b}_${d.m}`] !== d.title) { db.ls.titles[`${d.b}_${d.m}`] = d.title; save(); } return d; });
+const getLSToc = b => getJSON(`api/ls?b=${b}&toc=1`, `lstoc${b}`);
+async function openLSToc(b) {
+  ts = { kind: 'ls', view: 'toc', tb: b || db.ls.b, data: null };
+  const dlg = document.getElementById('textSheet');
+  if (!dlg.open) dlg.showModal();
+  dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">生命讀經目錄</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
+  try { ts.data = await getLSToc(ts.tb); } catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; return; }
+  renderText();
+  const cur = document.getElementById('toc-' + (db.ls.m - 1)); if (cur && ts.tb === db.ls.b) cur.scrollIntoView({ block: 'center' });
+}
+function openLS(b, m) {
+  if (b !== db.ls.b || m !== db.ls.m) Object.assign(db.ls, { b, m, at: null });
+  save();
+  openText('ls', { b, m });
 }
 
 /* ---------- 經文／生命讀經 全文 ---------- */
@@ -487,8 +484,13 @@ function openText(kind, arg) {
   const dlg = document.getElementById('textSheet');
   dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"></div>`;
   dlg.showModal();
-  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}`, `bv2-${arg}`) : getLS(arg))
-    .then(d => { ts.data = d; renderText(); })
+  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}`, `bv2-${arg}`) : getLS(arg.b, arg.m))
+    .then(d => {
+      if (kind === 'ls' && (d.b !== db.ls.b || d.m !== db.ls.m) && db.ls.b === arg.b && db.ls.m === arg.m) { db.ls.b = d.b; db.ls.m = d.m; save(); }   // 跨到下一卷
+      ts.data = d; renderText();
+      const at = kind === 'ls' && db.ls.at != null && document.getElementById('bp-' + db.ls.at);
+      if (at) at.scrollIntoView({ block: 'center' });
+    })
     .catch(e => { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; });
 }
 function renderText() {
@@ -513,7 +515,7 @@ function renderText() {
     } else {
       const ci = ts.ci, isCur = ci === bk.ci;
       title = N > 1 ? bk.toc[ci].t : bk.title;
-      sub = (N > 1 ? `${bk.title}・第 ${ci + 1} / ${N} 篇` : `共 ${d.paras.length} 段`) + '・點段落記錄讀到哪';
+      sub = (N > 1 ? `${bk.title}・第 ${ci + 1} / ${N} 篇` : `共 ${d.paras.length} 段`);
       body = d.paras.map((p, i) => { const at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; }).join('')
         + (N > 1 ? `<div class="bk-nav">
             ${ci > 0 ? `<button class="btn ghost" data-ts="ch" data-v="${ci - 1}">‹ 上一篇</button>` : '<span></span>'}
@@ -522,14 +524,40 @@ function renderText() {
           </div>` : `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`);
       done = null;
     }
+  } else if (ts.view === 'toc') {
+    const b = ts.tb;
+    title = '生命讀經目錄'; sub = `${d.book || lsName(b) + '生命讀經'}・共 ${d.total} 篇`;
+    body = `<select class="ls-book" data-ts-book>${BOOKS.map(([n], i) => `<option value="${i + 1}" ${b === i + 1 ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <div class="toc">${Array.from({ length: d.total }, (_, i) => { const m = i + 1, k = `${b}_${m}`, dn = lsRead().includes(k), cur = b === db.ls.b && m === db.ls.m, t = db.ls.titles[k];
+        return `<button class="toc-i ${dn ? 'done' : ''} ${cur ? 'cur' : ''}" id="toc-${i}" data-ts="lsm" data-v="${m}">
+          <span class="ls-ck">${dn ? SVG.check : ''}</span><span class="toc-n">第${zhNum(m)}篇</span><span class="toc-t">${t ? esc(t.replace(/^第.{1,6}篇\s*/, '')) : ''}</span>${cur ? '<span class="bk-flag">讀到這</span>' : ''}</button>`; }).join('')}</div>`;
+    done = null;
   } else {
-    title = d.title; sub = `${d.book} · ${d.m} / ${d.total}`;
-    body = d.blocks.map((x, i) => x.h ? `<h4 class="lv${x.lv}">${esc(x.h)}</h4>` : `<div class="para ${/^讀經[:：]/.test(x.p) ? 'meta' : ''}" data-pid="p${i}"><span class="tx">${hlText(x.p, hlList(marks['p' + i]), 'p' + i)}</span></div>`).join('');
-    done = lsRead().includes(`${d.b}_${d.m}`);
+    const isCur = d.b === db.ls.b && d.m === db.ls.m;
+    title = d.title; sub = `${d.book}・第 ${d.m} / ${d.total} 篇`;
+    body = d.blocks.map((x, i) => { if (x.h) return `<h4 class="lv${x.lv}" id="bp-${i}">${esc(x.h)}</h4>`; const at = isCur && i === db.ls.at;
+      return `<div class="para bk-p ${/^讀經[:：]/.test(x.p) ? 'meta' : ''} ${at ? 'at' : ''}" id="bp-${i}" data-pid="p${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(x.p, hlList(marks['p' + i]), 'p' + i)}</span></div>`; }).join('')
+      + `<div class="bk-nav">
+          ${d.m > 1 ? `<button class="btn ghost" data-ts="lsm" data-v="${d.m - 1}">‹ 上一篇</button>` : '<span></span>'}
+          <button class="btn ghost" data-ts="lstoc">目錄</button>
+          <button class="btn" data-ts="lsnext">${lsRead().includes(`${d.b}_${d.m}`) ? '下一篇 ›' : '讀完・下一篇 ›'}</button>
+        </div>`;
+    done = null;
+  }
+  // 綱目：這篇的小標題（點了跳過去）＋全書目錄
+  const hasOl = ts.view !== 'toc' && (ts.kind === 'book' || ts.kind === 'ls');
+  let ol = '';
+  if (hasOl && ts.ol) {
+    const heads = ts.kind === 'book' ? d.paras.map((p, i) => isHead(p) ? [i, unHead(p)] : null).filter(Boolean)
+      : d.blocks.map((x, i) => x.h ? [i, x.h, x.lv] : null).filter(Boolean);
+    const multi = ts.kind === 'ls' || bookFix(shelf().find(x => x.id === ts.arg)).toc.length > 1;
+    ol = `<div class="ol-pop">${heads.map(([i, h, lv]) => `<button class="ol-i lv${lv || 1}" data-ts="jump" data-v="${i}">${esc(h)}</button>`).join('') || '<div class="muted small">這篇沒有小標題</div>'}
+      ${multi ? `<button class="btn ghost ol-toc" data-ts="${ts.kind === 'ls' ? 'lstoc' : 'toc'}">全書目錄</button>` : ''}</div>`;
   }
   dlg.innerHTML = `
   <div class="rd-head"><div class="grab"></div>
-    <div class="rd-row"><div><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><button class="x" data-ts="close" aria-label="關閉">✕</button></div>
+    <div class="rd-row">${hasOl ? `<button class="ol-btn ${ts.ol ? 'on' : ''}" data-ts="ol">綱目</button>` : ''}<div class="rd-tt"><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><button class="x" data-ts="close" aria-label="關閉">✕</button></div>
+    ${ol}
     ${ts.view === 'toc' ? '' : penHtml()}
   </div>
   <div class="rd-body ${pm ? 'pm' : ''}">${body}
@@ -551,11 +579,32 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     b.insertAdjacentHTML('beforeend', `<button class="bk-mark" data-ts="bm" data-v="${b.dataset.v}">📍 讀到這裡</button>`);
     return;
   }
+  if (b.dataset.ts === 'lstoc') return openLSToc(ts.data && ts.data.b);
+  if (b.dataset.ts === 'ol') { ts.ol = !ts.ol; const y = dlg.querySelector('.rd-body').scrollTop; renderText(); dlg.querySelector('.rd-body').scrollTop = y; return; }
+  if (b.dataset.ts === 'jump') {
+    const i = b.dataset.v; ts.ol = false; const y = dlg.querySelector('.rd-body').scrollTop; renderText();
+    const body = dlg.querySelector('.rd-body'); body.scrollTop = y;
+    const el = document.getElementById('bp-' + i); if (el) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+    return;
+  }
+  if (b.dataset.ts === 'lsm') return openLS(ts.view === 'toc' ? ts.tb : ts.data.b, +b.dataset.v);
+  if (b.dataset.ts === 'lsnext') {
+    const d = ts.data, k = `${d.b}_${d.m}`;
+    if (!lsRead().includes(k)) lsRead().push(k);
+    lsCheckin(d);
+    return openLS(d.b, d.m + 1);   // 超過這卷的篇數，伺服器會接到下一卷
+  }
   if (b.dataset.ts === 'bm') {
-    if (ts.ci !== bookFix(shelf().find(x => x.id === ts.arg)).ci) shelf().find(x => x.id === ts.arg).ci = ts.ci;
     ev.stopPropagation();
-    const top = b.closest('.para').getBoundingClientRect().top, body = dlg.querySelector('.rd-body');
-    markBook(ts.arg, +b.dataset.v); renderText();
+    const top = b.closest('.para').getBoundingClientRect().top;
+    if (ts.kind === 'ls') {
+      Object.assign(db.ls, { b: ts.data.b, m: ts.data.m, at: +b.dataset.v });
+      lsCheckin(ts.data); save(); toast('已記錄讀到這裡');
+    } else {
+      if (ts.ci !== bookFix(shelf().find(x => x.id === ts.arg)).ci) shelf().find(x => x.id === ts.arg).ci = ts.ci;
+      markBook(ts.arg, +b.dataset.v);
+    }
+    renderText();
     const nb = dlg.querySelector('.rd-body'), el = document.getElementById('bp-' + b.dataset.v);
     nb.scrollTop += el.getBoundingClientRect().top - top;
     return;
@@ -589,14 +638,12 @@ document.getElementById('textSheet').addEventListener('click', ev => {
   if (b.dataset.ts === 'done' && ts.data) {
     if (ts.kind === 'bible') {
       if (!db.bp.read.includes(ts.arg)) readChapter(ts.arg, true);
-    } else {
-      const k = `${ts.data.b}_${ts.data.m}`;
-      if (!lsRead().includes(k)) lsRead().push(k);
-      if (!todayEntry('lifestudy')) { db.lifestudy.push({ id: uid(), date: today(), progress: `${ts.data.book} ${ts.data.title}`, word: '' }); toast('打卡完成'); }
-      save();
     }
     dlg.close();
   }
+});
+document.getElementById('textSheet').addEventListener('change', ev => {
+  if (ev.target.matches('[data-ts-book]')) openLSToc(+ev.target.value);
 });
 document.getElementById('textSheet').addEventListener('close', () => { hideBar(); keepScroll = true; render(); });
 
@@ -1335,10 +1382,6 @@ view.addEventListener('submit', ev => {
     save(); keepScroll = true; render(); toast('進度已更新'); return;
   }
   if (form.id === 'bkForm') { if (!bookBusy) addBook(f.url.trim()); return; }
-  if (form.id === 'lsForm') {
-    db.ls = { b: +f.b, m: Math.max(1, parseInt(f.m) || 1), anchor: ymd(mondayOf(new Date())), read: lsRead() };
-    save(); keepScroll = true; render(); toast('進度已更新'); return;
-  }
   if (form.id === 'mrForm') {
     db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())) };
     mrOff = 0;
@@ -1400,7 +1443,8 @@ view.addEventListener('click', ev => {
   if (act === 'rd-open') return openReader();
   if (act === 'ch') { readChapter(+b.dataset.v); keepScroll = true; return render(); }
   if (act === 'ch-open') return openText('bible', +b.dataset.v);
-  if (act === 'ls-open') return openText('ls', +b.dataset.v);
+  if (act === 'ls-open') return openLS(db.ls.b, db.ls.m);
+  if (act === 'ls-toc') return openLSToc();
   if (act === 'bk-open') return openBook(b.dataset.v);
   if (act === 'bk-toc') return openToc(b.dataset.v);
   if (act.startsWith('mr-')) {
