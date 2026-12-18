@@ -28,21 +28,24 @@ let prayerFilter = 'wait';
 let mrOpt = { outline: false, lang: 'zh', expand: false };
 let mrSeriesList = null;
 let keepScroll = false;
+let mrOff = 0;   // 晨興檢視：與今天相差幾天
 
 function load() {
   try { const d = JSON.parse(localStorage.getItem(STORE)); if (d) return withDefaults(d); } catch (e) {}
   return withDefaults({ morning: [], bible: [], lifestudy: [], books: [], prayer: [] });
 }
 function withDefaults(d) {
-  d.mr = Object.assign({ series: '', week: 1, day: 1 }, d.mr);
+  d.mr = Object.assign({ series: '', week: 1 }, d.mr);
+  if (!d.mr.anchor) d.mr.anchor = ymd(mondayOf(new Date()));
+  delete d.mr.day;
   if (!Array.isArray(d.prayLog)) d.prayLog = [];
   return d;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const pad = n => String(n).padStart(2, '0');
-const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function pad(n) { return String(n).padStart(2, '0'); }
+function ymd(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 const today = () => ymd(new Date());
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = s => { const [y, m, d] = s.split('-'); return `${+m}/${+d}（${'日一二三四五六'[new Date(y, m - 1, d).getDay()]}）`; };
@@ -60,15 +63,24 @@ function streak(key) {
 }
 
 /* 晨興進度 */
-function mrText() {
-  const m = db.mr;
-  return `${m.series ? m.series + ' ' : ''}第${m.week}週 週${DAYS[m.day - 1]}`;
+function mondayOf(d) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
 }
-function mrStep(n) {
+function parseYmd(s) { const [y, m, d] = s.split('-'); return new Date(y, m - 1, d); }
+// 某一天對應的晨興進度：週一~週六 → 1~6，主日 → 0（綱目）
+function mrAt(date) {
   const m = db.mr;
-  const i = Math.max(0, (m.week - 1) * 6 + (m.day - 1) + n);
-  m.week = Math.floor(i / 6) + 1; m.day = (i % 6) + 1;
+  const weeks = Math.round((mondayOf(date) - parseYmd(m.anchor)) / (7 * 864e5));
+  return { week: Math.max(1, m.week + weeks), day: date.getDay() };
 }
+const dayName = d => d === 0 ? '主日' : '週' + DAYS[d - 1];
+function mrText(date = new Date()) {
+  const { week, day } = mrAt(date);
+  return `${db.mr.series ? db.mr.series + ' ' : ''}第${week}週 ${dayName(day)}`;
+}
+function mrViewDate() { const d = new Date(); d.setDate(d.getDate() + mrOff); return d; }
 
 function toast(msg) {
   const t = document.createElement('div');
@@ -129,7 +141,7 @@ function taskCard(l) {
   const e = todayEntry(l.key);
   const isEdit = editing && editing.key === l.key && e && editing.id === e.id;
   const isMR = l.key === 'morning';
-  const sub = e && !isEdit ? (isMR ? '今日已完成 · 下方為下一次進度' : '今日已完成')
+  const sub = e && !isEdit ? '今日已完成'
     : isMR ? `晨興聖言 · ${esc(db.mr.series || '最新系列')}`
     : (lastEntry(l.key) ? '上次：' + esc(lastEntry(l.key).progress) : '尚未有紀錄');
   const s = streak(l.key);
@@ -196,8 +208,9 @@ function mrParas(lines) {
 async function loadMR() {
   const body = document.getElementById('mrBody');
   const m = db.mr;
-  const d = mrOpt.outline ? 0 : m.day;
-  const key = `${m.series}|${m.week}|${d}`;
+  const at = mrAt(mrViewDate());
+  const d = mrOpt.outline ? 0 : at.day;
+  const key = `${m.series}|${at.week}|${d}`;
   const cache = JSON.parse(localStorage.getItem(STORE + '-mr') || '{}');
   const show = data => {
     if (!document.body.contains(body)) return;
@@ -208,7 +221,7 @@ async function loadMR() {
   };
   if (cache[key]) return show(cache[key]);
   try {
-    const r = await fetch(`api/mr?series=${encodeURIComponent(m.series)}&w=${m.week}&d=${d}`);
+    const r = await fetch(`api/mr?series=${encodeURIComponent(m.series)}&w=${at.week}&d=${d}`);
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '讀取失敗');
     const keys = Object.keys(cache); if (keys.length > 40) delete cache[keys[0]];
@@ -289,37 +302,38 @@ function mrSetForm() {
       <form id="mrForm">
         <label class="f">系列</label>
         <select name="series" id="seriesSel">${seriesOptions()}</select>
-        <div class="row">
-          <div><label class="f">第幾週</label><input type="number" name="week" min="1" max="99" value="${m.week}" inputmode="numeric" required></div>
-          <div><label class="f">週幾</label><select name="day">${DAYS.map((d, i) => `<option value="${i + 1}" ${m.day === i + 1 ? 'selected' : ''}>週${d}</option>`).join('')}</select></div>
-        </div>
+        <label class="f">這週讀第幾週</label>
+        <input type="number" name="week" min="1" max="99" value="${mrAt(new Date()).week}" inputmode="numeric" required>
+        <p class="muted small">每天自動對應今天週幾，每週一自動進到下一週。</p>
         <div class="btns"><button class="btn" type="submit">儲存進度</button></div>
       </form>
     </details>`;
 }
 function mrBar() {
-  const m = db.mr;
+  const v = mrViewDate();
+  const at = mrAt(v);
+  const label = mrOff === 0 ? '今天' : `${v.getMonth() + 1}/${v.getDate()}`;
   return `
   <div class="mr-bar">
-    <button class="step sm" data-act="mr-prev" aria-label="上一天">‹</button>
-    <div class="mr-bar-t">第${m.week}週 · 週${DAYS[m.day - 1]}</div>
-    <button class="step sm" data-act="mr-next" aria-label="下一天">›</button>
+    <button class="step sm" data-act="mr-prev" aria-label="前一天">‹</button>
+    <div class="mr-bar-t"><small>${label}</small>第${at.week}週 · ${dayName(at.day)}</div>
+    <button class="step sm" data-act="mr-next" aria-label="後一天">›</button>
   </div>
+  ${mrOff ? '<button class="more ghost" data-act="mr-today">回到今天</button>' : ''}
   ${mrSetForm()}`;
 }
 
 function mrSettings() {
-  const m = db.mr;
+  const at = mrAt(new Date());
   return `
   <section class="card">
     <div class="card-t">晨興聖言進度</div>
     <div class="mr-now">
-      <button class="step" data-act="mr-prev" aria-label="上一天">‹</button>
-      <div><div class="muted small">${esc(m.series || '最新系列')}</div><div class="mr-val">第${m.week}週 · 週${DAYS[m.day - 1]}</div></div>
-      <button class="step" data-act="mr-next" aria-label="下一天">›</button>
+      <button class="step" data-act="wk-prev" aria-label="上一週">‹</button>
+      <div><div class="muted small">${esc(db.mr.series || '最新系列')}</div><div class="mr-val">本週：第${at.week}週</div><div class="muted small">今天 ${dayName(at.day)}</div></div>
+      <button class="step" data-act="wk-next" aria-label="下一週">›</button>
     </div>
     ${mrSetForm()}
-    <p class="muted small">打卡後進度會自動前進到下一天。</p>
   </section>`;
 }
 
@@ -375,11 +389,9 @@ function togglePill(key) {
   if (e) {
     if (e.word && !confirm('今天的打卡有寫摸著的話，取消打卡會一併刪除，確定？')) return;
     db[key] = db[key].filter(x => x.id !== e.id);
-    if (key === 'morning') { mrStep(-1); if (mrText() !== e.progress) mrStep(1); }
   } else {
     const progress = key === 'morning' ? mrText() : '';
     db[key].push({ id: uid(), date: t, progress, word: '' });
-    if (key === 'morning') mrStep(1);
     toast('打卡完成');
   }
   save();
@@ -387,7 +399,7 @@ function togglePill(key) {
 
 /* ================= 事件 ================= */
 function go(tab) {
-  current = tab; editing = null;
+  current = tab; editing = null; mrOff = 0;
   localStorage.setItem(STORE + '-tab', current);
   render();
 }
@@ -403,7 +415,8 @@ view.addEventListener('submit', ev => {
   const form = ev.target;
   const f = Object.fromEntries(new FormData(form));
   if (form.id === 'mrForm') {
-    db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), day: parseInt(f.day) || 1 };
+    db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())) };
+    mrOff = 0;
     save(); keepScroll = true; render(); toast('進度已更新');
     return;
   }
@@ -417,7 +430,6 @@ view.addEventListener('submit', ev => {
     toast('已儲存');
   } else {
     db[key].push({ id: uid(), ...rec });
-    if (key === 'morning' && rec.progress === mrText()) mrStep(1);
     toast(key === 'prayer' ? '已新增' : '打卡完成');
   }
   editing = null; save(); keepScroll = true; render();
@@ -431,7 +443,14 @@ view.addEventListener('click', ev => {
   const b = ev.target.closest('button[data-act]');
   if (!b) return;
   const { act, id, key } = b.dataset;
-  if (act === 'mr-prev' || act === 'mr-next') { mrStep(act === 'mr-next' ? 1 : -1); mrOpt.expand = false; save(); keepScroll = true; return render(); }
+  if (act === 'mr-prev' || act === 'mr-next' || act === 'mr-today') {
+    mrOff = act === 'mr-today' ? 0 : mrOff + (act === 'mr-next' ? 1 : -1);
+    mrOpt.expand = false; keepScroll = true; return render();
+  }
+  if (act === 'wk-prev' || act === 'wk-next') {
+    db.mr.week = Math.max(1, db.mr.week + (act === 'wk-next' ? 1 : -1));
+    save(); keepScroll = true; return render();
+  }
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') mrOpt.outline = false;
     if (act === 'mr-outline') mrOpt.outline = true;
