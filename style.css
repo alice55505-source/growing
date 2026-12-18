@@ -98,3 +98,18 @@ input[type=number],select{width:100%;font:inherit;font-size:16px;padding:10px 12
 select{background-image:linear-gradient(45deg,transparent 50%,var(--gold) 50%),linear-gradient(135deg,var(--gold) 50%,transparent 50%);
   background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat}
 input[type=number]:focus,select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
+.seg{display:flex;justify-content:space-between;margin:14px 0 6px}
+.seg span{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.seg button{border:0;background:transparent;font-family:var(--serif);font-size:13px;letter-spacing:.1em;color:var(--muted);padding:4px 14px;cursor:pointer}
+.seg button.on{background:var(--green);color:var(--paper)}
+.mr-body{position:relative;max-height:340px;overflow:hidden;padding-top:6px}
+.mr-body.open{max-height:none}
+.mr-body:not(.open)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(transparent,var(--paper))}
+.mr-body p{margin:10px 0;line-height:1.95;text-align:justify}
+.mr-body p.verse{color:var(--green);background:var(--gold-soft);padding:10px 14px;border-radius:3px;font-weight:500}
+.mr-body p.ref{font-size:14px;color:var(--muted)}
+.mr-body h4{font-size:14px;letter-spacing:.3em;color:var(--gold);font-weight:600;margin:18px 0 4px;text-align:center}
+.mr-body h4::before,.mr-body h4::after{content:"—";margin:0 8px;opacity:.6}
+.mr-body .mr-day{font-size:13px;letter-spacing:.2em;color:var(--muted);text-align:center}
+.mr-body .empty{padding:20px 0}
+.more{display:block;margin:4px auto 0;border:0;background:none;color:var(--gold);font-family:var(--serif);font-size:14px;letter-spacing:.2em;cursor:pointer;padding:6px 10px}

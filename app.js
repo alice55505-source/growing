@@ -13,6 +13,9 @@ let db = load();
 let current = localStorage.getItem(STORE + '-tab') || 'morning';
 let editingId = null;
 let prayerFilter = 'all';
+let mrOpt = { outline: false, lang: 'zh', expand: false };
+let mrSeriesList = null;
+let keepScroll = false;
 
 function load() {
   try {
@@ -39,17 +42,24 @@ function mrCard() {
   const m = db.mr;
   return `
   <div class="card mr">
-    <h2>晨興聖言 <a class="link" href="${MR_URL}" target="_blank" rel="noopener">閱讀原文 ›</a></h2>
+    <h2>晨興聖言 <a class="link" id="mrLink" href="${MR_URL}" target="_blank" rel="noopener">原文 ›</a></h2>
     <div class="mr-now">
       <button class="step" data-act="mr-prev" aria-label="上一天">‹</button>
-      <div><div class="mr-label">${esc(m.series || '我的進度')}</div><div class="mr-val">第${m.week}週　週${DAYS[m.day - 1]}</div></div>
+      <div><div class="mr-label" id="mrSeries">${esc(m.series || '最新系列')}</div><div class="mr-val">第${m.week}週　週${DAYS[m.day - 1]}</div></div>
       <button class="step" data-act="mr-next" aria-label="下一天">›</button>
     </div>
+    <div class="seg">
+      <span><button data-act="mr-day" class="${!mrOpt.outline ? 'on' : ''}">本日</button><button data-act="mr-outline" class="${mrOpt.outline ? 'on' : ''}">本週綱目</button></span>
+      <span><button data-act="mr-zh" class="${mrOpt.lang === 'zh' ? 'on' : ''}">中</button><button data-act="mr-en" class="${mrOpt.lang === 'en' ? 'on' : ''}">EN</button></span>
+    </div>
+    <div id="mrBody" class="mr-body ${mrOpt.expand ? 'open' : ''}"><div class="empty">載入中…</div></div>
+    <button class="more" data-act="mr-expand" id="mrMore" hidden>${mrOpt.expand ? '收合 ▴' : '展開全文 ▾'}</button>
     <details class="mr-set">
       <summary>設定進度</summary>
       <form id="mrForm">
-        <label class="f">系列名稱（可留空）</label>
-        <input type="text" name="series" value="${esc(m.series)}" placeholder="例：2026 冬季訓練">
+        <label class="f">系列名稱（留空＝最新系列）</label>
+        <input type="text" name="series" list="seriesList" value="${esc(m.series)}" placeholder="例：亞伯拉罕、以撒、雅各的神">
+        <datalist id="seriesList">${(mrSeriesList || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
         <div class="row">
           <div><label class="f">第幾週</label><input type="number" name="week" min="1" max="99" value="${m.week}" required></div>
           <div><label class="f">週幾</label><select name="day">${DAYS.map((d, i) => `<option value="${i + 1}" ${m.day === i + 1 ? 'selected' : ''}>週${d}</option>`).join('')}</select></div>
@@ -59,6 +69,57 @@ function mrCard() {
     </details>
   </div>`;
 }
+
+function mrParas(lines) {
+  return lines.map(l => {
+    const t = esc(l);
+    if (/^(晨興餧養|信息選讀|Morning Nourishment|Today'?s Reading)$/i.test(l)) return `<h4>${t}</h4>`;
+    if (/^(第.+週|WEEK\s+\d+)/i.test(l)) return `<div class="mr-day">${t}</div>`;
+    if (/^【週.】$/.test(l)) return `<h4>${t}</h4>`;
+    if (/^(參讀|Further Reading)/i.test(l)) return `<p class="ref">${t}</p>`;
+    if (/^[^\d壹貳參肆伍陸柒捌玖拾一二三四五六七八九十（(a-z][^『]{0,14}『|^[1-3]?\s?[A-Z][a-z]+\.?\s\d+:\d+/.test(l) && l.length < 260) return `<p class="verse">${t}</p>`;
+    return `<p>${t}</p>`;
+  }).join('');
+}
+
+async function loadMR() {
+  const body = document.getElementById('mrBody');
+  if (!body) return;
+  const m = db.mr;
+  const d = mrOpt.outline ? 0 : m.day;
+  const key = `${m.series}|${m.week}|${d}`;
+  const cache = JSON.parse(localStorage.getItem(STORE + '-mr') || '{}');
+  const show = data => {
+    if (!document.body.contains(body)) return;
+    const lines = mrOpt.lang === 'en' && data.en && data.en.length ? data.en : data.zh;
+    body.innerHTML = mrParas(lines);
+    document.getElementById('mrLink').href = data.url;
+    if (!m.series && data.series) document.getElementById('mrSeries').textContent = data.series;
+    document.getElementById('mrMore').hidden = body.scrollHeight <= body.clientHeight + 4 && !mrOpt.expand;
+  };
+  if (cache[key]) return show(cache[key]);
+  try {
+    const r = await fetch(`api/mr?series=${encodeURIComponent(m.series)}&w=${m.week}&d=${d}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || '讀取失敗');
+    const keys = Object.keys(cache); if (keys.length > 40) delete cache[keys[0]];
+    cache[key] = data; localStorage.setItem(STORE + '-mr', JSON.stringify(cache));
+    show(data);
+  } catch (e) {
+    if (document.body.contains(body)) body.innerHTML = `<div class="empty">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`;
+  }
+}
+
+async function loadSeriesList() {
+  if (mrSeriesList) return;
+  try {
+    const r = await fetch('api/mr?list=1');
+    mrSeriesList = (await r.json()).series || [];
+    const dl = document.getElementById('seriesList');
+    if (dl) dl.innerHTML = mrSeriesList.map(x => `<option value="${esc(x)}">`).join('');
+  } catch (e) {}
+}
+
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const pad = n => String(n).padStart(2, '0');
@@ -105,7 +166,9 @@ function render() {
   renderNav();
   const tab = TABS.find(t => t.key === current);
   document.getElementById('view').innerHTML = tab.type === 'log' ? logView(tab) : prayerView();
-  window.scrollTo(0, 0);
+  if (current === 'morning' && !editingId) loadMR();
+  if (!keepScroll) window.scrollTo(0, 0);
+  keepScroll = false;
 }
 
 /* ---------- 晨興／讀經／生命讀經／書報 ---------- */
@@ -193,6 +256,7 @@ document.getElementById('view').addEventListener('submit', ev => {
   ev.preventDefault();
   const f = Object.fromEntries(new FormData(ev.target));
   if (ev.target.id === 'mrForm') {
+    mrOpt.expand = false;
     db.mr = { series: f.series.trim(), week: Math.max(1, parseInt(f.week) || 1), day: parseInt(f.day) || 1 };
     save(); render(); toast('進度已更新');
     return;
@@ -221,7 +285,15 @@ document.getElementById('view').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-act]');
   if (!b) return;
   const { act, id } = b.dataset;
-  if (act === 'mr-prev' || act === 'mr-next') { mrStep(act === 'mr-next' ? 1 : -1); save(); render(); return; }
+  if (act === 'mr-prev' || act === 'mr-next') { mrStep(act === 'mr-next' ? 1 : -1); mrOpt.expand = false; save(); keepScroll = true; render(); return; }
+  if (act.startsWith('mr-')) {
+    if (act === 'mr-day') mrOpt.outline = false;
+    if (act === 'mr-outline') mrOpt.outline = true;
+    if (act === 'mr-zh') mrOpt.lang = 'zh';
+    if (act === 'mr-en') mrOpt.lang = 'en';
+    if (act === 'mr-expand') mrOpt.expand = !mrOpt.expand;
+    keepScroll = true; render(); return;
+  }
   if (act === 'edit') { editingId = id; render(); }
   if (act === 'cancel') { editingId = null; render(); }
   if (act === 'del' && confirm('確定刪除這筆紀錄？')) {
@@ -259,3 +331,7 @@ document.getElementById('importFile').onchange = async ev => {
 render();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+document.getElementById('view').addEventListener('toggle', ev => {
+  if (ev.target.classList && ev.target.classList.contains('mr-set') && ev.target.open) loadSeriesList();
+}, true);
