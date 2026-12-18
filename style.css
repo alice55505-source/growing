@@ -173,3 +173,22 @@ a.chip{text-decoration:none;line-height:1.6}
 .more.ghost{background:var(--primary-soft);color:var(--primary);box-shadow:none;font-size:13px;padding:4px 16px;margin-top:8px}
 .more.ghost::after{content:""}
 .task .mr-set .muted.small{margin-top:6px}
+
+/* 簿本 */
+.seg.big{display:flex;margin:0 2px 14px;padding:4px;background:#fff;box-shadow:0 4px 14px -10px rgba(44,58,72,.3)}
+.seg.big button{flex:1;font-size:14px;padding:7px 0;letter-spacing:.1em}
+.mr-bar.wk{background:#fff;margin:0 0 14px;box-shadow:0 4px 14px -10px rgba(44,58,72,.3)}
+.step:disabled{opacity:.3}
+.nb-form{margin-top:6px;padding:4px 14px 14px;background:#f6f9fb;border-radius:18px}
+.nb-form input,.nb-form textarea,.nb-form select{background:#fff}
+.pad0{padding-top:10px}
+.task-h+.entry{border-top:0}
+.entry .word.mark{background:#fdf6e6;color:#6b5a35}
+.add-big{display:block;width:100%;margin:0 0 14px;padding:14px;letter-spacing:.2em}
+details.proph summary{list-style:none;cursor:pointer}
+details.proph summary::after{content:"⌄";float:right;color:var(--muted);margin-top:-30px}
+details.proph[open] summary::after{transform:rotate(180deg)}
+.proph-t{font-size:17px;font-weight:500;letter-spacing:.08em;padding-right:24px}
+.proph-acts{text-align:right;margin-top:10px}
+input[type=time]{width:100%;font-family:var(--sans);font-size:16px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);min-height:46px;-webkit-appearance:none;appearance:none}
+button.status{background:none;cursor:pointer;padding:0;color:inherit}

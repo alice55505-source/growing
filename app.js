@@ -6,6 +6,9 @@ const SVG = {
   lifestudy: '<svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3zM4 18.5A2.5 2.5 0 0 1 6.5 16H18M11 7v6M8.5 9.5h5"/></svg>',
   books: '<svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM9 4h4v16H9zM14.5 5.2l3.8-1 3.9 14.6-3.8 1z"/></svg>',
   prayer: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.3-8.7-8.6C2.1 8.3 4.1 5 7.3 5c2 0 3.4 1.1 4.7 2.8C13.3 6.1 14.7 5 16.7 5c3.2 0 5.2 3.3 4 6.4C19 15.7 12 20 12 20z"/></svg>',
+  notebook: '<svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M9.5 3v18M12.5 8h4M12.5 11.5h4"/></svg>',
+  land: '<svg viewBox="0 0 24 24"><path d="M3 19c3-5 6-7 9-7s6 2 9 7M12 12V5M12 7c0-2 1.5-3 3.5-3-.2 2-1.5 3-3.5 3zM12 9c0-1.6-1.2-2.6-3-2.7.1 1.7 1.3 2.6 3 2.7z"/></svg>',
+  speak: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
 const LOGS = [
@@ -14,7 +17,7 @@ const LOGS = [
   { key: 'lifestudy', name: '生命讀經', ph: '例：創世記生命讀經 第 5 篇', url: 'https://line.twgbr.org/life-study/', urlName: '生命讀經網站' },
   { key: 'books',     name: '書報',     ph: '例：○○○ 第 2 章' },
 ];
-const TABS = [{ key: 'today', name: '今日' }, ...LOGS, { key: 'prayer', name: '代禱' }];
+const TABS = [{ key: 'today', name: '今日' }, { key: 'notebook', name: '簿本' }, { key: 'prayer', name: '代禱' }];
 const STORE = 'ariel-checkin-v1';
 const MR_URL = 'https://blog.udn.com/mobile/ymch130';
 const DAYS = ['一', '二', '三', '四', '五', '六'];
@@ -29,6 +32,9 @@ let mrOpt = { outline: false, lang: 'zh', expand: false };
 let mrSeriesList = null;
 let keepScroll = false;
 let mrOff = 0;   // 晨興檢視：與今天相差幾天
+let nbSec = 'week';  // 簿本：week / land / prophecy
+let nbWeek = 0;      // 簿本本週：與本週相差幾週
+let adding = null;   // 簿本新增中的類別
 
 function load() {
   try { const d = JSON.parse(localStorage.getItem(STORE)); if (d) return withDefaults(d); } catch (e) {}
@@ -38,7 +44,7 @@ function withDefaults(d) {
   d.mr = Object.assign({ series: '', week: 1 }, d.mr);
   if (!d.mr.anchor) d.mr.anchor = ymd(mondayOf(new Date()));
   delete d.mr.day;
-  if (!Array.isArray(d.prayLog)) d.prayLog = [];
+  for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
   return d;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
@@ -95,12 +101,11 @@ function render() {
   const d = new Date();
   document.getElementById('today').textContent = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · 星期${'日一二三四五六'[d.getDay()]}`;
   document.getElementById('tabs').innerHTML = TABS.map(t => {
-    const done = LOGS.some(l => l.key === t.key) && todayEntry(t.key);
-    return `<button data-tab="${t.key}" class="${t.key === current ? 'active' : ''} ${done ? 'done' : ''}">
+    return `<button data-tab="${t.key}" class="${t.key === current ? 'active' : ''}">
       <span class="ic">${SVG[t.key]}</span><span>${t.name}</span></button>`;
   }).join('');
   const v = document.getElementById('view');
-  v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : detailView(current);
+  v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : notebookView();
   if (document.getElementById('mrBody')) loadMR();
   if (!keepScroll) window.scrollTo(0, 0);
   keepScroll = false;
@@ -130,7 +135,7 @@ function todayView() {
       <span class="task-ic">${SVG.prayer}</span>
       <div class="task-t">為人禱告<div class="task-sub">代禱中 ${waiting.length} 位</div></div>
       <button class="chip" data-tab-go="prayer">＋ 新增</button>
-      <span class="status ${db.prayLog.includes(today()) ? 'ok' : ''}">${db.prayLog.includes(today()) ? SVG.check : ''}</span>
+      <button class="status ${db.prayLog.includes(today()) ? 'ok' : ''}" data-act="toggle" data-key="pray" aria-label="打卡">${db.prayLog.includes(today()) ? SVG.check : ''}</button>
     </div>
     ${waiting.length ? `<div class="names">${waiting.slice(0, 12).map(p => `<button class="name" data-tab-go="prayer">${esc(p.who)}</button>`).join('')}</div>`
       : '<div class="muted small">目前沒有代禱中的人</div>'}
@@ -139,43 +144,20 @@ function todayView() {
 
 function taskCard(l) {
   const e = todayEntry(l.key);
-  const isEdit = editing && editing.key === l.key && e && editing.id === e.id;
   const isMR = l.key === 'morning';
-  const sub = e && !isEdit ? '今日已完成'
-    : isMR ? `晨興聖言 · ${esc(db.mr.series || '最新系列')}`
-    : (lastEntry(l.key) ? '上次：' + esc(lastEntry(l.key).progress) : '尚未有紀錄');
+  const last = lastEntry(l.key);
+  const sub = isMR ? `晨興聖言 · ${esc(db.mr.series || '最新系列')}`
+    : e ? '今日已完成' : last && last.progress ? '上次：' + esc(last.progress) : '尚未打卡';
   const s = streak(l.key);
-  let body;
-  if (e && !isEdit) {
-    body = `<div class="done-box">
-      <div class="prog">${esc(e.progress) || '（未填進度）'}</div>
-      ${e.word ? `<div class="word">${esc(e.word)}</div>` : '<div class="muted small">可按「修改」補上摸著的話</div>'}
-      <button class="link-btn" data-act="edit" data-key="${l.key}" data-id="${e.id}">修改</button>
-    </div>`;
-  } else {
-    const pv = isEdit ? e.progress : isMR ? mrText() : '';
-    body = `<form data-form="log" data-key="${l.key}" ${isEdit ? `data-id="${e.id}"` : ''}>
-      <input type="hidden" name="date" value="${isEdit ? e.date : today()}">
-      ${isMR && !isEdit ? `<input type="hidden" name="progress" value="${esc(pv)}">`
-        : `<input type="text" name="progress" value="${esc(pv)}" placeholder="${l.ph || '進度'}">`}
-      <textarea name="word" rows="2" placeholder="摸著的話（可留空）">${esc(isEdit ? e.word : '')}</textarea>
-      <div class="btns">
-        ${isEdit ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}
-        <button class="btn" type="submit">${isEdit ? '儲存' : '打卡'}</button>
-      </div>
-    </form>`;
-  }
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG[l.key]}</span>
       <div class="task-t">${l.name}${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${sub}</div></div>
       ${l.url ? `<a class="chip" href="${l.url}" target="_blank" rel="noopener">閱讀 ›</a>` : ''}
-      <span class="status">${e ? SVG.check : ''}</span>
+      <button class="status" data-act="toggle" data-key="${l.key}" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
-    ${isMR ? mrBar() : ''}
-    ${isMR && !e ? mrReader() : ''}
-    ${body}
+    ${isMR ? mrBar() + mrReader() : ''}
   </section>`;
 }
 
@@ -241,54 +223,7 @@ async function loadSeriesList() {
   } catch (e) {}
 }
 
-/* ---------- 細項分頁 ---------- */
-function detailView(key) {
-  const l = LOGS.find(x => x.key === key);
-  const list = sortDesc(db[key]);
-  const s = streak(key);
-  const month = today().slice(0, 7);
-  const monthDays = new Set(list.filter(e => e.date.startsWith(month)).map(e => e.date)).size;
-  const ed = editing && editing.key === key ? list.find(x => x.id === editing.id) : null;
-  return `
-  <h2 class="page-t">${l.name}${l.url ? `<a class="chip page-link" href="${l.url}" target="_blank" rel="noopener">${l.urlName} ›</a>` : ''}</h2>
-  <section class="stats">
-    <div><b>${s}</b><span>連續天數</span></div>
-    <div><b>${monthDays}</b><span>本月天數</span></div>
-    <div><b>${list.length}</b><span>總筆數</span></div>
-  </section>
-  ${key === 'morning' ? mrSettings() : ''}
-  ${ed ? `<section class="card">${entryForm(l, ed)}</section>` : `
-  <details class="card fold">
-    <summary>補打卡（其他日期）</summary>
-    ${entryForm(l, null)}
-  </details>`}
-  <section class="card">
-    <div class="card-t">紀錄</div>
-    ${list.length ? list.map(x => `
-      <div class="entry">
-        <div class="meta"><span>${fmtDate(x.date)}</span>
-          <span class="acts"><button data-act="edit" data-key="${key}" data-id="${x.id}">編輯</button><button class="del" data-act="del" data-key="${key}" data-id="${x.id}">刪除</button></span></div>
-        <div class="prog">${esc(x.progress) || '（未填進度）'}</div>
-        ${x.word ? `<div class="word">${esc(x.word)}</div>` : ''}
-      </div>`).join('') : '<div class="muted small center pad">還沒有紀錄</div>'}
-  </section>`;
-}
-
-function entryForm(l, e) {
-  return `<form data-form="log" data-key="${l.key}" ${e ? `data-id="${e.id}"` : ''} data-detail="1">
-    <label class="f">日期</label>
-    <input type="date" name="date" value="${e ? e.date : today()}" required>
-    <label class="f">進度</label>
-    <input type="text" name="progress" value="${esc(e ? e.progress : l.key === 'morning' ? mrText() : '')}" placeholder="${l.ph || '進度'}">
-    <label class="f">摸著的話</label>
-    <textarea name="word" rows="3">${esc(e ? e.word : '')}</textarea>
-    <div class="btns">
-      ${e ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}
-      <button class="btn" type="submit">${e ? '儲存' : '打卡'}</button>
-    </div>
-  </form>`;
-}
-
+/* ---------- 晨興進度設定 ---------- */
 function seriesOptions() {
   const cur = db.mr.series;
   const list = [...new Set([...(mrSeriesList || []), ...(cur ? [cur] : [])])];
@@ -323,18 +258,130 @@ function mrBar() {
   ${mrSetForm()}`;
 }
 
-function mrSettings() {
-  const at = mrAt(new Date());
+/* ---------- 簿本 ---------- */
+function notebookView() {
+  const secs = [['week', '本週筆記'], ['land', '美地'], ['prophecy', '申言稿']];
+  return `
+  <h2 class="page-t">簿本</h2>
+  <div class="seg big">${secs.map(([k, n]) => `<button data-act="nb-sec" data-key="${k}" class="${nbSec === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+  ${nbSec === 'week' ? weekNotes() : nbSec === 'land' ? landView() : prophecyView()}`;
+}
+
+function nbField(name, label, val, rows = 2, ph = '') {
+  return `<label class="f">${label}</label><textarea name="${name}" rows="${rows}" placeholder="${ph}">${esc(val)}</textarea>`;
+}
+function formBtns(isEdit) {
+  return `<div class="btns"><button class="btn ghost" type="button" data-act="cancel">取消</button><button class="btn" type="submit">${isEdit ? '儲存' : '新增'}</button></div>`;
+}
+function actsHtml(key, id) {
+  return `<span class="acts"><button data-act="edit" data-key="${key}" data-id="${id}">編輯</button><button class="del" data-act="del" data-key="${key}" data-id="${id}">刪除</button></span>`;
+}
+const isEditing = (key, id) => editing && editing.key === key && editing.id === id;
+
+/* 本週筆記：晨興、讀經、生命讀經、書報 */
+function weekNotes() {
+  const mon = mondayOf(new Date()); mon.setDate(mon.getDate() + nbWeek * 7);
+  const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+  const from = ymd(mon), to = ymd(sun);
+  const label = nbWeek === 0 ? '本週' : nbWeek === -1 ? '上週' : `${mon.getMonth() + 1}/${mon.getDate()} 那週`;
+  return `
+  <div class="mr-bar wk">
+    <button class="step sm" data-act="nb-prev" aria-label="上一週">‹</button>
+    <div class="mr-bar-t"><small>${mon.getMonth() + 1}/${mon.getDate()} – ${sun.getMonth() + 1}/${sun.getDate()}</small>${label}</div>
+    <button class="step sm" data-act="nb-next" aria-label="下一週" ${nbWeek >= 0 ? 'disabled' : ''}>›</button>
+  </div>
+  ${LOGS.map(l => {
+    const list = db[l.key].filter(e => e.date >= from && e.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+    const isAdd = adding === l.key;
+    return `
+    <section class="card">
+      <div class="task-h">
+        <span class="task-ic">${SVG[l.key]}</span>
+        <div class="task-t">${l.name}<div class="task-sub">${list.length} 天</div></div>
+        ${isAdd ? '' : `<button class="chip" data-act="nb-add" data-key="${l.key}">＋ 新增</button>`}
+      </div>
+      ${isAdd ? `<div class="nb-form">${logForm(l, null, from)}</div>` : ''}
+      ${list.map(e => isEditing(l.key, e.id) ? `<div class="nb-form">${logForm(l, e)}</div>` : `
+        <div class="entry">
+          <div class="meta"><span>${fmtDate(e.date)}</span>${actsHtml(l.key, e.id)}</div>
+          <div class="prog">${esc(e.progress) || '（未填進度）'}</div>
+          ${e.mark ? `<div class="lbl">劃記</div><div class="word mark">${esc(e.mark)}</div>` : ''}
+          ${e.note ? `<div class="lbl">筆記</div><div class="word">${esc(e.note)}</div>` : ''}
+          ${e.word ? `<div class="lbl">摸著</div><div class="word res">${esc(e.word)}</div>` : ''}
+        </div>`).join('')}
+      ${!list.length && !isAdd ? '<div class="muted small pad0">這週還沒有紀錄</div>' : ''}
+    </section>`;
+  }).join('')}`;
+}
+
+function logForm(l, e, weekStart) {
+  let date = e ? e.date : today();
+  if (!e && weekStart && nbWeek !== 0) date = weekStart;
+  return `<form data-form="log" data-key="${l.key}" ${e ? `data-id="${e.id}"` : ''}>
+    <div class="row">
+      <div><label class="f">日期</label><input type="date" name="date" value="${date}" required></div>
+      <div><label class="f">進度</label><input type="text" name="progress" value="${esc(e ? e.progress : l.key === 'morning' ? mrText(parseYmd(date)) : '')}" placeholder="${l.ph || '進度'}"></div>
+    </div>
+    ${nbField('mark', '劃記', e ? e.mark : '', 2, '劃線的經文、句子')}
+    ${nbField('note', '筆記', e ? e.note : '', 3)}
+    ${nbField('word', '摸著', e ? e.word : '', 2)}
+    ${formBtns(!!e)}
+  </form>`;
+}
+
+/* 美地 */
+function landView() {
+  const list = sortDesc(db.land).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  const now = new Date();
+  const form = e => `<form data-form="land" ${e ? `data-id="${e.id}"` : ''}>
+    <div class="row">
+      <div><label class="f">日期</label><input type="date" name="date" value="${e ? e.date : today()}" required></div>
+      <div><label class="f">時間</label><input type="time" name="time" value="${e ? e.time : pad(now.getHours()) + ':' + pad(now.getMinutes())}" required></div>
+    </div>
+    ${nbField('word', '當下摸著', e ? e.word : '', 4)}
+    ${formBtns(!!e)}
+  </form>`;
   return `
   <section class="card">
-    <div class="card-t">晨興聖言進度</div>
-    <div class="mr-now">
-      <button class="step" data-act="wk-prev" aria-label="上一週">‹</button>
-      <div><div class="muted small">${esc(db.mr.series || '最新系列')}</div><div class="mr-val">本週：第${at.week}週</div><div class="muted small">今天 ${dayName(at.day)}</div></div>
-      <button class="step" data-act="wk-next" aria-label="下一週">›</button>
+    <div class="task-h">
+      <span class="task-ic">${SVG.land}</span>
+      <div class="task-t">美地<div class="task-sub">共 ${list.length} 筆</div></div>
+      ${adding === 'land' ? '' : '<button class="chip" data-act="nb-add" data-key="land">＋ 記錄</button>'}
     </div>
-    ${mrSetForm()}
+    ${adding === 'land' ? `<div class="nb-form">${form(null)}</div>` : ''}
+    ${list.map(e => isEditing('land', e.id) ? `<div class="nb-form">${form(e)}</div>` : `
+      <div class="entry">
+        <div class="meta"><span>${fmtDate(e.date)} ${esc(e.time)}</span>${actsHtml('land', e.id)}</div>
+        <div class="word res">${esc(e.word)}</div>
+      </div>`).join('')}
+    ${!list.length && adding !== 'land' ? '<div class="muted small pad0">還沒有紀錄</div>' : ''}
   </section>`;
+}
+
+/* 申言稿 */
+const PROPH = [
+  ['topic', '主題', 1], ['verses', '經文', 2], ['truth', '真理要點', 4],
+  ['burden', '啟示與負擔', 3], ['exp', '經歷與應用', 3],
+];
+function prophecyView() {
+  const list = sortDesc(db.prophecy);
+  const form = e => `<form data-form="prophecy" ${e ? `data-id="${e.id}"` : ''}>
+    <label class="f">日期</label><input type="date" name="date" value="${e ? e.date : today()}" required>
+    ${PROPH.map(([k, n, r]) => k === 'topic'
+      ? `<label class="f">${n}</label><input type="text" name="topic" value="${esc(e ? e.topic : '')}" required>`
+      : nbField(k, n, e ? e[k] : '', r)).join('')}
+    ${formBtns(!!e)}
+  </form>`;
+  return `
+  ${adding === 'prophecy' ? `<section class="card"><div class="card-t">新增申言稿</div>${form(null)}</section>`
+    : `<button class="btn add-big" data-act="nb-add" data-key="prophecy">＋ 寫申言稿</button>`}
+  ${list.map(e => isEditing('prophecy', e.id) ? `<section class="card">${form(e)}</section>` : `
+    <details class="card proph">
+      <summary><span class="muted small">${fmtDate(e.date)}</span><div class="proph-t">${esc(e.topic)}</div></summary>
+      ${PROPH.slice(1).map(([k, n]) => e[k] ? `<div class="lbl">${n}</div><div class="word">${esc(e[k])}</div>` : '').join('')}
+      <div class="proph-acts">${actsHtml('prophecy', e.id)}</div>
+    </details>`).join('')}
+  ${!list.length && adding !== 'prophecy' ? '<div class="muted small center pad">還沒有申言稿</div>' : ''}`;
 }
 
 /* ---------- 代禱 ---------- */
@@ -399,7 +446,7 @@ function togglePill(key) {
 
 /* ================= 事件 ================= */
 function go(tab) {
-  current = tab; editing = null; mrOff = 0;
+  current = tab; editing = null; adding = null; mrOff = 0; nbWeek = 0;
   localStorage.setItem(STORE + '-tab', current);
   render();
 }
@@ -420,18 +467,23 @@ view.addEventListener('submit', ev => {
     save(); keepScroll = true; render(); toast('進度已更新');
     return;
   }
-  const key = form.dataset.form === 'prayer' ? 'prayer' : form.dataset.key;
+  const type = form.dataset.form;
+  const key = type === 'log' ? form.dataset.key : type;
   const id = form.dataset.id;
-  const rec = key === 'prayer'
-    ? { date: f.date, who: f.who.trim(), content: f.content.trim(), result: (f.result || '').trim(), answered: !!f.answered }
-    : { date: f.date, progress: f.progress.trim(), word: (f.word || '').trim() };
+  const t = v => (v || '').trim();
+  let rec;
+  if (type === 'prayer') rec = { date: f.date, who: t(f.who), content: t(f.content), result: t(f.result), answered: !!f.answered };
+  else if (type === 'land') rec = { date: f.date, time: f.time, word: t(f.word) };
+  else if (type === 'prophecy') { rec = { date: f.date }; PROPH.forEach(([k]) => rec[k] = t(f[k])); }
+  else { rec = { date: f.date }; ['progress', 'word', 'note', 'mark'].forEach(k => { if (k in f) rec[k] = t(f[k]); }); }
   if (id) {
     Object.assign(db[key].find(x => x.id === id), rec);
     toast('已儲存');
   } else {
     db[key].push({ id: uid(), ...rec });
-    toast(key === 'prayer' ? '已新增' : '打卡完成');
+    toast(type === 'log' && current === 'today' ? '打卡完成' : '已新增');
   }
+  adding = null;
   editing = null; save(); keepScroll = true; render();
 });
 
@@ -447,10 +499,9 @@ view.addEventListener('click', ev => {
     mrOff = act === 'mr-today' ? 0 : mrOff + (act === 'mr-next' ? 1 : -1);
     mrOpt.expand = false; keepScroll = true; return render();
   }
-  if (act === 'wk-prev' || act === 'wk-next') {
-    db.mr.week = Math.max(1, db.mr.week + (act === 'wk-next' ? 1 : -1));
-    save(); keepScroll = true; return render();
-  }
+  if (act === 'nb-sec') { nbSec = key; adding = null; editing = null; return render(); }
+  if (act === 'nb-prev' || act === 'nb-next') { nbWeek = Math.min(0, nbWeek + (act === 'nb-next' ? 1 : -1)); adding = null; editing = null; keepScroll = true; return render(); }
+  if (act === 'nb-add') { adding = key; editing = null; keepScroll = true; return render(); }
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') mrOpt.outline = false;
     if (act === 'mr-outline') mrOpt.outline = true;
@@ -460,8 +511,8 @@ view.addEventListener('click', ev => {
     keepScroll = true; return render();
   }
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
-  if (act === 'edit') { editing = { key, id }; keepScroll = current === 'today'; render(); }
-  if (act === 'cancel') { editing = null; keepScroll = true; render(); }
+  if (act === 'edit') { editing = { key, id }; adding = null; keepScroll = true; render(); }
+  if (act === 'cancel') { editing = null; adding = null; keepScroll = true; render(); }
   if (act === 'del' && confirm('確定刪除這筆紀錄？')) {
     db[key] = db[key].filter(x => x.id !== id);
     editing = null; save(); keepScroll = true; render();
