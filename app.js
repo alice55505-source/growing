@@ -456,14 +456,16 @@ function bibleCard() {
       <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍' : `下一章 ${chName(t.next)}`}</div></div></div>`; }).join('')}
     </div>
     ${ts.map(t => {
-      const rows = [];
-      for (let i = t.start; i <= t.end; i++) rows.push(`
-        <div class="ch-row ${read.has(i) ? 'read' : ''}">
-          <button class="ch-check" data-act="ch" data-v="${i}" aria-label="讀完">${SVG.check}</button>
-          <button class="ch-open" data-act="ch-open" data-v="${i}">${chName(i)}<span>›</span></button>
-        </div>`);
-      return `<div class="ch-group"><div class="lbl">${t.name}${t.done ? `　今日 ${t.done} 章` : ''}</div><div class="ch-list">${rows.join('') || `<div class="muted small">${t.name}已讀完一遍，可在「設定進度」重新指定</div>`}</div></div>`;
+      // 只顯示章數：按一下打開來讀，長按直接勾讀完／取消
+      const groups = [];
+      for (let i = t.start; i <= t.end; i++) {
+        const [bk, c] = CHAPTERS[i];
+        if (!groups.length || groups[groups.length - 1].bk !== bk) groups.push({ bk, cs: [] });
+        groups[groups.length - 1].cs.push(`<button class="chn ${read.has(i) ? 'read' : ''}" data-act="ch-open" data-ch="${i}" data-v="${i}">${c}</button>`);
+      }
+      return `<div class="ch-group"><div class="lbl">${t.name}${t.done ? `　今日 ${t.done} 章` : ''}</div>${groups.map(g => `<div class="chn-row"><span class="chn-bk">${g.bk}</span>${g.cs.join('')}</div>`).join('') || `<div class="muted small">${t.name}已讀完一遍，可在「設定進度」重新指定</div>`}</div>`;
     }).join('')}
+    <p class="muted small chn-tip">按章數打開來讀，長按直接勾讀完</p>
     <details class="fold-in mr-set">
       <summary>設定進度</summary>
       ${ts.map(t => { const [cb, cc] = CHAPTERS[Math.min(t.start, t.to - 1)]; const bs = t.k === 'ot' ? [0, 39] : [39, 66]; return `
@@ -1766,6 +1768,10 @@ view.addEventListener('submit', ev => {
 });
 
 view.addEventListener('contextmenu', ev => {
+  const c = ev.target.closest('.chn'); if (!c) return;
+  ev.preventDefault(); readChapter(+c.dataset.ch); keepScroll = true; render();
+});
+view.addEventListener('contextmenu', ev => {
   const h = ev.target.closest('.pr-ht'); if (!h) return;
   ev.preventDefault();
   const x = db.prayer.find(p => p.id === h.dataset.id);
@@ -1871,7 +1877,7 @@ const backupBlob = () => new Blob([JSON.stringify(db, null, 2)], { type: 'applic
 function markBackup() { localStorage.setItem(STORE + '-bk', today()); showLastBackup(); }
 function showLastBackup() {
   const d = localStorage.getItem(STORE + '-bk');
-  document.getElementById('lastBackup').textContent = d ? `上次備份：${fmtDate(d)}` : '還沒備份過';
+  document.getElementById('lastBackup').textContent = d ? `上次 ${fmtDate(d)}` : '還沒備份';
 }
 const uiGet = () => JSON.parse(localStorage.getItem(STORE + '-ui') || '{}');
 function renderSettings() {
