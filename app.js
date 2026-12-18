@@ -177,7 +177,7 @@ function prayStreak() {
 function prayedCat(c) { const t = today(); if (!db.prayLog.includes(t)) db.prayLog.push(t); const L = db.prayDone[t] || (db.prayDone[t] = []); if (!L.includes(c)) L.push(c); save(); }
 function prayCard() {
   const c = tdCat || dayCat(), done = db.prayDone[today()] || [], on = db.prayLog.includes(today()), s = prayStreak();
-  const list = sortDesc(db.prayer).filter(x => !x.answered && x.cat === c);
+  const list = sortDesc(db.prayer).filter(x => x.cat === c);
   return `
   <section class="card task ${on ? 'is-done' : ''}" id="prayCard">
     <div class="task-h">
@@ -186,7 +186,7 @@ function prayCard() {
       <button class="status" data-act="toggle" data-key="pray" aria-label="打卡">${on ? SVG.check : ''}</button>
     </div>
     <div class="pc-row">${PCATS.map(x => `<button class="pc ${x === c ? 'on' : ''} ${done.includes(x) ? 'done' : ''} ${x === dayCat() ? 'today' : ''}" data-act="td-cat" data-v="${x}">${x}</button>`).join('')}</div>
-    <div class="td-pr">${list.map(x => `<div class="td-pr-i"><button class="pr-ck" data-act="pr-ok" data-id="${x.id}" aria-label="已應允"></button><span>${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>`).join('') || `<div class="muted small">「${c}」還沒有代禱事項，到代禱頁加入</div>`}</div>
+    <div class="td-pr">${list.map(x => `<div class="td-pr-i"><span class="td-dot"></span><span>${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>`).join('') || `<div class="muted small">「${c}」還沒有代禱事項，到代禱頁加入</div>`}</div>
     <button class="btn ${done.includes(c) ? 'ghost' : ''} pc-done" data-act="pray-cat" data-v="${c}">${done.includes(c) ? `已為「${c}」禱告 ✓` : `為「${c}」禱告了`}</button>
   </section>`;
 }
@@ -204,20 +204,18 @@ function landCard() {
     </div>
     ${list.map(e => landEdit === e.id ? `
       <form data-form="landq" data-id="${e.id}" class="land-q td-land">
-        <div class="lq-time"><input type="text" name="time" value="${hhmm(e.time)}" inputmode="numeric" maxlength="4"><span class="muted small">時間點</span></div>
+        <input type="text" name="time" value="${hhmm(e.time)}" inputmode="numeric" maxlength="4" aria-label="時間點" class="tl-time">
         <textarea name="word" rows="4" required>${esc(e.word)}</textarea>
         <div class="btns"><button class="btn ghost" type="button" data-act="land-cancel">取消</button><button class="btn" type="submit">儲存</button></div>
       </form>` : `
       <div class="td-land-i" data-act-card="land-edit" data-id="${e.id}">
-        <div class="li-top"><span class="tbadge">${hhmm(e.time)}</span><button class="trash" data-act="del" data-key="land" data-id="${e.id}" aria-label="刪除">${SVG.trash}</button></div>
-        <div class="li-text">${esc(e.word)}</div>
+        <span class="tl-t">${hhmm(e.time)}</span><span class="tl-w">${esc(e.word)}</span>
+        <button class="trash" data-act="del" data-key="land" data-id="${e.id}" aria-label="刪除">${SVG.trash}</button>
       </div>`).join('')}
-    <form data-form="landq" class="land-q td-land">
-      <div class="lq-time"><input type="text" name="time" value="${nowHHMM()}" inputmode="numeric" maxlength="4" aria-label="時間點"><span class="muted small">時間點（例：0650）</span></div>
-      <div class="lq-row">
-        <textarea name="word" rows="1" placeholder="寫下此刻對主話的享受與禱告…" required></textarea>
-        <button class="btn" type="submit">記一則</button>
-      </div>
+    <form data-form="landq" class="land-q td-land tl-form">
+      <input type="text" name="time" value="${nowHHMM()}" inputmode="numeric" maxlength="4" aria-label="時間點" class="tl-time">
+      <textarea name="word" rows="1" placeholder="此刻的享受與禱告…" required></textarea>
+      <button class="btn" type="submit">記</button>
     </form>
   </section>`;
 }
@@ -1474,7 +1472,7 @@ function weekPray(from, to) {
       </div>
       ${list.map(x => `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(x.noteDate || x.okDate || x.date)} · ${esc([x.who, x.content].filter(Boolean).join('：'))}${x.answered ? '<span class="tag ok">已應允</span>' : ''}</span>${favBtn('p|' + x.id, { date: x.noteDate || x.okDate || x.date, cat: '代禱', label: [x.who, x.content].filter(Boolean).join('：'), text: x.result })}</div>
+          <div class="meta"><span>${fmtDate(x.noteDate || x.okDate || x.date)} · ${esc([x.who, x.content].filter(Boolean).join('：'))}</span>${favBtn('p|' + x.id, { date: x.noteDate || x.okDate || x.date, cat: '代禱', label: [x.who, x.content].filter(Boolean).join('：'), text: x.result })}</div>
           <div class="lbl">摸著</div><div class="word res">${esc(x.result)}</div>
         </div>`).join('')}
     </section>`;
@@ -1626,7 +1624,7 @@ let prayNote = null;   // 正在寫摸著的那一項
 function prayerView() {
   const done = db.prayDone[today()] || [];
   const all = sortDesc(db.prayer).filter(x => !prCat || x.cat === prCat);
-  const wait = all.filter(x => !x.answered), ok = all.filter(x => x.answered).sort((a, b) => (b.okDate || b.date).localeCompare(a.okDate || a.date));
+  const wait = all;
   const text = x => [x.who, x.content].filter(Boolean).join('：');
   const item = x => prEdit === x.id ? `
     <form class="pr-item pr-edit" data-form="predit" data-id="${x.id}">
@@ -1636,11 +1634,9 @@ function prayerView() {
         <div class="btns"><button class="btn ghost" type="button" data-act="pr-edit-x">取消</button><button class="btn" type="submit">儲存</button></div>
       </div>
     </form>` : `
-    <div class="pr-item ${x.answered ? 'ok' : ''}">
-      <button class="pr-ck" data-act="pr-ok" data-id="${x.id}" aria-label="${x.answered ? '改回代禱中' : '已應允'}">${x.answered ? SVG.check : ''}</button>
+    <div class="pr-item">
       <div class="pr-main">
         <div class="pr-t" data-act="pr-edit" data-id="${x.id}">${prCat ? '' : `<span class="pr-cat">${esc(x.cat)}</span>`}${esc(text(x))}</div>
-        ${x.answered ? `<div class="muted small">${fmtDate(x.okDate || x.date)} 應允</div>` : ''}
         ${prayNote === x.id ? `<textarea class="pr-note" data-pr-note="${x.id}" rows="2" placeholder="摸著的…">${esc(x.result || '')}</textarea>`
           : x.result ? `<div class="pr-res" data-act="pr-note" data-id="${x.id}">${esc(x.result)}</div>` : ''}
       </div>
@@ -1652,7 +1648,7 @@ function prayerView() {
   const addCat = prCat || dayCat();
   return `
   <h2 class="page-t">代禱</h2>
-  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${PCATS.map(c => `<button class="pc ${c === prCat ? 'on' : ''} ${done.includes(c) ? 'done' : ''}" data-act="pr-cat" data-v="${c}">${c}<small>${db.prayer.filter(x => x.cat === c && !x.answered).length || ''}</small></button>`).join('')}</div>
+  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${PCATS.map(c => `<button class="pc ${c === prCat ? 'on' : ''} ${done.includes(c) ? 'done' : ''}" data-act="pr-cat" data-v="${c}">${c}<small>${db.prayer.filter(x => x.cat === c).length || ''}</small></button>`).join('')}</div>
   <section class="card">
     <form data-form="prayq" class="lq-row">
       <input type="hidden" name="cat" value="${addCat}">
@@ -1662,10 +1658,10 @@ function prayerView() {
   </section>
   ${prCat ? `<button class="btn ${done.includes(prCat) ? 'ghost' : ''} pc-done wide" data-act="pray-cat" data-v="${prCat}">${done.includes(prCat) ? `今天已為「${prCat}」禱告 ✓` : `現在為「${prCat}」禱告了`}</button>` : ''}
   <section class="card">
-    <div class="lbl">代禱中 ${wait.length}<span class="muted small">　點事項可以修改</span></div>
+    <div class="lbl">禱告事項 ${wait.length}<span class="muted small">　點事項可以修改</span></div>
     ${wait.map(item).join('') || '<div class="muted small pad0">目前沒有代禱事項</div>'}
   </section>
-  ${ok.length ? `<details class="card fold" ${prayerFilter === 'ok' ? 'open' : ''} data-pr-fold><summary>已應允 ${ok.length}</summary>${ok.map(item).join('')}</details>` : ''}`;
+`;
 }
 
 /* 一鍵打卡 */
