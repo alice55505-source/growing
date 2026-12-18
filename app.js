@@ -3,6 +3,7 @@ const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.pla
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 let bip = null;
 const VAPID_PUB = 'BCpU8i1kxhtpb2xN81FEUIjFA-J5XHoZ3Mq6XMqyZ6Vf4TzPkJkwjur5H075NrsDgbOuPWoWIGtRFQGwjJoqGXo';
+const SHR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>';
 const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
 let pushLast = '', pushT = 0;
 /* ================= 設定 ================= */
@@ -1995,6 +1996,7 @@ view.addEventListener('click', ev => {
   }
   if (act === 'toggle' && key === 'land') { const c = document.getElementById('landCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const t = c.querySelector('form.land-q:last-of-type textarea'); if (t) t.focus({ preventScroll: true }); } return; }
   if (act === 'bell') return openBell(b.dataset.key);
+  if (act === 'shr') return openShare(b.dataset.key);
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
   if (act === 'td-cat') { tdCat = b.dataset.v === dayCat() ? null : b.dataset.v; keepScroll = true; return render(); }
   if (act === 'pc-edit') { pcEdit = !pcEdit; keepScroll = true; return render(); }
@@ -2105,7 +2107,8 @@ document.getElementById('nameForm').addEventListener('submit', e => {
 // [分頁, 要框的元素, 標題, 說明]；找不到的元素（例如沒用共追）自動跳過
 const TOUR = [
   ['today', '.pills', '今日打卡', '今天要做的項目。完成會變色，也可以直接點來打卡。', '今日打卡'],
-  ['today', '.bell', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
+  ['today', '.bell.shr', '分享', '點這個圖示，會擬好邀大家上線的文字，可以改，再分享到 LINE 等。', '今日打卡'],
+  ['today', '.bell:not(.shr)', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
@@ -2318,7 +2321,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 })();
 
 /* ---------- 提醒推播 ---------- */
-function bell(k) { const t = (db.rem || {})[k]; return `<button class="bell ${t ? 'on' : ''}" data-act="bell" data-key="${k}" aria-label="提醒">${BELL}${t ? `<b>${t}</b>` : ''}</button>`; }
+function bell(k) { return `<button class="bell shr" data-act="shr" data-key="${k}" aria-label="分享提醒">${SHR}</button>` + bell0(k); }
+function bell0(k) { const t = (db.rem || {})[k]; return `<button class="bell ${t ? 'on' : ''}" data-act="bell" data-key="${k}" aria-label="提醒">${BELL}${t ? `<b>${t}</b>` : ''}</button>`; }
 const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 function doneKeys() { const t = today(); return [...LOGS.map(l => l.key), 'pray'].filter(k => k === 'pray' ? db.prayLog.includes(t) : (db[k] && todayEntry(k))); }
 const opts = (n, v) => Array.from({ length: n }, (_, i) => `<option value="${String(i).padStart(2, '0')}" ${i === v ? 'selected' : ''}>${String(i).padStart(2, '0')}</option>`).join('');
@@ -2408,4 +2412,37 @@ function showInstall(manual) {
   d.oncancel = e => { e.preventDefault(); done(); };
   const b = d.querySelector('#insBtn');
   if (b) b.onclick = async () => { if (!bip) return; bip.prompt(); const r = await bip.userChoice; bip = null; b.hidden = true; if (r.outcome === 'accepted') done(); };
+}
+
+/* ---------- 分享提醒文字（邀大家上線） ---------- */
+function shareDraft(k) {
+  const t = (db.rem || {})[k], at = t ? `⏰ ${t}\n` : '';
+  if (k === 'morning') return `☀️ 晨興時間到了！\n今天：${mrText()}\n${at}大家一起上線晨興，同享主話 🙌`;
+  if (k === 'bible') { const ch = TRACKS.map(([x]) => trackDay(x)).filter(x => !x.finished).map(x => `${x.name}：${chName(x.next)}`).join('、');
+    return `📖 一起讀經！\n${ch ? `今天接著讀 ${ch}\n` : ''}${at}大家上線一起讀 🙌`; }
+  if (k === 'lifestudy') { if (db.ls.mode === 'co') { const g = coToday(), tt = (db.ls.coTitles || {})[coKey(g)];
+      return `📚 生命讀經共追\n本週：${uwTitle(g.k)}\n今天：${gsDay(g.n)}${tt ? ' ' + tt : ''}\n${at}大家上線一起追求 🙌`; }
+    return `📚 生命讀經\n今天讀：${lsName(db.ls.b)}第${db.ls.m}篇\n${at}大家上線一起讀 🙌`; }
+  if (k === 'books') return `📘 書報追求時間\n${at}大家上線一起讀 🙌`;
+  return `🙏 禱告時間\n今天為「${dayCat()}」代禱\n${at}大家一起上線禱告 🙌`;
+}
+function openShare(k) {
+  const name = (LOGS.find(l => l.key === k) || {}).name || '代禱';
+  const S = db.shareTxt || (db.shareTxt = {});
+  let d = document.getElementById('shrDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'shrDlg'; document.body.appendChild(d); }
+  d.innerHTML = `<h3>分享${name}提醒</h3><p class="muted small">邀大家上線。文字可以改，改過會記住。</p>
+    <textarea id="shrTx" rows="7" data-nomic>${esc(S[k] || shareDraft(k))}</textarea>
+    <div class="btns"><button class="btn ghost" type="button" id="shrRe">恢復預設</button><button class="btn ghost" type="button" id="shrCp">複製</button><button class="btn" type="button" id="shrGo">分享</button></div>
+    <button class="btn ghost shr-x" type="button" id="shrX">關閉</button>`;
+  d.showModal();
+  const tx = d.querySelector('#shrTx');
+  tx.oninput = () => { S[k] = tx.value; save(); };
+  d.querySelector('#shrRe').onclick = () => { delete S[k]; save(); tx.value = shareDraft(k); };
+  d.querySelector('#shrX').onclick = () => d.close();
+  d.querySelector('#shrCp').onclick = async () => { try { await navigator.clipboard.writeText(tx.value); toast('已複製'); } catch (e) { tx.select(); document.execCommand('copy'); toast('已複製'); } };
+  d.querySelector('#shrGo').onclick = async () => {
+    if (navigator.share) { try { await navigator.share({ text: tx.value }); } catch (e) {} return; }
+    location.href = 'https://line.me/R/msg/text/?' + encodeURIComponent(tx.value);
+  };
 }

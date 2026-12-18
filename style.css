@@ -587,3 +587,9 @@ dialog.guide{width:min(92vw,380px)}
 #insDlg .ins-s { margin: 0 0 12px; padding-left: 1.4em; line-height: 1.9; }
 #insDlg .ins-ic { display: inline-block; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; margin-left: 2px; }
 #insDlg .btns { display: flex; justify-content: flex-end; }
+/* 分享提醒 */
+.bell.shr { opacity: .55; margin-right: 0; }
+#shrDlg textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.6; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; margin: 6px 0 12px; resize: vertical; }
+#shrDlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
+#shrDlg .shr-x { width: 100%; margin-top: 8px; }
+#shrDlg .btns .btn { flex: 1; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
