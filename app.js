@@ -720,20 +720,20 @@ function penHtml() {
         ${n ? '<button class="x sm" data-pen="clear" aria-label="清除全部重點">✕</button>' : ''}</div>` : ''}
     </div>`;
 }
-// 讀的時候寫的筆記／摸著，存在 db.rnote[key]
+// 讀的時候寫的摸著，存在 db.rnote[key]（舊的「筆記」併進摸著）
+const touchText = r => [r.note, r.word].filter(x => x && x.trim()).join('\n');
 function noteHtml() {
   const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
   return `<div class="card rnote">
-      <label class="f">筆記</label><textarea data-rn="note" rows="3" placeholder="讀的時候想記下的">${esc(r.note || '')}</textarea>
-      <label class="f">摸著</label><textarea data-rn="word" rows="2" placeholder="摸著的話">${esc(r.word || '')}</textarea>
-      <div class="muted small rn-st">${r.note || r.word ? '已儲存' : '打字會自動儲存'}</div>
+      <label class="f">摸著</label><textarea data-rn="word" rows="3" placeholder="讀的時候摸著的">${esc(touchText(r))}</textarea>
+      <div class="muted small rn-st">${touchText(r) ? '已儲存' : '打字會自動儲存'}</div>
     </div>`;
 }
 document.addEventListener('input', ev => {
   const t = ev.target.closest('[data-rn]'); if (!t) return;
   const c = hlCtx(); if (!c) return;
   const r = db.rnote[c.key] || (db.rnote[c.key] = { ...c.meta });
-  r.date = c.meta.date; r[t.dataset.rn] = t.value;
+  r.date = c.meta.date; r.word = t.value; delete r.note;
   if (!(r.note || '').trim() && !(r.word || '').trim()) delete db.rnote[c.key];
   save();
   const st = t.closest('.rnote').querySelector('.rn-st'); if (st) st.textContent = '已儲存';
@@ -1006,21 +1006,19 @@ function weekNotes() {
     <section class="card">
       <div class="task-h">
         <span class="task-ic">${SVG[l.key]}</span>
-        <div class="task-t">${l.name}<div class="task-sub">${items.length ? `${items.length} 篇有劃記或筆記` : '讀的時候劃記、寫筆記，會出現在這裡'}</div></div>
+        <div class="task-t">${l.name}<div class="task-sub">${items.length ? `${items.length} 篇有劃記或摸著` : '讀的時候劃記、寫摸著，會出現在這裡'}</div></div>
       </div>
       ${items.map(x => `
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.date)} · ${esc(x.label)}</span></div>
           ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.map(h => `<div class="hl-item" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span style="${hlStyle(h)}">${esc(h.t)}</span></div>`).join('')}` : ''}
-          ${x.note ? `<div class="lbl">筆記</div><div class="word">${esc(x.note)}</div>` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${esc(x.word)}</div>` : ''}
         </div>`).join('')}
       ${old.map(e => `
         <div class="entry">
           <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
           ${e.mark ? `<div class="lbl">劃記</div><div class="word mark">${esc(e.mark)}</div>` : ''}
-          ${e.note ? `<div class="lbl">筆記</div><div class="word">${esc(e.note)}</div>` : ''}
-          ${e.word ? `<div class="lbl">摸著</div><div class="word res">${esc(e.word)}</div>` : ''}
+          ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${esc(touchText(e))}</div>` : ''}
         </div>`).join('')}
     </section>`;
   }).join('')}`;
@@ -1037,7 +1035,7 @@ function readNotes(kind, from, to) {
   }
   for (const [k, r] of Object.entries(db.rnote)) {
     if ((r.kind || 'mr') !== kind || r.date < from || r.date > to) continue;
-    const x = get(k, r); x.note = r.note || ''; x.word = r.word || '';
+    const x = get(k, r); x.word = touchText(r);
     if (r.date > x.date) x.date = r.date;
   }
   return Object.values(map).sort((a, b) => a.date.localeCompare(b.date));
@@ -1052,8 +1050,7 @@ function logForm(l, e, weekStart) {
       <div><label class="f">進度</label><input type="text" name="progress" value="${esc(e ? e.progress : l.key === 'morning' ? mrText(parseYmd(date)) : '')}" placeholder="${l.ph || '進度'}"></div>
     </div>
     ${nbField('mark', '劃記', e ? e.mark : '', 2, '劃線的經文、句子')}
-    ${nbField('note', '筆記', e ? e.note : '', 3)}
-    ${nbField('word', '摸著', e ? e.word : '', 2)}
+    ${nbField('word', '摸著', e ? touchText(e) : '', 2)}
     ${formBtns(!!e)}
   </form>`;
 }
@@ -1272,7 +1269,7 @@ view.addEventListener('submit', ev => {
   if (type === 'prayer') rec = { date: f.date, who: t(f.who), content: t(f.content), result: t(f.result), answered: !!f.answered };
   else if (type === 'land') rec = { date: f.date, time: f.time, word: t(f.word) };
   else if (type === 'prophecy') { rec = { date: f.date }; PROPH.forEach(([k]) => rec[k] = t(f[k])); }
-  else { rec = { date: f.date }; ['progress', 'word', 'note', 'mark'].forEach(k => { if (k in f) rec[k] = t(f[k]); }); }
+  else { rec = { date: f.date }; ['progress', 'word', 'note', 'mark'].forEach(k => { if (k in f) rec[k] = t(f[k]); }); if ('word' in f) rec.note = ''; }
   if (id) {
     Object.assign(db[key].find(x => x.id === id), rec);
     toast('已儲存');
