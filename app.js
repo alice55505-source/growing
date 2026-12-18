@@ -203,7 +203,8 @@ function bookCard() {
       <div class="task-t">書報${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${e ? '今日已完成' : list.length ? `${list.length} 本在讀` : '貼上連結開始讀'}</div></div>
       <button class="status" data-act="toggle" data-key="books" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
-    ${list.map(b => {
+    ${list.length ? bookPreview(list[0]) : ''}
+    ${list.slice(1).map(b => {
       const pct = b.n ? Math.round(((b.at ?? -1) + 1) / b.n * 100) : 0;
       return `<button class="ls-open bk-open" data-act="bk-open" data-v="${b.id}">
         <span class="bk-t"><b>${esc(b.title)}</b><span class="muted small">${b.at == null ? `共 ${b.n} 段・尚未開始` : `讀到第 ${b.at + 1} / ${b.n} 段・${pct}%`}</span>
@@ -214,6 +215,19 @@ function bookCard() {
       <button class="btn" type="submit" ${bookBusy ? 'disabled' : ''}>${bookBusy ? '讀取中…' : '加入'}</button>
     </form>
   </section>`;
+}
+// 今日卡片直接顯示正在讀的那本：從上次讀到的地方往下幾段
+function bookPreview(b) {
+  const paras = bookParas(b.id) || [];
+  const i0 = b.at == null ? 0 : b.at;
+  const marks = (db.hl['book|' + b.id] || {}).items || {};
+  const pct = b.n ? Math.round(((b.at ?? -1) + 1) / b.n * 100) : 0;
+  return `<div class="bk-now">
+    <div class="bk-now-h"><b>${esc(b.title)}</b><span class="muted small">${b.at == null ? `共 ${b.n} 段` : `讀到第 ${b.at + 1} / ${b.n} 段・${pct}%`}</span></div>
+    <span class="bk-bar"><i style="width:${pct}%"></i></span>
+    <div class="mr-body">${paras.slice(i0, i0 + 3).map((p, k) => `<div class="para">${k === 0 && b.at != null ? '<span class="bk-flag">讀到這裡</span>' : ''}${hlText(p, hlList(marks['b' + (i0 + k)]), 'b' + (i0 + k))}</div>`).join('') || '<div class="muted small">內文沒有存在這台裝置，點下面重新載入</div>'}</div>
+    <button class="btn ghost more" data-act="bk-open" data-v="${b.id}">繼續讀 ›</button>
+  </div>`;
 }
 let occ = null;
 async function toTrad(arr) {
@@ -457,7 +471,7 @@ function renderText() {
   <div class="rd-head"><div class="grab"></div>
     <div class="rd-row"><div><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><button class="x" data-ts="close" aria-label="關閉">✕</button></div>
   </div>
-  <div class="rd-body">${penHtml()}${body}
+  <div class="rd-body ${pm ? 'pm' : ''}">${penHtml()}${body}
     ${noteHtml()}
     ${done === null ? '' : `<button class="btn done-btn ${done ? 'ghost' : ''}" data-ts="done">${done ? '已讀完 ✓' : '讀完了'}</button>`}
   </div>`;
@@ -667,7 +681,7 @@ function renderReader() {
       <button class="x" data-rd="close" aria-label="關閉">✕</button>
     </div>
   </div>
-  <div class="rd-body">
+  <div class="rd-body ${pm ? 'pm' : ''}">
     ${penHtml()}
     ${blocksHtml(data, rd.lang)}
     ${noteHtml()}
@@ -697,7 +711,8 @@ function penHtml() {
   const c = hlCtx(), n = c ? hlCount(c.key) : 0;
   return `<div class="pen card">
       <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-pen="toggle">✎ 筆的樣式 <span style="${hlStyle(pen)}">　範例　</span> ${rd.hl ? '▴' : '▾'}</button>
-      <div class="muted small">選取文字後按「劃記」；點已劃的文字可移除 · 已存 ${n} 處</div>
+      <button class="pen-mode ${pm ? 'on' : ''}" data-pen="mode">${pm ? '🖍 劃記模式：開（手指橫向劃過文字）' : '🖍 劃記模式：關（點這裡開啟）'}</button>
+      <div class="muted small">${pm ? '橫向劃過＝劃記，上下滑＝捲動' : '關閉時可一般選字複製'}；點已劃的文字可移除 · 已存 ${n} 處</div>
       ${rd.hl ? `
       <div class="pen-colors">${PEN_COLORS.map((c, i) => `<button data-pen="c" data-v="${i}" style="background:${c}" class="${pen.c === i ? 'on' : ''}" aria-label="顏色"></button>`).join('')}</div>
       <div class="seg pen-styles">${PEN_STYLES.map(([k, t]) => `<button data-pen="s" data-v="${k}" class="${pen.s === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -757,9 +772,13 @@ function txOff(tx, node, o) {
 }
 // 目前選取範圍 → 各段的 {pid, from, to, t}
 function selParts() {
-  const sel = getSelection(), c = hlCtx();
-  if (!c || !sel.rangeCount || sel.isCollapsed) return null;
-  const r = sel.getRangeAt(0), body = c.dlg.querySelector('.rd-body');
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) return null;
+  return rangeParts(sel.getRangeAt(0));
+}
+function rangeParts(r) {
+  const c = hlCtx(); if (!c) return null;
+  const body = c.dlg.querySelector('.rd-body');
   if (!body || !body.contains(r.commonAncestorContainer)) return null;
   const parts = [];
   body.querySelectorAll('[data-pid] > .tx').forEach(tx => {
@@ -797,6 +816,52 @@ function barScroll(dlg) {
     if (x) showBar(x.rect, MARK_BTN, { kind: 'mark', parts: x.parts }); else hideBar();
   }, { passive: true });
 }
+// 劃記模式：不用系統選字（避免跳出複製／搜尋選單），手指橫向劃過就畫上
+let pm = localStorage.getItem(STORE + '-pm') !== '';
+function caretAt(x, y) {
+  if (document.caretPositionFromPoint) { const q = document.caretPositionFromPoint(x, y); if (q && q.offsetNode) return [q.offsetNode, q.offset]; }
+  if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) return [r.startContainer, r.startOffset]; }
+  return null;
+}
+let drag = null;
+function dragRange(e) {
+  const b = caretAt(e.clientX, e.clientY); if (!b) return null;
+  const r = document.createRange(), [an, ao] = drag.a;
+  r.setStart(an, ao); r.setEnd(an, ao);
+  if (r.comparePoint(b[0], b[1]) < 0) { r.setStart(b[0], b[1]); } else r.setEnd(b[0], b[1]);
+  return r;
+}
+function previewRange(r) {
+  if (!window.CSS || !CSS.highlights) return;
+  if (r) CSS.highlights.set('pen-preview', new Highlight(r)); else CSS.highlights.delete('pen-preview');
+}
+['reader', 'textSheet'].forEach(id => {
+  const D = document.getElementById(id);
+  D.addEventListener('pointerdown', e => {
+    if (!pm || e.button > 0 || !e.target.closest('[data-pid] > .tx') || e.target.closest('.hl,sup,.bk-mark')) return;
+    const a = caretAt(e.clientX, e.clientY); if (!a) return;
+    drag = { a, x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
+  });
+  D.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      if (Math.abs(e.clientX - drag.x) < 8) return;
+      drag.on = true; hideBar();
+      try { D.setPointerCapture(e.pointerId); } catch (x) {}
+    }
+    drag.r = dragRange(e); previewRange(drag.r);
+  });
+  const end = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null; previewRange(null);
+    if (e.type === 'pointerup' && d.on && d.r && !d.r.collapsed) {
+      const x = rangeParts(d.r);
+      if (x) { addHL(x.parts); const c = hlCtx(); if (c) c.redraw(); }
+      D.dataset.dragged = '1'; setTimeout(() => delete D.dataset.dragged, 50);
+    }
+  };
+  D.addEventListener('pointerup', end); D.addEventListener('pointercancel', end);
+});
 let barTouch = false;
 document.addEventListener('selectionchange', () => {
   if (!hlCtx() || barTouch) return;
@@ -810,6 +875,7 @@ document.addEventListener('selectionchange', () => {
 // 劃記按鈕、筆設定、點已劃文字：回傳 true 表示已處理
 function sharedClick(ev) {
   const c = hlCtx(); if (!c) return false;
+  if (c.dlg.dataset.dragged) return true;
   const hb = ev.target.closest('[data-hl]');
   if (hb) {
     barTouch = false;
@@ -822,6 +888,7 @@ function sharedClick(ev) {
   if (pb) {
     const { pen: act, v } = pb.dataset;
     if (act === 'toggle') rd.hl = !rd.hl;
+    if (act === 'mode') { pm = !pm; localStorage.setItem(STORE + '-pm', pm ? '1' : ''); }
     if (act === 'c') pen.c = +v;
     if (act === 's') pen.s = v;
     if (act === 'a') pen.a = +v;
