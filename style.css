@@ -599,3 +599,6 @@ dialog.guide{width:min(92vw,380px)}
 .task-h .bell b{font-size:10px;font-weight:600;margin-top:2px;letter-spacing:0}
 .task-h .bell+.bell{margin-right:2px}
 .task-h:has(.bell){gap:8px}
+#shrDlg .shr-lk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: -4px 0 4px; }
+#shrDlg .shr-lk input { margin-top: 4px; }
+#shrDlg .shr-u { word-break: break-all; white-space: pre-line; margin-bottom: 12px; min-height: 1em; }

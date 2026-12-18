@@ -2427,23 +2427,50 @@ function shareDraft(k) {
   if (k === 'books') return `📘 書報追求時間\n${at}大家上線一起讀 🙌`;
   return `🙏 禱告時間\n今天為「${dayCat()}」代禱\n${at}大家一起上線禱告 🙌`;
 }
+// 今天內容的原始網址（不用進這個網頁也能讀）
+async function shareLink(k) {
+  try {
+    if (k === 'morning') { const at = mrAt(new Date()); const d = await getMR(at.week, at.day); return d.url || ''; }
+    if (k === 'bible') { const t = TRACKS.map(([x]) => trackDay(x)).filter(x => !x.finished); return t.map(x => `${x.name}：https://recoveryversion.com.tw/verse/${bookNo(CHAPTERS[x.next][0])}/${CHAPTERS[x.next][1]}`).join('\n'); }
+    if (k === 'lifestudy') {
+      const lsU = (b, m) => `https://line.twgbr.org/life-study/${b}${m > 1 ? '_' + m : ''}.html`;
+      if (db.ls.mode !== 'co') return lsU(db.ls.b, db.ls.m);
+      const g = coToday();
+      if (!gsWeeks) await loadGsWeeks();
+      const pos = gsFind(g);
+      if (pos) { const day = (await gsDaysW(pos.w)).find(y => y.d === pos.d); if (day) return 'https://sites.google.com' + encodeURI(day.u); }
+      return lsU(g.b, g.m);
+    }
+    if (k === 'books') { const b = shelf().map(bookFix).sort((a, b) => (b.read || b.added).localeCompare(a.read || a.added))[0]; if (!b) return ''; const c = b.toc[b.ci || 0]; return (c && c.u) || b.url || ''; }
+  } catch (e) {}
+  return '';
+}
 function openShare(k) {
   const name = (LOGS.find(l => l.key === k) || {}).name || '代禱';
-  const S = db.shareTxt || (db.shareTxt = {});
+  const S = db.shareTxt || (db.shareTxt = {}), L = db.shareLk || (db.shareLk = {});
   let d = document.getElementById('shrDlg');
   if (!d) { d = document.createElement('dialog'); d.id = 'shrDlg'; document.body.appendChild(d); }
   d.innerHTML = `<h3>分享${name}提醒</h3><p class="muted small">邀大家上線。文字可以改，改過會記住。</p>
     <textarea id="shrTx" rows="7" data-nomic>${esc(S[k] || shareDraft(k))}</textarea>
+    <label class="shr-lk" ${k === 'pray' ? 'hidden' : ''}><input type="checkbox" id="shrL" ${L[k] === 0 ? '' : 'checked'}> 附上今天的閱讀連結（不用進這個網頁也能讀）</label>
+    <div class="muted small shr-u" id="shrU"></div>
     <div class="btns"><button class="btn ghost" type="button" id="shrRe">恢復預設</button><button class="btn ghost" type="button" id="shrCp">複製</button><button class="btn" type="button" id="shrGo">分享</button></div>
     <button class="btn ghost shr-x" type="button" id="shrX">關閉</button>`;
   d.showModal();
   const tx = d.querySelector('#shrTx');
+  let link = '';
+  const lk = d.querySelector('#shrL'), uEl = d.querySelector('#shrU');
+  const showU = () => { uEl.textContent = lk.checked ? (link || (k === 'pray' ? '' : '找連結中…')) : ''; };
+  lk.onchange = () => { L[k] = lk.checked ? 1 : 0; save(); showU(); };
+  showU();
+  if (k !== 'pray') shareLink(k).then(u => { link = u; if (!u) uEl.textContent = lk.checked ? '這項沒有找到連結' : ''; else showU(); });
+  const full = () => tx.value + (lk.checked && link ? '\n\n' + link : '');
   tx.oninput = () => { S[k] = tx.value; save(); };
   d.querySelector('#shrRe').onclick = () => { delete S[k]; save(); tx.value = shareDraft(k); };
   d.querySelector('#shrX').onclick = () => d.close();
-  d.querySelector('#shrCp').onclick = async () => { try { await navigator.clipboard.writeText(tx.value); toast('已複製'); } catch (e) { tx.select(); document.execCommand('copy'); toast('已複製'); } };
+  d.querySelector('#shrCp').onclick = async () => { try { await navigator.clipboard.writeText(full()); toast('已複製'); } catch (e) { const t = document.createElement('textarea'); t.value = full(); d.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); toast('已複製'); } };
   d.querySelector('#shrGo').onclick = async () => {
-    if (navigator.share) { try { await navigator.share({ text: tx.value }); } catch (e) {} return; }
-    location.href = 'https://line.me/R/msg/text/?' + encodeURIComponent(tx.value);
+    if (navigator.share) { try { await navigator.share({ text: full() }); } catch (e) {} return; }
+    location.href = 'https://line.me/R/msg/text/?' + encodeURIComponent(full());
   };
 }
