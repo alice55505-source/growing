@@ -710,9 +710,11 @@ const hlCount = key => Object.values((db.hl[key] || {}).items || {}).flatMap(hlL
 function penHtml() {
   const c = hlCtx(), n = c ? hlCount(c.key) : 0;
   return `<div class="pen card">
-      <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-pen="toggle">✎ 筆的樣式 <span style="${hlStyle(pen)}">　範例　</span> ${rd.hl ? '▴' : '▾'}</button>
-      <button class="pen-mode ${pm ? 'on' : ''}" data-pen="mode">${pm ? '🖍 劃記模式：開（手指橫向劃過文字）' : '🖍 劃記模式：關（點這裡開啟）'}</button>
-      <div class="muted small">${pm ? '橫向劃過＝劃記，上下滑＝捲動' : '關閉時可一般選字複製'}；點已劃的文字可移除 · 已存 ${n} 處</div>
+      <div class="pen-row">
+        <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-pen="toggle">筆的樣式 <span class="pen-sw" style="${hlStyle(pen)}">樣</span></button>
+        <button class="pen-mode ${pm ? 'on' : ''}" data-pen="mode" role="switch" aria-checked="${pm}">劃記<i></i></button>
+      </div>
+      <div class="muted small">${pm ? '左右劃過文字即可劃記' : '已關閉劃記，可長按選字複製'}・已存 ${n} 處</div>
       ${rd.hl ? `
       <div class="pen-colors">${PEN_COLORS.map((c, i) => `<button data-pen="c" data-v="${i}" style="background:${c}" class="${pen.c === i ? 'on' : ''}" aria-label="顏色"></button>`).join('')}</div>
       <div class="seg pen-styles">${PEN_STYLES.map(([k, t]) => `<button data-pen="s" data-v="${k}" class="${pen.s === k ? 'on' : ''}">${t}</button>`).join('')}</div>
