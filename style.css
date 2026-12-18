@@ -367,3 +367,4 @@ dialog.sheet[open]{animation:up .28s ease}
 .bk-now-h{display:flex;flex-direction:column;gap:2px}
 .bk-now-h b{font-weight:600;font-size:16.5px}
 .bk-now .more{width:100%;margin-top:6px}
+.hd-r{display:flex;align-items:center;gap:12px;flex:none;margin-left:auto}
