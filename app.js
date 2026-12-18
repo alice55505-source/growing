@@ -1291,11 +1291,11 @@ function mrBar() {
 
 /* ---------- 簿本 ---------- */
 function notebookView() {
-  const secs = [['week', '本週摸著'], ['land', '美地'], ['prophecy', '申言稿']];
+  const secs = [['week', '本週摸著'], ['prophecy', '申言稿']];
   return `
   <h2 class="page-t">簿本</h2>
   <div class="seg big">${secs.map(([k, n]) => `<button data-act="nb-sec" data-key="${k}" class="${nbSec === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-  ${nbSec === 'week' ? weekNotes() : nbSec === 'land' ? landView() : prophecyView()}`;
+  ${nbSec === 'prophecy' ? prophecyView() : weekNotes()}`;
 }
 
 function nbField(name, label, val, rows = 2, ph = '') {
@@ -1345,7 +1345,24 @@ function weekNotes() {
         </div>`).join('')}
     </section>`;
   }).join('')}
+  ${weekLand(from, to)}
   ${weekPray(from, to)}`;
+}
+// 美地：這週記的每一則，照日期、時間排
+function weekLand(from, to) {
+  const list = db.land.filter(e => e.date >= from && e.date <= to).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  return `
+    <section class="card">
+      <div class="task-h">
+        <span class="task-ic">${SVG.land}</span>
+        <div class="task-t">美地<div class="task-sub">${list.length ? `${list.length} 則` : '在今日記美地，會出現在這裡'}</div></div>
+      </div>
+      ${list.map(e => `
+        <div class="entry">
+          <div class="meta"><span>${fmtDate(e.date)} · ${hhmm(e.time)}</span></div>
+          <div class="word res">${esc(e.word)}</div>
+        </div>`).join('')}
+    </section>`;
 }
 // 代禱：這週寫了摸著的事項
 function weekPray(from, to) {
