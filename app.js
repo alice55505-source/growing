@@ -1403,6 +1403,7 @@ function favBtn(k, info) {
   const on = !!db.fav[k];
   return `<button class="fav ${on ? 'on' : ''}" data-act="fav" data-k="${esc(k)}" aria-label="${on ? '取消收集' : '收集到年終數算'}">${HEART}</button>`;
 }
+let yrTmplOpen = false;   // 思考範本預設收起來
 const YR_Q = [
   '已過一年我參加過哪些活動或聚會，令我印象深刻？（至少兩個）',
   '已過一年讀了很多東西、聽了很多東西，最讓我印象深刻的內容是什麼？為什麼？（至少兩個）（晨興聖言、生命讀經、信息、見證、聚會、詩歌）',
@@ -1445,7 +1446,7 @@ function yearView() {
   <section class="card">
     <div class="task-h"><span class="task-ic">${SVG.prayer}</span>
       <div class="task-t">蒙恩見證<div class="task-sub">照著範本一題一題想，再寫成見證</div></div></div>
-    <details class="yr-tmpl" ${filled ? '' : 'open'}>
+    <details class="yr-tmpl" ${yrTmplOpen ? 'open' : ''}>
       <summary>思考範本 <span class="muted small">${filled}/${YR_Q.length} 題</span></summary>
       ${YR_Q.map((q, i) => `<div class="yr-q">${i + 1}. ${esc(q)}</div><textarea data-yr="${Y}" data-i="${i}" rows="3" placeholder="寫下來…">${esc((r.a || [])[i] || '')}</textarea>`).join('')}
     </details>
@@ -1806,6 +1807,7 @@ view.addEventListener('contextmenu', ev => {
   const x = db.prayer.find(p => p.id === h.dataset.id);
   if (x && prayItem(x, true)) { toast('已減一次'); keepScroll = true; render(); }
 });
+view.addEventListener('toggle', ev => { if (ev.target.matches('.yr-tmpl')) yrTmplOpen = ev.target.open; }, true);
 view.addEventListener('toggle', ev => { if (ev.target.matches('[data-pr-fold]')) prayerFilter = ev.target.open ? 'ok' : 'wait'; }, true);
 view.addEventListener('click', ev => {
   const g = ev.target.closest('[data-tab-go]');
