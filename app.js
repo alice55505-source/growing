@@ -1726,7 +1726,10 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
     if (text === last && Date.now() - lastT < 4000) return;   // 保險：同一句不重複打
     last = text; lastT = Date.now();
     const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a;
-    el.value = el.value.slice(0, a) + text + el.value.slice(b);
+    const before = el.value.slice(0, a);
+    // 講一句停一下就換行（單行的框改用逗號隔開）
+    if (before && !/\n$/.test(before)) text = (el.tagName === 'TEXTAREA' ? '\n' : (/[，。！？、,\s]$/.test(before) ? '' : '，')) + text;
+    el.value = before + text + el.value.slice(b);
     const p = a + text.length; try { el.setSelectionRange(p, p); } catch (e) {}
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
