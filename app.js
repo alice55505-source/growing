@@ -1711,3 +1711,54 @@ if (new URLSearchParams(location.search).get('go') === 'land') {
 }
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+/* ---------- 語音打字：每個打字框右下角一個麥克風 ---------- */
+(() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  const MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  const sel = 'textarea, input[type=text]:not([inputmode=numeric])';
+  let rec = null, field = null, btn = null;
+  function stop() { if (rec) { try { rec.stop(); } catch (e) {} } }
+  function put(el, text) {
+    const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a;
+    el.value = el.value.slice(0, a) + text + el.value.slice(b);
+    const p = a + text.length; try { el.setSelectionRange(p, p); } catch (e) {}
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function start(el, b) {
+    if (rec) { const same = field === el; stop(); if (same) return; }
+    rec = new SR(); field = el; btn = b;
+    rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = ev => {
+      let fin = '', mid = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) (ev.results[i].isFinal ? (fin += ev.results[i][0].transcript) : (mid += ev.results[i][0].transcript));
+      if (fin) put(field, fin);
+      btn.dataset.tip = mid;
+    };
+    rec.onerror = ev => { if (ev.error === 'not-allowed') toast('請允許使用麥克風'); else if (ev.error !== 'no-speech' && ev.error !== 'aborted') toast('語音輸入失敗'); };
+    rec.onend = () => { if (btn) { btn.classList.remove('on'); btn.dataset.tip = ''; } rec = null; field = null; btn = null; };
+    b.classList.add('on');
+    try { rec.start(); } catch (e) { b.classList.remove('on'); rec = null; }
+  }
+  function add() {
+    document.querySelectorAll(sel).forEach(el => {
+      if (el.dataset.mic || el.disabled || el.readOnly) return;
+      el.dataset.mic = 1;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'mic' + (el.tagName === 'INPUT' ? ' in' : ''); b.innerHTML = MIC; b.setAttribute('aria-label', '語音輸入');
+      b.addEventListener('pointerdown', e => e.preventDefault());   // 不讓打字框失去焦點
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); start(el, b); });
+      // 包一層，麥克風固定在框的右下角；外距、flex 交給外層
+      const cs = getComputedStyle(el), w = document.createElement('div');
+      w.className = 'mic-wrap';
+      Object.assign(w.style, { marginTop: cs.marginTop, marginBottom: cs.marginBottom, flex: cs.flex, alignSelf: cs.alignSelf });
+      el.classList.add('has-mic');
+      el.before(w); w.append(el, b);
+    });
+  }
+  let q = 0;
+  new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; add(); }); }).observe(document.body, { childList: true, subtree: true });
+  add();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+})();
