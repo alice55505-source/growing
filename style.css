@@ -552,3 +552,12 @@ h1 .nm{color:var(--primary);font-weight:600;margin-right:1px}
 .pc-form input{width:calc(50% - 4px);box-sizing:border-box}
 .pc-form .btns{width:100%}
 .pc.pc-ed{color:var(--muted);border-style:dashed}
+dialog.guide{width:min(92vw,380px)}
+.gd-n{font-size:12px;color:var(--muted);letter-spacing:.1em}
+.gd-l{margin:10px 0 0;padding-left:1.2em;font-size:15px;line-height:1.75}
+.gd-l li{margin:6px 0}
+.gd-dots{display:flex;justify-content:center;gap:6px;margin:16px 0 4px}
+.gd-dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.gd-dots i.on{background:var(--primary);width:16px;border-radius:3px}
+.gd-acts{display:flex;gap:10px}
+.gd-acts .btn{flex:1}

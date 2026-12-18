@@ -2036,7 +2036,40 @@ document.getElementById('nameForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = e.target.querySelector('input').value.trim(); if (!v) return;
   db.name = v; save(); showName(); document.getElementById('nameDlg').close();
+  if (!db.guided) showGuide(0);
 });
+/* ---------- 使用說明：第一次打開自動出現，設定裡可再看 ---------- */
+const GUIDE = [
+  ['歡迎使用', ['每天打卡：晨興、讀經、生命讀經、書報、代禱。', '今日頁最上面的小圓鈕，一眼看出今天完成哪幾項，也可以直接點來打卡。', '不用帳號、不用登入，資料只存在這支手機。']],
+  ['晨興', ['點「閱讀全文」讀當天的晨興。', '打開右上「劃記」，選取文字就能劃線，「筆的樣式」可換顏色。', '讀完在下面寫「摸著」。', '週次每週自動往下，要改就按「設定進度」。']],
+  ['讀經', ['點「舊約 ›」或「新約 ›」直接打開下一章。', '讀完按「讀完」，自動記錄並接到下一章。', '今天讀了任何一章就算打卡。', '要從別處開始，按「設定進度」選書卷和章。']],
+  ['生命讀經', ['「共追」：跟著大家的進度，兩篇分 6 天（一篇 3 天）。', '「設定共追進度」可選書卷和本週從哪一篇開始。', '讀完按「讀完・下一日」就打卡；有問答題會出現在摸著上面。', '「自己讀」：自己選卷、選篇，記得讀到哪。']],
+  ['代禱', ['輸入禱告事項，選一個分類加入。', '每禱告一次就按一下愛心，愛心上是次數；按錯了長按減一次。', '今日頁每天輪一個分類，臨時想為別的分類禱告也可以點。', '分類可以按「✎ 編輯」改名、刪除、新增。']],
+  ['簿本', ['「本週摸著」：這週所有劃記和摸著整理在一起。', '喜歡的句子按愛心，會收進「年終數算」的靈感。', '在這裡長按一筆劃記可以刪除。']],
+  ['簿本・書報', ['「申言稿」一週一篇。', '「年終數算」照範本寫蒙恩見證，可以分享出去。', '「書報」：在今日頁貼上書報目錄連結，就能分章閱讀、記得讀到哪。']],
+  ['小技巧', ['每個打字框右邊有麥克風，可以用講的；講一句停一下就換行。', '右上角設定：名字、字體大小、介面顏色、資料備份。', '資料只在這支手機，記得定期「備份到雲端」。', '用瀏覽器選單「加到主畫面」，就能像 App 一樣打開。']],
+];
+let guideAt = 0;
+function showGuide(i = 0) {
+  guideAt = Math.max(0, Math.min(GUIDE.length - 1, i));
+  const dlg = document.getElementById('guideDlg'), [t, items] = GUIDE[guideAt], last = guideAt === GUIDE.length - 1;
+  dlg.innerHTML = `<div class="gd-n">${guideAt + 1} / ${GUIDE.length}</div><h3>${t}</h3>
+    <ul class="gd-l">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <div class="gd-dots">${GUIDE.map((_, j) => `<i class="${j === guideAt ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="gd-acts">${guideAt ? '<button class="btn ghost" data-gd="prev">上一步</button>' : '<button class="btn ghost" data-gd="skip">略過</button>'}
+      <button class="btn" data-gd="${last ? 'done' : 'next'}">${last ? '開始使用' : '下一步'}</button></div>`;
+  if (!dlg.open) dlg.showModal();
+}
+document.getElementById('guideDlg').addEventListener('click', e => {
+  const b = e.target.closest('[data-gd]'); if (!b) return;
+  const a = b.dataset.gd;
+  if (a === 'next') return showGuide(guideAt + 1);
+  if (a === 'prev') return showGuide(guideAt - 1);
+  db.guided = 1; save(); document.getElementById('guideDlg').close();
+});
+document.getElementById('guideDlg').addEventListener('cancel', () => { db.guided = 1; save(); });
+document.getElementById('guideBtn').addEventListener('click', () => { document.getElementById('menu').close(); showGuide(0); });
+if ((db.name || '').trim() && !db.guided) showGuide(0);
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
