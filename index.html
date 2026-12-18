@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ariel全時間打卡</title>
+<meta name="theme-color" content="#5b7a5e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ariel打卡">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Ariel全時間打卡</h1>
+  <button id="menuBtn" class="icon-btn" aria-label="備份">⋯</button>
+</header>
+
+<main id="view"></main>
+
+<nav id="tabs"></nav>
+
+<dialog id="menu">
+  <h3>資料備份</h3>
+  <p class="hint">資料只存在這台裝置的瀏覽器裡，建議定期匯出備份。</p>
+  <button id="exportBtn" class="btn">匯出備份檔</button>
+  <label class="btn ghost">匯入備份檔<input id="importFile" type="file" accept="application/json" hidden></label>
+  <button class="btn ghost" onclick="this.closest('dialog').close()">關閉</button>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

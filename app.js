@@ -1,0 +1,204 @@
+const TABS = [
+  { key: 'morning',   name: '晨興',     ic: '🌅', type: 'log' },
+  { key: 'bible',     name: '讀經',     ic: '📖', type: 'log' },
+  { key: 'lifestudy', name: '生命讀經', ic: '📘', type: 'log' },
+  { key: 'books',     name: '書報',     ic: '📚', type: 'log' },
+  { key: 'prayer',    name: '為人禱告', ic: '🙏', type: 'prayer' },
+];
+const STORE = 'ariel-checkin-v1';
+
+let db = load();
+let current = localStorage.getItem(STORE + '-tab') || 'morning';
+let editingId = null;
+let prayerFilter = 'all';
+
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE));
+    if (d) return d;
+  } catch (e) {}
+  return { morning: [], bible: [], lifestudy: [], books: [], prayer: [] };
+}
+function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtDate = s => { const [y, m, d] = s.split('-'); const w = '日一二三四五六'[new Date(y, m - 1, d).getDay()]; return `${+m}/${+d}（${w}）`; };
+const sortDesc = arr => arr.slice().sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+
+function streak(key) {
+  const days = new Set(db[key].map(e => e.date));
+  const d = new Date();
+  if (!days.has(ymd(d))) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(ymd(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 1600);
+}
+
+function renderNav() {
+  const t = today();
+  document.getElementById('tabs').innerHTML = TABS.map(tab => {
+    const done = tab.type === 'log' && db[tab.key].some(e => e.date === t);
+    return `<button data-tab="${tab.key}" class="${tab.key === current ? 'active' : ''} ${done ? 'done' : ''}">
+      <span class="ic">${tab.ic}</span>${tab.name}</button>`;
+  }).join('');
+}
+
+function render() {
+  renderNav();
+  const tab = TABS.find(t => t.key === current);
+  document.getElementById('view').innerHTML = tab.type === 'log' ? logView(tab) : prayerView();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- 晨興／讀經／生命讀經／書報 ---------- */
+function logView(tab) {
+  const list = sortDesc(db[tab.key]);
+  const e = editingId ? list.find(x => x.id === editingId) : null;
+  const last = list[0];
+  const s = streak(tab.key);
+  return `
+  <div class="card">
+    <h2>${e ? '編輯紀錄' : tab.name + '打卡'} ${s ? `<span class="streak">連續 ${s} 天</span>` : ''}</h2>
+    <form id="logForm">
+      <label class="f">日期</label>
+      <input type="date" name="date" value="${e ? e.date : today()}" required>
+      <label class="f">進度${!e && last ? `<span class="hint">　上次：${esc(last.progress)}</span>` : ''}</label>
+      <input type="text" name="progress" value="${esc(e ? e.progress : '')}" placeholder="例：創世記 1-3 章" required>
+      <label class="f">摸著的話</label>
+      <textarea name="word" placeholder="今天摸著的話…">${esc(e ? e.word : '')}</textarea>
+      <button class="btn" type="submit">${e ? '儲存修改' : '打卡'}</button>
+      ${e ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}
+    </form>
+  </div>
+  <div class="card">
+    <h2>紀錄 <span class="hint">共 ${list.length} 筆</span></h2>
+    ${list.length ? list.map(x => `
+      <div class="entry">
+        <div class="meta"><span>${fmtDate(x.date)}</span>
+          <span class="acts"><button data-act="edit" data-id="${x.id}">編輯</button><button class="del" data-act="del" data-id="${x.id}">刪除</button></span></div>
+        <div class="prog">${esc(x.progress)}</div>
+        ${x.word ? `<div class="word">${esc(x.word)}</div>` : ''}
+      </div>`).join('') : '<div class="empty">還沒有紀錄</div>'}
+  </div>`;
+}
+
+/* ---------- 為人禱告 ---------- */
+function prayerView() {
+  const all = sortDesc(db.prayer);
+  const e = editingId ? all.find(x => x.id === editingId) : null;
+  const list = all.filter(x => prayerFilter === 'all' || (prayerFilter === 'ok' ? x.answered : !x.answered));
+  return `
+  <div class="card">
+    <h2>${e ? '編輯禱告' : '新增禱告'}</h2>
+    <form id="prayerForm">
+      <div class="row">
+        <div><label class="f">日期</label><input type="date" name="date" value="${e ? e.date : today()}" required></div>
+        <div><label class="f">誰</label><input type="text" name="who" value="${esc(e ? e.who : '')}" placeholder="名字" required></div>
+      </div>
+      <label class="f">內容</label>
+      <textarea name="content" placeholder="為他/她禱告的內容…" required>${esc(e ? e.content : '')}</textarea>
+      <label class="f">結果</label>
+      <textarea name="result" placeholder="神的答應、後續情形（可之後再補）">${esc(e ? e.result : '')}</textarea>
+      <label class="f"><input type="checkbox" name="answered" ${e && e.answered ? 'checked' : ''}> 已蒙應允</label>
+      <button class="btn" type="submit">${e ? '儲存修改' : '新增'}</button>
+      ${e ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}
+    </form>
+  </div>
+  <div class="card">
+    <div class="filters">
+      ${[['all', '全部'], ['wait', '代禱中'], ['ok', '已應允']].map(([k, n]) =>
+        `<button data-filter="${k}" class="${prayerFilter === k ? 'on' : ''}">${n}</button>`).join('')}
+    </div>
+    ${list.length ? list.map(x => `
+      <div class="entry">
+        <div class="meta"><span>${fmtDate(x.date)}　<span class="tag ${x.answered ? 'ok' : ''}">${x.answered ? '已應允' : '代禱中'}</span></span>
+          <span class="acts"><button data-act="edit" data-id="${x.id}">編輯</button><button class="del" data-act="del" data-id="${x.id}">刪除</button></span></div>
+        <div class="prog">${esc(x.who)}</div>
+        <div class="lbl">內容</div><div class="word">${esc(x.content)}</div>
+        ${x.result ? `<div class="lbl">結果</div><div class="word">${esc(x.result)}</div>` : ''}
+      </div>`).join('') : '<div class="empty">沒有資料</div>'}
+  </div>`;
+}
+
+/* ---------- 事件 ---------- */
+document.getElementById('tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-tab]');
+  if (!b) return;
+  current = b.dataset.tab; editingId = null;
+  localStorage.setItem(STORE + '-tab', current);
+  render();
+});
+
+document.getElementById('view').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  const list = db[current];
+  let rec;
+  if (current === 'prayer') {
+    rec = { date: f.date, who: f.who.trim(), content: f.content.trim(), result: (f.result || '').trim(), answered: !!f.answered };
+  } else {
+    rec = { date: f.date, progress: f.progress.trim(), word: (f.word || '').trim() };
+  }
+  if (editingId) {
+    Object.assign(list.find(x => x.id === editingId), rec);
+    toast('已儲存');
+  } else {
+    list.push({ id: uid(), ...rec });
+    toast(current === 'prayer' ? '已新增' : '打卡成功 ✓');
+  }
+  editingId = null; save(); render();
+});
+
+document.getElementById('view').addEventListener('click', ev => {
+  const fb = ev.target.closest('button[data-filter]');
+  if (fb) { prayerFilter = fb.dataset.filter; render(); return; }
+  const b = ev.target.closest('button[data-act]');
+  if (!b) return;
+  const { act, id } = b.dataset;
+  if (act === 'edit') { editingId = id; render(); }
+  if (act === 'cancel') { editingId = null; render(); }
+  if (act === 'del' && confirm('確定刪除這筆紀錄？')) {
+    db[current] = db[current].filter(x => x.id !== id);
+    if (editingId === id) editingId = null;
+    save(); render();
+  }
+});
+
+/* ---------- 備份 ---------- */
+document.getElementById('menuBtn').onclick = () => document.getElementById('menu').showModal();
+document.getElementById('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ariel-打卡備份-${today()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+document.getElementById('importFile').onchange = async ev => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!TABS.every(t => Array.isArray(d[t.key]))) throw 0;
+    if (!confirm('匯入會覆蓋目前所有資料，確定？')) return;
+    db = d; save(); editingId = null;
+    document.getElementById('menu').close();
+    render(); toast('匯入完成');
+  } catch (e) { alert('檔案格式不正確'); }
+  ev.target.value = '';
+};
+
+render();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
