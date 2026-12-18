@@ -148,7 +148,7 @@ function render() {
 }
 
 /* ---------- 今日 ---------- */
-const PILLS = () => [...LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) })), { key: 'land', name: '美地', on: db.land.some(e => e.date === today()) }, { key: 'pray', name: '代禱', on: db.prayLog.includes(today()) }];
+const PILLS = () => [...LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) })), { key: 'pray', name: '代禱', on: db.prayLog.includes(today()) }];
 
 function todayView() {
   const pills = PILLS();
@@ -164,7 +164,6 @@ function todayView() {
     <div class="count">${done}/${pills.length}</div>
   </section>
   ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : l.key === 'books' ? bookCard() : taskCard(l)).join('')}
-  ${landCard()}
   ${prayCard()}`;
 }
 
@@ -1394,7 +1393,6 @@ function weekNotes() {
         </div>`).join('')}
     </section>`;
   }).join('')}
-  ${weekLand(from, to)}
   ${weekPray(from, to)}`;
 }
 /* ---------- 年終數算 ---------- */
@@ -1922,12 +1920,6 @@ document.getElementById('importFile').onchange = async ev => {
   ev.target.value = '';
 };
 
-// 從桌面捷徑「記美地」打開：直接到 簿本 › 美地，游標放在輸入框
-if (new URLSearchParams(location.search).get('go') === 'land') {
-  current = 'today';
-  history.replaceState(null, '', location.pathname);
-  setTimeout(() => { const t = document.querySelector('#landCard form.land-q:last-of-type textarea'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); } }, 300);
-}
 // 名字：標題「〇〇的屬靈打卡」；第一次打開時輸入（不用帳號、不用驗證）
 function showName() {
   const n = (db.name || '').trim(), h = document.getElementById('appTitle');
