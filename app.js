@@ -1490,15 +1490,33 @@ view.addEventListener('toggle', ev => {
 }, true);
 
 /* ---------- 備份 ---------- */
-document.getElementById('menuBtn').onclick = () => document.getElementById('menu').showModal();
-document.getElementById('exportBtn').onclick = () => {
-  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `ariel-打卡備份-${today()}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+const backupName = () => `ariel-打卡備份-${today()}.json`;
+const backupBlob = () => new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+function markBackup() { localStorage.setItem(STORE + '-bk', today()); showLastBackup(); }
+function showLastBackup() {
+  const d = localStorage.getItem(STORE + '-bk');
+  document.getElementById('lastBackup').textContent = d ? `上次備份：${fmtDate(d)}` : '還沒備份過';
+}
+document.getElementById('menuBtn').onclick = () => { showLastBackup(); document.getElementById('menu').showModal(); };
+// 用手機的分享選單 → 選「雲端硬碟」存到自己的 Google 雲端
+document.getElementById('driveBtn').onclick = async () => {
+  const file = new File([backupBlob()], backupName(), { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: backupName() }); markBackup(); document.getElementById('menu').close(); toast('已送出備份'); }
+    catch (e) { if (e.name !== 'AbortError') alert('分享失敗：' + e.message); }
+  } else {
+    download(); alert('這個瀏覽器不能直接分享，已下載備份檔；請到雲端硬碟 App 上傳這個檔案。');
+  }
 };
+function download() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(backupBlob());
+  a.download = backupName();
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  markBackup();
+}
+document.getElementById('exportBtn').onclick = download;
 document.getElementById('importFile').onchange = async ev => {
   const file = ev.target.files[0];
   if (!file) return;
