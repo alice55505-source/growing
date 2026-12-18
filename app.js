@@ -459,7 +459,7 @@ function renderText() {
   } else if (ts.kind === 'book') {
     const bk = shelf().find(x => x.id === ts.arg);
     title = bk.title; sub = bk.at == null ? `共 ${bk.n} 段・點段落記錄讀到哪` : `讀到第 ${bk.at + 1} / ${bk.n} 段・點段落記錄讀到哪`;
-    body = d.paras.map((p, i) => `<div class="para bk-p ${i === bk.at ? 'at' : ''}" id="bp-${i}" data-ts="bp" data-v="${i}">${i === bk.at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(p, hlList(marks['b' + i]), 'b' + i)}</span></div>`).join('')
+    body = d.paras.map((p, i) => `<div class="para bk-p ${i === bk.at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${i === bk.at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(p, hlList(marks['b' + i]), 'b' + i)}</span></div>`).join('')
       + `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`;
     done = null;
   } else {
