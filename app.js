@@ -753,7 +753,7 @@ function renderText() {
       html += one(x, i);
     });
     if (box) html += `<div class="gs-ol">${box}</div>`;
-    body = (d.head.length ? `<div class="gs-head">${d.head.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '') + html + qaHtml(wk, d, dd);
+    body = html + qaHtml(wk, d, dd);
     foot = `<div class="bk-nav">
           ${un > 1 ? `<button class="btn ghost" data-ts="gsi" data-v="${gi - 1}">‹ 前一日</button>` : '<span></span>'}
           <button class="btn ghost" data-ts="gsweek">本週</button>
