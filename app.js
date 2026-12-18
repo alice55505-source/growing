@@ -50,8 +50,9 @@ function load() {
   return withDefaults({ morning: [], bible: [], lifestudy: [], books: [], prayer: [] });
 }
 function withDefaults(d) {
-  d.mr = Object.assign({ series: '', week: 1 }, d.mr);
-  if (!d.mr.anchor) d.mr.anchor = ymd(mondayOf(new Date()));
+  // 晨興預設：2026/12/14 那週＝第8週，之後每週＋1（舊資料改一次）
+  d.mr = Object.assign({ series: '', week: 8, anchor: '2026-12-14' }, d.mr);
+  if (!d.mr.def8) { d.mr.week = 8; d.mr.anchor = '2026-12-14'; d.mr.def8 = 1; }
   delete d.mr.day;
   for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.prayDone || typeof d.prayDone !== 'object') d.prayDone = {};   // { 日期: [分類] }
