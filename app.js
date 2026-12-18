@@ -1374,7 +1374,7 @@ function weekNotes() {
       ${items.map(x => `
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.date)} · ${esc(x.label)}</span></div>
-          ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.map(h => `<div class="hl-item fav-row" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(h.t)}</span></span>${favBtn('h|' + x.k + '|' + h.t, { date: x.date, cat: l.name, label: x.label, text: h.t })}</div>`).join('')}` : ''}
+          ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favLines('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
         </div>`).join('')}
       ${old.map(e => `
@@ -1390,8 +1390,10 @@ function weekNotes() {
 /* ---------- 年終數算 ---------- */
 const favReg = {};   // 畫面上可按愛心的內容
 const HEART = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.3-8.7-8.6C2.1 8.3 4.1 5 7.3 5c2 0 3.4 1.1 4.7 2.8C13.3 6.1 14.7 5 16.7 5c3.2 0 5.2 3.3 4 6.4C19 15.7 12 20 12 20z"/></svg>';
+// 一段劃記照句號、問號、驚嘆號、分號切成一句一句
+const sentences = t => String(t || '').split(/(?<=[。！？；!?;])/).map(x => x.trim()).filter(Boolean);
 // 每一句（一行）各自一顆愛心
-const favLines = (k, text, info) => String(text).split('\n').map(t => t.trim()).filter(Boolean)
+const favLines = (k, text, info) => String(text).split('\n').flatMap(sentences)
   .map(t => `<div class="fav-row"><span>${esc(t)}</span>${favBtn(k + '|' + t, { ...info, text: t })}</div>`).join('');
 function favBtn(k, info) {
   favReg[k] = info;
