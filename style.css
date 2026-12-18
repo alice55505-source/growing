@@ -419,8 +419,3 @@ form[data-form=prayq].lq-row{margin-top:0}
 .rd-body h4.gs-sec{font-size:15px;color:#fff;background:var(--primary);display:inline-block;padding:3px 12px;border-radius:99px;margin:18px 0 8px}
 .gs-wk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 12px}
 .gs-r{color:#d32f2f}
-.gs-b{color:#1f6fb2}
-.gs-blue{background:#eef5fc;border:1px solid #cfe1f3;border-radius:18px;padding:6px 16px;margin:10px 0;color:#1f5f99}
-.gs-blue .para{background:none;border:0;border-radius:0;padding:8px 0;margin:0;color:inherit}
-.gs-blue .para+.para{border-top:1px dashed #cfe1f3}
-.gs-blue h4.bk-h,.rd-body .gs-blue h4.bk-h{color:#1f5f99;border-left-color:#1f6fb2;margin:10px 0 4px}
