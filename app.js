@@ -2055,10 +2055,11 @@ document.getElementById('menu').addEventListener('click', ev => {
 document.getElementById('menuBtn').onclick = () => { showLastBackup(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
 // 用手機的分享選單 → 選「雲端硬碟」存到自己的 Google 雲端
 document.getElementById('driveBtn').onclick = async () => {
-  const file = new File([backupBlob()], backupName(), { type: 'application/json' });
+  // Android Chrome 不能分享 .json，用 .txt（還原時一樣讀得進來）
+  const file = new File([backupBlob()], backupName().replace(/\.json$/, '.txt'), { type: 'text/plain' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: backupName() }); markBackup(); document.getElementById('menu').close(); toast('已送出備份'); }
-    catch (e) { if (e.name !== 'AbortError') alert('分享失敗：' + e.message); }
+    catch (e) { if (e.name !== 'AbortError') { download(); alert('手機不讓分享這個檔案，已改成直接下載備份檔；可以到雲端硬碟 App 上傳。'); } }
   } else {
     download(); alert('這個瀏覽器不能直接分享，已下載備份檔；請到雲端硬碟 App 上傳這個檔案。');
   }
