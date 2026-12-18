@@ -1374,7 +1374,7 @@ function weekNotes() {
       ${items.map(x => `
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.date)} · ${esc(x.label)}</span></div>
-          ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}` : ''}
+          ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favLines('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
         </div>`).join('')}
       ${old.map(e => `
@@ -1494,7 +1494,7 @@ function readNotes(kind, from, to) {
   for (const [k, r] of Object.entries(db.hl)) {
     if ((r.kind || 'mr') !== kind || r.date < from || r.date > to) continue;
     const x = get(k, r);
-    x.hls = Object.entries(r.items).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).flatMap(([, v]) => hlList(v).slice().sort((a, b) => a.from - b.from));
+    x.hls = Object.entries(r.items).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).flatMap(([pid, v]) => hlList(v).slice().sort((a, b) => a.from - b.from).map(h => ({ ...h, pid })));
   }
   for (const [k, r] of Object.entries(db.rnote)) {
     if ((r.kind || 'mr') !== kind || r.date < from || r.date > to) continue;
@@ -1762,6 +1762,18 @@ view.addEventListener('submit', ev => {
   editing = null; save(); keepScroll = true; render();
 });
 
+// 簿本：長按劃記刪除（整筆劃記，閱讀頁的顏色也一起拿掉）
+view.addEventListener('contextmenu', ev => {
+  const el = ev.target.closest('.hl-item[data-hk]'); if (!el) return;
+  ev.preventDefault();
+  const r = db.hl[el.dataset.hk]; if (!r) return;
+  const pid = el.dataset.hp, from = +el.dataset.hf, v = r.items[pid];
+  if (!confirm('刪除這筆劃記？')) return;
+  if (Array.isArray(v)) { const nv = v.filter(h => h.from !== from); if (nv.length) r.items[pid] = nv; else delete r.items[pid]; }
+  else delete r.items[pid];
+  if (!Object.keys(r.items).length) delete db.hl[el.dataset.hk];
+  save(); toast('已刪除劃記'); keepScroll = true; render();
+});
 view.addEventListener('contextmenu', ev => {
   const c = ev.target.closest('.chn'); if (!c) return;
   ev.preventDefault(); readChapter(+c.dataset.ch); keepScroll = true; render();
