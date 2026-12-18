@@ -1438,13 +1438,13 @@ function weekNotes() {
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.date)} · ${esc(x.label)}</span></div>
           ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}` : ''}
-          ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favLines('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
+          ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favWhole('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
         </div>`).join('')}
       ${old.map(e => `
         <div class="entry">
           <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
           ${e.mark ? `<div class="lbl">劃記</div><div class="word mark">${favLines('em|' + e.id, e.mark, { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
-          ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${favLines('ew|' + e.id, touchText(e), { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
+          ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${favWhole('ew|' + e.id, touchText(e), { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
         </div>`).join('')}
     </section>`;
   }).join('')}
@@ -1458,9 +1458,11 @@ const sentences = t => String(t || '').split(/(?<=[。！？；!?;])/).map(x => 
 // 每一句（一行）各自一顆愛心
 const favLines = (k, text, info) => String(text).split('\n').flatMap(sentences)
   .map(t => `<div class="fav-row"><span>${esc(t)}</span>${favBtn(k + '|' + t, { ...info, text: t })}</div>`).join('');
+// 摸著：一天一顆愛心（整段）
+const favWhole = (k, text, info) => `<div class="fav-row"><span>${String(text).split('\n').map(esc).join('<br>')}</span>${favBtn(k, { ...info, text: info.text || String(text) })}</div>`;
 function favBtn(k, info) {
   favReg[k] = info;
-  const on = !!db.fav[k];
+  const on = !!db.fav[k] || Object.keys(db.fav).some(x => x.startsWith(k + '|'));
   return `<button class="fav ${on ? 'on' : ''}" data-act="fav" data-k="${esc(k)}" aria-label="${on ? '取消收集' : '收集到年終數算'}">${HEART}</button>`;
 }
 let yrTmplOpen = false;   // 思考範本預設收起來
@@ -1546,7 +1548,7 @@ function weekPray(from, to) {
       ${list.map(x => `
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.noteDate || x.okDate || x.date)} · ${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>
-          <div class="lbl">摸著</div><div class="word res">${favLines('pw|' + x.id, x.result, { date: x.noteDate || x.okDate || x.date, cat: '代禱', label: [x.who, x.content].filter(Boolean).join('：'), text: x.result })}</div>
+          <div class="lbl">摸著</div><div class="word res">${favWhole('pw|' + x.id, x.result, { date: x.noteDate || x.okDate || x.date, cat: '代禱', label: [x.who, x.content].filter(Boolean).join('：'), text: x.result })}</div>
         </div>`).join('')}
     </section>`;
 }
@@ -1905,7 +1907,8 @@ view.addEventListener('click', ev => {
   }
   if (act === 'fav') {
     const k = b.dataset.k;
-    if (db.fav[k]) delete db.fav[k];
+    const old = Object.keys(db.fav).filter(x => x.startsWith(k + '|'));   // 舊的逐句愛心
+    if (db.fav[k] || old.length) { delete db.fav[k]; old.forEach(x => delete db.fav[x]); }
     else if (favReg[k]) { db.fav[k] = { ...favReg[k] }; toast('已收集到年終數算'); }
     save(); keepScroll = true; return render();
   }
