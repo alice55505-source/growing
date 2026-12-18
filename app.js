@@ -512,17 +512,18 @@ function lifeCard() {
   const started = lsRead().length || db.ls.at != null;
   let row;
   if (co) {
-    const g = gsToday();
-    if (!g) { if (!gsLoading) loadGsWeeks(); row = `<div class="bk-row muted small">${gsErr ? esc(gsErr) : '載入共追進度…'}</div>`; }
-    else {
-      const k = `${g.w}-${g.d}`, title = (db.ls.coTitles || {})[k];
-      const sq = gsSeq(), a = msgAt(uwStart(g.k));
+    const g = coToday();
+    if (!gsWeeks && !gsLoading) loadGsWeeks();
+    coTot(coAnchor().b);
+    {
+      const k = coKey(g), title = (db.ls.coTitles || {})[k];
+      const a = coDay(g.k, 1);
       row = `<div class="bk-row"><b>${gsDay(g.n)}${title ? `<span class="muted small gs-sub">${esc(title)}</span>` : ''}</b><span class="bk-chips"><button class="chip ghost" data-act="gs-week">本週</button><button class="chip" data-act="gs-open">${coRead().includes(k) ? '再讀' : '讀今天'}</button></span></div>` + `<details class="fold-in mr-set co-set"><summary>設定共追進度</summary>
         <form id="coForm">
           <p class="muted small">共追：兩篇分 6 天（一篇 3 天）</p>
           <label class="f">本週從哪一篇開始</label>
           <div class="row">
-            <div><select name="book">${sq.order.map(x => `<option ${x === a.book ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+            <div><select name="book">${BOOKS.map((x, i) => `<option value="${i + 1}" ${i + 1 === a.b ? 'selected' : ''}>${x[0]}</option>`).join('')}</select></div>
             <div><input type="number" name="m" min="1" max="200" value="${a.m}" inputmode="numeric" aria-label="篇" required></div>
           </div>
           <div class="btns"><button class="btn ghost" type="submit">儲存</button></div>
@@ -533,7 +534,7 @@ function lifeCard() {
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.lifestudy}</span>
-      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${co ? '共追・' + (gsToday() ? esc(gsToday().t) : '') : esc(lsName(b)) + '生命讀經'}</div></div>
+      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${co ? '共追・' + esc(uwTitle(coToday().k)) : esc(lsName(b)) + '生命讀經'}</div></div>
       ${bell('lifestudy')}<button class="status" data-act="toggle" data-key="lifestudy" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     <div class="seg ls-mode"><button class="${co ? 'on' : ''}" data-act="ls-mode" data-v="co">共追</button><button class="${co ? '' : 'on'}" data-act="ls-mode" data-v="self">自己讀</button></div>
@@ -555,17 +556,73 @@ function loadGsWeeks(force) {
     .finally(() => { gsLoading = false; if (current === 'today' && !document.querySelector('dialog[open]')) { keepScroll = true; render(); } })
     .then(() => gsWeeks);
 }
-// 共追：網站每週 6 日（兩篇×三日），把所有日子排成一條；i＝第幾個日子（第1週第一日＝0）
-// 2026/12/14 那週＝以弗所書第31篇（137週後三日）＋第32篇（138週前三日），之後每週往下 6 日
-// 週一~週六 → 第一~六日，主日 → 第六日
-const CO_DEF = { mon: '2026-12-14', i: 136 * 6 + 3 };
-const coAnchor = () => { const a = db.ls.coAnchor; return a && a.i != null ? a : CO_DEF; };
+// 共追：錨點＝某個週一從哪一卷第幾篇開始；每週兩篇，一篇分三日（週一~週六 → 第一~六日，主日 → 第六日）
+// 2026/12/14 那週＝以弗所書第31＋32篇。網站有那一日就用網站的，沒有就從生命讀經原文自己分成三日
+const CO_DEF = { mon: '2026-12-14', b: 49, m: 31 };
+const bookNoOf = name => BOOKS.findIndex(x => x[0] === name) + 1;
+function coAnchor() {
+  const a = db.ls.coAnchor;
+  if (a && a.b) return a;
+  if (!gsWeeks) { const c = JSON.parse(localStorage.getItem(STORE + '-gs') || 'null'); if (c) gsWeeks = c.weeks; }
+  if (gsWeeks) {   // 舊資料（網站日子編號）換成書卷＋篇
+    const x = a && a.i != null ? msgAt(a.i) : null, b = x && bookNoOf(x.book);
+    db.ls.coAnchor = b ? { mon: a.mon, b, m: x.m } : { ...CO_DEF };
+    const old = k => { const [w, d] = k.split('-').map(Number), i = gsIdx(w, d), y = msgAt(i); return y && bookNoOf(y.book) ? `${bookNoOf(y.book)}_${y.m}_${i % 3}` : null; };
+    db.ls.coRead = coRead().map(k => /^\d+-\d+$/.test(k) ? old(k) : k).filter(Boolean);
+    const T = db.ls.coTitles || {}; db.ls.coTitles = {}; for (const k in T) { const n = /^\d+-\d+$/.test(k) ? old(k) : k; if (n) db.ls.coTitles[n] = T[k]; }
+    save(); return db.ls.coAnchor;
+  }
+  return CO_DEF;
+}
 const gsPos = i => ({ w: Math.floor(i / 6) + 1, d: (i % 6) + 1 });
 const gsIdx = (w, d) => (w - 1) * 6 + d - 1;
 const curK = () => Math.round((mondayOf(new Date()) - parseYmd(coAnchor().mon)) / (7 * 864e5));
-const uwStart = k => coAnchor().i + k * 6;
-const uwOf = i => Math.floor((i - coAnchor().i) / 6);           // 這個日子在第幾個共追週（相對錨點）
-const uwDay = i => ((i - coAnchor().i) % 6 + 6) % 6 + 1;        // 共追週裡的第幾日
+// 第 k 個共追週（相對錨點）的第 n 日 → { b, m, p }（p＝這篇的第幾段，0~2）
+function coDay(k, n) {
+  const a = coAnchor(); let b = a.b, m = a.m + 2 * k + (n > 3 ? 1 : 0);
+  const T = db.ls.tot || {};
+  while (T[b] && m > T[b] && b < 66) { m -= T[b]; b++; }       // 超過本卷就接下一卷
+  while (m < 1 && b > 1 && T[b - 1]) { b--; m += T[b]; }
+  return { k, n, b, m, p: (n - 1) % 3 };
+}
+const coKey = x => `${x.b}_${x.m}_${x.p}`;
+const coName = x => BOOKS[x.b - 1][0];
+function coToday() {
+  const wd = new Date().getDay();
+  return coDay(curK(), wd === 0 ? 6 : wd);
+}
+function coTot(b) {   // 書卷篇數（跨卷用）
+  const T = db.ls.tot || (db.ls.tot = {});
+  if (T[b] || coTot[b]) return; coTot[b] = 1;
+  getLSToc(b).then(d => { T[b] = d.total; save(); if (current === 'today' && !document.querySelector('dialog[open]')) { keepScroll = true; render(); } }).catch(() => { coTot[b] = 0; });
+}
+// 網站上對應的那一日（沒有就 null）
+function gsFind(x) {
+  if (!gsWeeks) return null;
+  const j = gsSeq().seq.findIndex(y => y.book === coName(x) && y.m === x.m);
+  if (j < 0) return null;
+  const pos = gsPos(j * 3 + x.p);
+  return gsWeek(pos.w) ? pos : null;
+}
+// 原文一篇平均切三段：照字數，盡量切在標題前，不在標題後面切
+function coSplit(d, p) {
+  const B = d.blocks, len = x => (x.p || x.h || '').length, tot = B.reduce((n, x) => n + len(x), 0) || 1;
+  const cuts = [0];
+  for (const t of [tot / 3, tot * 2 / 3]) {
+    let best = B.length, bs = Infinity, acc = 0;
+    for (let i = 1; i < B.length; i++) {
+      acc += len(B[i - 1]);
+      if (i <= cuts[cuts.length - 1]) continue;
+      let sc = Math.abs(acc - t);
+      if (B[i].h) sc -= tot * 0.05;
+      if (B[i - 1].h) sc += tot;
+      if (sc < bs) { bs = sc; best = i; }
+    }
+    cuts.push(best);
+  }
+  cuts.push(B.length);
+  return { ...d, title: d.title, blocks: B.slice(cuts[p], cuts[p + 1]), part: p };
+}
 // 網站每週兩篇：照書卷順序（羅、林前…）把每一篇排成一條，第 j 篇＝第 j*3 個日子起的三日
 let gsSeqC = null;
 function gsSeq() {
@@ -580,19 +637,8 @@ function gsSeq() {
 }
 const msgAt = i => gsSeq().seq[Math.floor(i / 3)];
 function uwTitle(k) {
-  const a = uwStart(k), m1 = msgAt(a), m2 = msgAt(a + 5); if (!m1) return '';
-  if (!m2 || (m1.book === m2.book && m1.m === m2.m)) return `${m1.book}第${m1.m}篇`;
-  return m1.book === m2.book ? `${m1.book}第${m1.m}～${m2.m}篇` : `${m1.book}第${m1.m}篇＋${m2.book}第${m2.m}篇`;
-}
-function gsToday() {
-  if (!gsWeeks) { const c = JSON.parse(localStorage.getItem(STORE + '-gs') || 'null'); if (c) gsWeeks = c.weeks; }
-  if (!gsWeeks) return null;
-  const wd = new Date().getDay(), n = wd === 0 ? 6 : wd;
-  let k = curK(), i = uwStart(k) + n - 1;
-  const last = gsWeeks[gsWeeks.length - 1];
-  if (!gsWeek(gsPos(i).w)) { i = gsIdx(last.w, Math.min(n, 6)); k = uwOf(i); }
-  const p = gsPos(i);
-  return { ...gsWeek(p.w), book: msgAt(i).book, w: p.w, d: p.d, i, k, n: uwDay(i), t: uwTitle(k) };
+  const m1 = coDay(k, 1), m2 = coDay(k, 4); if (m1.m < 1) return '';
+  return m1.b === m2.b ? `${coName(m1)}第${m1.m}～${m2.m}篇` : `${coName(m1)}第${m1.m}篇＋${coName(m2)}第${m2.m}篇`;
 }
 const gsWeek = n => gsWeeks && gsWeeks.find(x => x.w === n);
 // 同一週可能有兩個書卷的頁面，有日子的那個才是
@@ -605,38 +651,37 @@ async function gsDays(w) {
   const d = await getJSON('api/gs?w=' + encodeURIComponent(w.u), 'gsw' + w.w + w.book);
   w.days = d.days; return d.days;
 }
-async function openGsWeek(k) {
-  ts = { kind: 'gs', view: 'toc', tw: k, data: null };
+function openGsWeek(k) {
+  if (k == null) k = coToday().k;
+  ts = { kind: 'gs', view: 'toc', tw: k, data: { days: [1, 2, 3, 4, 5, 6].map(n => coDay(k, n)) } };
   const dlg = document.getElementById('textSheet');
   if (!dlg.open) dlg.showModal();
-  dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">共追進度</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
-  try {
-    if (!gsWeeks) await loadGsWeeks();
-    if (k == null || !gsWeek(gsPos(uwStart(k)).w)) k = gsToday().k;
-    ts.tw = k;
-    const days = [];
-    for (let n = 1; n <= 6; n++) {
-      const i = uwStart(k) + n - 1, p = gsPos(i); if (!gsWeek(p.w)) break;
-      const x = (await gsDaysW(p.w)).find(y => y.d === p.d); if (x) days.push({ n, i, w: p.w, d: p.d });
-    }
-    ts.data = { days };
-  } catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; return; }
   renderText();
 }
-async function openGs(w, d) {
+async function openCo(k, n) {
   const dlg = document.getElementById('textSheet');
-  dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"></div>`;
+  dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
   if (!dlg.open) dlg.showModal();
-  let day;
-  try { if (!gsWeeks) await loadGsWeeks(); day = gsWeek(w) && (await gsDaysW(w)).find(x => x.d === d); }
-  catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; return; }
-  if (!day) return openGsWeek(uwOf(gsIdx(w, d)));
-  ts = { kind: 'gs', arg: { w, d, u: day.u } };
-  getJSON('api/gs?u=' + encodeURIComponent(day.u), `gs4-${w}-${d}`).then(x => {
-    const tt = db.ls.coTitles || (db.ls.coTitles = {});
-    if (tt[`${w}-${d}`] !== x.title) { tt[`${w}-${d}`] = x.title; save(); }
-    ts.data = x; renderText();
-  }).catch(e => { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; });
+  const x = coDay(k, n), arg = { k, n, x, w: 0, d: 0 };
+  ts = { kind: 'gs', arg };
+  const fail = e => { if (ts.arg === arg) dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; };
+  try {
+    if (!gsWeeks) await loadGsWeeks();
+    const pos = gsFind(x);
+    let day = null;
+    if (pos) { try { day = (await gsDaysW(pos.w)).find(y => y.d === pos.d); } catch (e) {} }
+    let data;
+    if (day) { data = await getJSON('api/gs?u=' + encodeURIComponent(day.u), `gs4-${pos.w}-${pos.d}`); arg.w = pos.w; arg.d = pos.d; }
+    else {
+      const d = await getLS(x.b, x.m);
+      if (d.b !== x.b) { (db.ls.tot || (db.ls.tot = {}))[x.b] = x.m - d.m; save(); }   // 跨卷了：記下本卷篇數
+      data = coSplit(d, x.p);
+    }
+    if (ts.arg !== arg) return;
+    const tt = db.ls.coTitles || (db.ls.coTitles = {}), key = coKey(x), t = data.title + (arg.w ? '' : `（${x.p + 1}/3）`);
+    if (tt[key] !== t) { tt[key] = t; save(); }
+    ts.data = data; renderText();
+  } catch (e) { fail(e); }
 }
 // 生命讀經問答（斗六市召會週訊）：照當天內容挑題目
 const zhToN = s => { const Z = '〇一二三四五六七八九'; let n = 0, c = 0; for (const ch of s) { const i = Z.indexOf(ch); if (i >= 0) c = i; else if (ch === '十') { n += (c || 1) * 10; c = 0; } else if (ch === '百') { n += (c || 1) * 100; c = 0; } } return n + c; };
@@ -675,8 +720,8 @@ function qaHtml(wk, d, dd) {
     <textarea data-qa="${esc(x.key)}" rows="3" placeholder="寫下回答">${esc(A[x.key] || '')}</textarea>`).join('')}
     <div class="muted small qa-st">打字會自動儲存</div></div>`;
 }
-function gsCheckin(w, d, title) {
-  const progress = `共追 ${title || uwTitle(uwOf(gsIdx(w, d))) + gsDay(uwDay(gsIdx(w, d)))}`.trim();
+function gsCheckin(k, n, title) {
+  const progress = `共追 ${title || uwTitle(k) + gsDay(n)}`.trim();
   const e = todayEntry('lifestudy');
   if (e) e.progress = progress; else { db.lifestudy.push({ id: uid(), date: today(), progress, word: '' }); toast('打卡完成'); }
 }
@@ -689,7 +734,7 @@ async function getJSON(url, cacheKey) {
   c2[cacheKey] = d; try { localStorage.setItem(STORE + '-txt', JSON.stringify(c2)); } catch (e) {}
   return d;
 }
-const getLS = (b, m) => getJSON(`api/ls?b=${b}&m=${m}`, `ls${b}_${m}`).then(d => { if (db.ls.titles[`${d.b}_${d.m}`] !== d.title) { db.ls.titles[`${d.b}_${d.m}`] = d.title; save(); } return d; });
+const getLS = (b, m) => getJSON(`api/ls?b=${b}&m=${m}`, `ls${b}_${m}`).then(d => { if (d.total && (db.ls.tot || (db.ls.tot = {}))[d.b] !== d.total) { db.ls.tot[d.b] = d.total; save(); } if (db.ls.titles[`${d.b}_${d.m}`] !== d.title) { db.ls.titles[`${d.b}_${d.m}`] = d.title; save(); } return d; });
 const getLSToc = b => getJSON(`api/ls?b=${b}&toc=1`, `lstoc${b}`);
 async function openLSToc(b) {
   ts = { kind: 'ls', view: 'toc', tb: b || db.ls.b, data: null };
@@ -731,17 +776,16 @@ function renderText() {
     const k = ts.tw, mon = parseYmd(coAnchor().mon); mon.setDate(mon.getDate() + k * 7);
     const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
     title = uwTitle(k); sub = `共追・${mon.getMonth() + 1}/${mon.getDate()}–${sun.getMonth() + 1}/${sun.getDate()}`;
-    const g = gsToday(), isNow = g && g.k === k;
-    const has = kk => !!gsWeek(gsPos(uwStart(kk)).w);
-    body = `<div class="gs-wk">${has(k - 1) ? `<button class="btn ghost sm" data-ts="gsw" data-v="${k - 1}">‹ 上週</button>` : '<span></span>'}
+    const g = coToday(), isNow = g.k === k;
+    body = `<div class="gs-wk">${coDay(k - 1, 1).m >= 1 ? `<button class="btn ghost sm" data-ts="gsw" data-v="${k - 1}">‹ 上週</button>` : '<span></span>'}
         ${isNow ? '<span class="muted small">這是本週</span>' : `<button class="btn ghost sm" data-ts="gsnow" data-v="${k}">設成本週</button>`}
-        ${has(k + 1) ? `<button class="btn ghost sm" data-ts="gsw" data-v="${k + 1}">下週 ›</button>` : '<span></span>'}</div>
-      <div class="toc">${d.days.map(x => { const key = `${x.w}-${x.d}`, dn = coRead().includes(key), t = (db.ls.coTitles || {})[key], cur = g && g.i === x.i;
-        return `<button class="toc-i ${dn ? 'done' : ''} ${cur ? 'cur' : ''}" data-ts="gsi" data-v="${x.i}"><span class="ls-ck">${dn ? SVG.check : ''}</span><span class="toc-n">${gsDay(x.n)}</span><span class="toc-t">${t ? esc(t) : ''}</span>${cur ? '<span class="bk-flag">今天</span>' : ''}</button>`; }).join('')}</div>`;
+        <button class="btn ghost sm" data-ts="gsw" data-v="${k + 1}">下週 ›</button></div>
+      <div class="toc">${d.days.map(x => { const key = coKey(x), dn = coRead().includes(key), t = (db.ls.coTitles || {})[key], cur = isNow && g.n === x.n;
+        return `<button class="toc-i ${dn ? 'done' : ''} ${cur ? 'cur' : ''}" data-ts="coi" data-k="${k}" data-n="${x.n}"><span class="ls-ck">${dn ? SVG.check : ''}</span><span class="toc-n">${gsDay(x.n)}</span><span class="toc-t">${t ? esc(t) : esc(coName(x) + '第' + x.m + '篇（' + (x.p + 1) + '/3）')}</span>${cur ? '<span class="bk-flag">今天</span>' : ''}</button>`; }).join('')}</div>`;
     done = null;
   } else if (ts.kind === 'gs') {
-    const { w, d: dd } = ts.arg, k = `${w}-${dd}`, gi = gsIdx(w, dd), wk = { book: msgAt(gi).book }, un = uwDay(gi);
-    title = d.title || gsDay(un); sub = `共追・${uwTitle(uwOf(gi))}・${gsDay(un)}`;
+    const { k: wk0, n: un, x: cx } = ts.arg, k = coKey(cx), wk = { book: coName(cx) }, dd = cx.p + 1;
+    title = d.title || gsDay(un); sub = `共追・${uwTitle(wk0)}・${gsDay(un)}${ts.arg.w ? '' : `・原文第${dd}/3段`}`;
     // 原文的紅字照樣標紅，其他維持原樣
     const runs = (x, i) => { const L = hlList(marks['p' + i]); if (!x.r) return hlText(x.p, L, 'p' + i); let base = 0;
       return x.r.map(([t, c]) => { const h = hlText(t, L, 'p' + i, base); base += t.length; return c === 'r' ? `<span class="gs-r">${h}</span>` : h; }).join(''); };
@@ -763,7 +807,7 @@ function renderText() {
     if (box) html += `<div class="gs-ol">${box}</div>`;
     body = html + qaHtml(wk, d, dd);
     foot = `<div class="bk-nav">
-          ${un > 1 ? `<button class="btn ghost" data-ts="gsi" data-v="${gi - 1}">‹ 前一日</button>` : '<span></span>'}
+          ${un > 1 ? `<button class="btn ghost" data-ts="coi" data-k="${wk0}" data-n="${un - 1}">‹ 前一日</button>` : '<span></span>'}
           <button class="btn ghost" data-ts="gsweek">本週</button>
           <button class="btn" data-ts="gsnext">${coRead().includes(k) ? (un < 6 ? '下一日 ›' : '已讀完 ✓') : un < 6 ? '讀完・下一日 ›' : '讀完了'}</button>
         </div>`;
@@ -850,15 +894,15 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     return;
   }
   if (b.dataset.ts === 'lstoc') return openLSToc(ts.data && ts.data.b);
-  if (b.dataset.ts === 'gsweek') return openGsWeek(ts.arg ? uwOf(gsIdx(ts.arg.w, ts.arg.d)) : ts.tw);
+  if (b.dataset.ts === 'gsweek') return openGsWeek(ts.arg ? ts.arg.k : ts.tw);
   if (b.dataset.ts === 'gsw') return openGsWeek(+b.dataset.v);
-  if (b.dataset.ts === 'gsnow') { const i = uwStart(+b.dataset.v); db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), i }; ts.tw = 0; save(); toast('已設成本週'); return renderText(); }
-  if (b.dataset.ts === 'gsi') { const p = gsPos(+b.dataset.v); return openGs(p.w, p.d); }
+  if (b.dataset.ts === 'gsnow') { const x = coDay(+b.dataset.v, 1); db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), b: x.b, m: x.m }; save(); toast('已設成本週'); return openGsWeek(0); }
+  if (b.dataset.ts === 'coi') return openCo(+b.dataset.k, +b.dataset.n);
   if (b.dataset.ts === 'gsnext') {
-    const { w, d } = ts.arg, k = `${w}-${d}`, gi = gsIdx(w, d);
+    const { k: wk0, n, x } = ts.arg, k = coKey(x);
     if (!coRead().includes(k)) coRead().push(k);
-    gsCheckin(w, d, ts.data.title); save();
-    if (uwDay(gi) < 6) { const p = gsPos(gi + 1); return openGs(p.w, p.d); }
+    gsCheckin(wk0, n, (db.ls.coTitles || {})[k] || ts.data.title); save();
+    if (n < 6) return openCo(wk0, n + 1);
     toast('本週讀完了'); return renderText();
   }
   if (b.dataset.ts === 'ol') { ts.ol = !ts.ol; const y = dlg.querySelector('.rd-body').scrollTop; renderText(); dlg.querySelector('.rd-body').scrollTop = y; return; }
@@ -1094,7 +1138,7 @@ function tsKey() {
   const d = ts && ts.data;
   if (!d) return '';
   if (ts.view === 'toc') return '';
-  return ts.kind === 'gs' ? `gs|${ts.arg.w}|${ts.arg.d}` : ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : bookHlKey(ts.arg, ts.ci);
+  return ts.kind === 'gs' ? (ts.arg.w ? `gs|${ts.arg.w}|${ts.arg.d}` : `co|${ts.arg.x.b}|${ts.arg.x.m}|${ts.arg.x.p}`) : ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : bookHlKey(ts.arg, ts.ci);
 }
 function hlCtx() {
   const R = document.getElementById('reader'), T = document.getElementById('textSheet');
@@ -1784,10 +1828,9 @@ view.addEventListener('submit', ev => {
   const form = ev.target;
   const f = Object.fromEntries(new FormData(form));
   if (form.id === 'coForm') {
-    const sq = gsSeq(), mx = sq.max[f.book] || 1, m = Math.max(1, Math.min(mx, +f.m || 1));
-    const j = sq.seq.findIndex(x => x.book === f.book && x.m === m);
-    if (j < 0) return toast('網站還沒有這一篇');
-    db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), i: j * 3 };
+    const b = +f.book, m = Math.max(1, +f.m || 1), T = db.ls.tot || {};
+    if (T[b] && m > T[b]) return toast(`${BOOKS[b - 1][0]}只有 ${T[b]} 篇`);
+    db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), b, m }; coTot(b);
     save(); toast(`本週：${uwTitle(0)}`); keepScroll = true; return render();
   }
   if (form.id === 'bpForm2') {
@@ -1935,8 +1978,8 @@ view.addEventListener('click', ev => {
   if (act === 'ls-open') return openLS(db.ls.b, db.ls.m);
   if (act === 'ls-toc') return openLSToc();
   if (act === 'ls-mode') { db.ls.mode = b.dataset.v; save(); keepScroll = true; return render(); }
-  if (act === 'gs-open') { const g = gsToday(); return g && openGs(g.w, g.d); }
-  if (act === 'gs-week') { const g = gsToday(); return g && openGsWeek(g.k); }
+  if (act === 'gs-open') { const g = coToday(); return openCo(g.k, g.n); }
+  if (act === 'gs-week') return openGsWeek(coToday().k);
   if (act === 'bk-open') return openBook(b.dataset.v);
   if (act === 'bk-toc') return openToc(b.dataset.v);
   if (act.startsWith('mr-')) {
@@ -2065,7 +2108,7 @@ const TOUR = [
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
   ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
   ['today', '.ls-mode', '生命讀經：選讀法', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。', '生命讀經'],
-  ['today', '.co-set', '共追：先設定進度', '點「設定共追進度」，選書卷、輸入本週從第幾篇開始，按儲存。共追兩篇分 6 天（一篇 3 天），之後每週自動往下兩篇。', '生命讀經'],
+  ['today', '.co-set', '共追：先設定進度', '點「設定共追進度」，選書卷、輸入本週從第幾篇開始，按儲存。共追兩篇分 6 天（一篇 3 天），之後每週自動往下兩篇。網站沒有的書卷或篇，會從生命讀經原文自動分成三天。', '生命讀經'],
   ['today', '[data-act=gs-open]', '共追：閱讀', '「本週」看這週 6 天的目錄；「讀今天」打開今天的內容，讀完按「讀完・下一日」就打卡。', '生命讀經'],
   ['today:self', '[data-act=ls-toc]', '自己讀：選篇', '從目錄選卷、選篇。', '生命讀經'],
   ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
