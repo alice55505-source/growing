@@ -2031,14 +2031,6 @@ view.addEventListener('toggle', ev => {
   if (ev.target.classList && ev.target.classList.contains('mr-set') && ev.target.open) loadSeriesList();
 }, true);
 
-/* ---------- 備份 ---------- */
-const backupName = () => `ariel-打卡備份-${today()}.json`;
-const backupBlob = () => new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-function markBackup() { localStorage.setItem(STORE + '-bk', today()); showLastBackup(); }
-function showLastBackup() {
-  const d = localStorage.getItem(STORE + '-bk');
-  document.getElementById('lastBackup').textContent = d ? `上次 ${fmtDate(d)}` : '還沒備份';
-}
 const uiGet = () => JSON.parse(localStorage.getItem(STORE + '-ui') || '{}');
 function renderSettings() {
   const u = uiGet(), fz = u.fz == null ? 1 : u.fz, th = u.th || 0;
@@ -2052,40 +2044,7 @@ document.getElementById('menu').addEventListener('click', ev => {
   localStorage.setItem(STORE + '-ui', JSON.stringify(u));
   applyUI(); renderSettings();
 });
-document.getElementById('menuBtn').onclick = () => { renderSync();  showLastBackup(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
-// 用手機的分享選單把備份檔傳到自己想存的地方（LINE、雲端硬碟…）
-document.getElementById('driveBtn').onclick = async () => {
-  // Android Chrome 不能分享 .json，用 .txt（還原時一樣讀得進來）
-  const file = new File([backupBlob()], backupName().replace(/\.json$/, '.txt'), { type: 'text/plain' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: backupName() }); markBackup(); document.getElementById('menu').close(); toast('已送出備份'); }
-    catch (e) { if (e.name !== 'AbortError') { download(); alert('手機不讓分享這個檔案，已改成直接下載備份檔。'); } }
-  } else {
-    download(); alert('這個瀏覽器不能直接分享，已下載備份檔。');
-  }
-};
-function download() {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(backupBlob());
-  a.download = backupName();
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  markBackup();
-}
-document.getElementById('exportBtn').onclick = download;
-document.getElementById('importFile').onchange = async ev => {
-  const file = ev.target.files[0];
-  if (!file) return;
-  try {
-    const d = JSON.parse(await file.text());
-    if (![...LOGS.map(l => l.key), 'prayer'].every(k => Array.isArray(d[k]))) throw 0;
-    if (!confirm('匯入會覆蓋目前所有資料，確定？')) return;
-    db = withDefaults(d); save(); editing = null;
-    document.getElementById('menu').close();
-    render(); toast('匯入完成');
-  } catch (e) { alert('檔案格式不正確'); }
-  ev.target.value = '';
-};
+document.getElementById('menuBtn').onclick = () => { renderSync(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
 
 // 名字：標題「〇〇的屬靈打卡」；第一次打開時輸入（不用帳號、不用驗證）
 function showName() {
@@ -2096,6 +2055,7 @@ function showName() {
 showName();
 function startFlow() {
   if (!(db.name || '').trim()) document.getElementById('nameDlg').showModal();
+  else if (!syncCfg() && !sessionStorage.getItem('pwLater')) showPwDlg();
   else if ((db.guided || 0) < 3) showGuide();
 }
 document.getElementById('nameDlg').addEventListener('cancel', e => e.preventDefault());
@@ -2103,7 +2063,7 @@ document.getElementById('nameForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = e.target.querySelector('input').value.trim(); if (!v) return;
   db.name = v; save(); showName(); document.getElementById('nameDlg').close();
-  if ((db.guided || 0) < 3) showGuide();
+  showPwDlg();
 });
 /* ---------- 使用說明：在畫面上框出位置和按鈕，一步一步講 ---------- */
 // [分頁, 要框的元素, 標題, 說明]；找不到的元素（例如沒用共追）自動跳過
@@ -2551,7 +2511,7 @@ async function syncNow() {
   if (syncBusy) { syncAgain = true; return; }
   syncBusy = true; syncMsg = '同步中…'; syncShow();
   try {
-    const r = await syncApi({ op: 'get', name: c.name, auth: c.auth });
+    const r = await syncApi({ op: 'get', name: c.id || c.name, auth: c.auth });
     if (r.ver > c.ver && r.data) {   // 別支手機有更新
       const remote = await syncDec(r.data, c.key);
       if (c.dirty) syncApply(syncMerge(syncOut(), remote)); else syncApply(remote);
@@ -2560,7 +2520,7 @@ async function syncNow() {
     if (c.dirty || !r.data) {
       let base = r.ver;
       for (let i = 0; i < 3; i++) {
-        const p = await syncApi({ op: 'put', name: c.name, auth: c.auth, ver: base, data: await syncEnc(syncOut(), c.key) });
+        const p = await syncApi({ op: 'put', name: c.id || c.name, auth: c.auth, ver: base, data: await syncEnc(syncOut(), c.key) });
         if (!p.conflict) { c.ver = p.ver; break; }
         syncApply(syncMerge(syncOut(), await syncDec(p.data, c.key))); base = p.ver;
       }
@@ -2569,7 +2529,7 @@ async function syncNow() {
     c.at = Date.now(); syncSet(c); syncMsg = '';
   } catch (e) {
     syncMsg = navigator.onLine ? e.message : '離線中，連上網路後會自動同步';
-    if (e.status === 403 || e.status === 404) { syncMsg = (e.status === 404 ? '雲端資料已被刪除' : '密碼已在別支手機改過') + '，這支手機已停止同步'; syncSet(null); }
+    if (e.status === 404) { syncMsg = '雲端資料不見了，請到設定重新設定'; syncSet(null); }
   } finally {
     syncBusy = false; syncShow();
     if (syncAgain) { syncAgain = false; syncNow(); }
@@ -2578,58 +2538,84 @@ async function syncNow() {
 function syncShow() {
   const st = document.getElementById('syncSt'); if (!st) return;
   const c = syncCfg();
-  const f = document.getElementById('bkFold'); if (f && !f.dataset.touched) f.open = !c;
   st.textContent = syncMsg || (c ? (c.at ? `上次 ${new Date(c.at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })}` : '') : '');
+}
+// 名字＋密碼＝同步身分：兩個都一樣才會接到同一份資料
+async function syncIdent(name, pw) {
+  const n = name.trim().toLowerCase();
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('ariel-sync|' + n), iterations: 200000 }, base, 768));
+  return { key: b64(bits.slice(0, 32)), id: b64(bits.slice(32, 48)), auth: b64(bits.slice(48)) };
+}
+// 找到就接上（合併），沒有就問要不要建立新的；回傳 'join' / 'new' / null（取消）
+async function syncOpen(name, pw) {
+  const k = await syncIdent(name, pw);
+  let r = null;
+  try { r = await syncApi({ op: 'get', name: k.id, auth: k.auth }); }
+  catch (e) {
+    if (e.status !== 404) throw e;
+    if (!confirm(`沒有找到「${name}」＋這組密碼的資料。\n\n第一次使用 → 按「確定」建立\n換手機要接上舊資料 → 按「取消」，檢查名字和密碼有沒有打錯`)) return null;
+    await syncApi({ op: 'create', name: k.id, salt: 'nameandpasswordv2', auth: k.auth });
+  }
+  if (r && r.data) syncApply(syncMerge(await syncDec(r.data, k.key), syncOut()));   // 雲端為主，這支手機多的補進去
+  syncSet({ name: name.trim(), id: k.id, key: k.key, auth: k.auth, ver: r ? r.ver : 0, dirty: 1 });
+  await syncNow();
+  return r && r.data ? 'join' : 'new';
+}
+function pwForm(name, back) {
+  return `<form class="sy-form" id="pwForm">
+    ${name == null ? '<input name="nm" placeholder="名字" required maxlength="12" data-nomic>' : `<p class="sy-who">名字：<b>${esc(name)}</b></p>`}
+    <input name="pw" type="password" placeholder="密碼（至少 4 個字）" autocomplete="current-password" required minlength="4" data-nomic>
+    <input name="pw2" type="password" placeholder="再輸入一次" autocomplete="current-password" required minlength="4" data-nomic>
+    <p class="muted small bk-note">資料會自動同步保存。換手機時，輸入同樣的名字和密碼就會接上。密碼忘了救不回來，請記好。</p>
+    <div class="btns">${back ? `<button class="btn ghost" type="button" data-pw="back">${back}</button>` : ''}<button class="btn" type="submit">確定</button></div></form>`;
+}
+async function pwSubmit(f, name) {
+  const nm = name == null ? f.nm.value.trim() : name, pw = f.pw.value, btn = f.querySelector('[type=submit]');
+  if (!nm) return null;
+  if (pw !== f.pw2.value) { alert('兩次密碼不一樣'); return null; }
+  btn.disabled = true; btn.textContent = '處理中…';
+  try { return await syncOpen(nm, pw); }
+  catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能設定'); return null; }
+  finally { btn.disabled = false; btn.textContent = '確定'; }
+}
+// 第一次輸入名字後的下一步：設密碼
+function showPwDlg() {
+  let d = document.getElementById('pwDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'pwDlg'; document.body.appendChild(d); }
+  d.innerHTML = `<h3>設定密碼</h3><p class="muted small">用來同步保存你的資料，不用登入。</p>${pwForm(db.name, navigator.onLine ? '' : '稍後再設')}`;
+  d.oncancel = e => e.preventDefault();
+  d.showModal();
+  const later = d.querySelector('[data-pw=back]');
+  if (later) later.onclick = () => { sessionStorage.setItem('pwLater', '1'); d.close(); if ((db.guided || 0) < 3) showGuide(); };
+  d.querySelector('#pwForm').onsubmit = async ev => {
+    ev.preventDefault();
+    const r = await pwSubmit(ev.target, db.name); if (!r) return;
+    d.close();
+    if (r === 'join') { toast('已接上你的資料'); db.guided = 3; save(); }
+    else { toast('已設定'); if ((db.guided || 0) < 3) showGuide(); }
+  };
 }
 function renderSync(mode) {
   const box = document.getElementById('syncBox'); if (!box) return;
   const c = syncCfg();
-  if (c) {
-    box.innerHTML = `<div class="bk-row"><b class="sy-n">${esc(c.name)}</b><span class="bk-chips"><button class="chip" id="syNow">立即同步</button><button class="chip ghost" id="syOff">停止同步</button></span></div>
-      <p class="muted small bk-note">用同樣的同步名稱和密碼，就能在別支手機接上。資料在手機上先加密，伺服器看不到內容。</p>`;
-    box.querySelector('#syNow').onclick = () => syncNow();
-    box.querySelector('#syOff').onclick = async () => {
-      const del = confirm('這支手機停止同步。\n\n要不要「同時刪除雲端上的資料」？\n按「確定」＝刪除雲端資料（別支手機也會停止同步）\n按「取消」＝只有這支手機停止，雲端保留');
-      if (del) { try { await syncApi({ op: 'del', name: c.name, auth: c.auth }); } catch (e) { alert(e.message); return; } }
-      syncSet(null); syncMsg = ''; renderSync(); syncShow(); toast(del ? '已刪除雲端資料' : '這支手機已停止同步');
-    };
-  } else if (!mode) {
-    box.innerHTML = `<div class="bk-row"><span class="bk-chips"><button class="chip" id="syNew">開啟同步</button><button class="chip ghost" id="syJoin">接上別支手機的同步</button></span></div>
-      <p class="muted small bk-note">自己設一個同步名稱和密碼，不用登入。換手機或兩支手機都能用。</p>`;
-    box.querySelector('#syNew').onclick = () => renderSync('new');
-    box.querySelector('#syJoin').onclick = () => renderSync('join');
-  } else {
-    const isNew = mode === 'new';
-    box.innerHTML = `<form id="syForm" class="sy-form">
-      <input name="name" placeholder="同步名稱（例：ariel0518）" autocomplete="username" autocapitalize="none" required minlength="3" maxlength="30" data-nomic>
-      <input name="pw" type="password" placeholder="密碼（至少 6 個字）" autocomplete="${isNew ? 'new-password' : 'current-password'}" required minlength="6" data-nomic>
-      ${isNew ? '<input name="pw2" type="password" placeholder="再輸入一次密碼" autocomplete="new-password" required minlength="6" data-nomic>' : ''}
-      <p class="muted small bk-note">${isNew ? '同步名稱不能跟別人重複。密碼忘了救不回來，請記好。' : '輸入在別支手機設的同步名稱和密碼。這支手機現有的資料會和雲端合併。'}</p>
-      <div class="btns"><button class="btn ghost" type="button" id="syBack">取消</button><button class="btn" type="submit">${isNew ? '開啟同步' : '接上'}</button></div></form>`;
-    box.querySelector('#syBack').onclick = () => renderSync();
-    box.querySelector('#syForm').onsubmit = async ev => {
+  if (mode) {
+    box.innerHTML = pwForm(null, '取消');
+    box.querySelector('[name=nm]').value = db.name || '';
+    box.querySelector('[data-pw=back]').onclick = () => renderSync();
+    box.querySelector('#pwForm').onsubmit = async ev => {
       ev.preventDefault();
-      const f = ev.target, name = f.name.value.trim().toLowerCase(), pw = f.pw.value, btn = f.querySelector('[type=submit]');
-      if (/\s/.test(name)) return alert('同步名稱不能有空白');
-      if (isNew && pw !== f.pw2.value) return alert('兩次密碼不一樣');
-      btn.disabled = true; btn.textContent = '處理中…';
-      try {
-        const s = await syncApi({ op: 'salt', name });
-        if (isNew) {
-          if (!s.none) throw new Error('這個同步名稱已經有人用了，換一個');
-          const salt = b64(crypto.getRandomValues(new Uint8Array(16))), k = await syncDerive(pw, salt);
-          await syncApi({ op: 'create', name, salt, auth: k.auth });
-          syncSet({ name, key: k.key, auth: k.auth, ver: 0, dirty: 1 });
-        } else {
-          if (s.none) throw new Error('找不到這個同步名稱');
-          const k = await syncDerive(pw, s.salt);
-          const r = await syncApi({ op: 'get', name, auth: k.auth });
-          if (r.data) syncApply(syncMerge(await syncDec(r.data, k.key), syncOut()));   // 雲端為主，這支手機多的補進去
-          syncSet({ name, key: k.key, auth: k.auth, ver: r.ver, dirty: 1 });
-        }
-        renderSync(); await syncNow(); toast(isNew ? '同步已開啟' : '已接上同步');
-      } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = isNew ? '開啟同步' : '接上'; }
+      const r = await pwSubmit(ev.target, null); if (!r) return;
+      renderSync(); toast(r === 'join' ? '已接上資料' : '已設定');
     };
+  } else if (c) {
+    box.innerHTML = `<div class="bk-row"><span>名字：<b class="sy-n">${esc(c.name)}</b></span><span class="bk-chips"><button class="chip" id="syNow">立即同步</button><button class="chip ghost" id="syRe">換一組</button></span></div>
+      <p class="muted small bk-note">資料自動同步保存。換手機時，輸入名字「${esc(c.name)}」和密碼就會接上。</p>`;
+    box.querySelector('#syNow').onclick = () => syncNow();
+    box.querySelector('#syRe').onclick = () => renderSync('re');
+  } else {
+    box.innerHTML = `<div class="bk-row"><span class="muted small">還沒設定密碼，資料只在這支手機</span><button class="chip" id="syRe">設定</button></div>`;
+    box.querySelector('#syRe').onclick = () => renderSync('re');
   }
   syncShow();
 }
