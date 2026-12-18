@@ -12,25 +12,35 @@ export default {
 
 async function run(env) {
   const { results } = await env.DB.prepare('SELECT id, sub, tz, rem, done, sent FROM subs').all();
-  const now = new Date();
+  const now = new Date(), next = new Date(Math.floor(now.getTime() / 60000) * 60000 + 60000);   // 下一個整分
+  const later = [];
   for (const r of results) {
     let rem, done, sent, sub;
     try { rem = JSON.parse(r.rem); done = JSON.parse(r.done || '{}'); sent = JSON.parse(r.sent || '{}'); sub = JSON.parse(r.sub); } catch (e) { continue; }
-    const { date, min } = localNow(now, r.tz);
-    const doneToday = done.d === date ? done.k || [] : [];
-    const due = Object.entries(rem).filter(([k, t]) => {
-      const m = toMin(t); if (m == null || !NAMES[k]) return false;
-      const diff = min - m;
-      return diff >= 0 && diff < WINDOW_MIN && sent[k] !== date && !doneToday.includes(k);
+    const cur = localNow(now, r.tz), nx = localNow(next, r.tz);
+    const pick = (at, ok) => Object.entries(rem).filter(([k, t]) => {
+      const m = toMin(t); if (m == null || !NAMES[k] || sent[k] === at.date) return false;
+      if ((done.d === at.date ? done.k || [] : []).includes(k)) return false;
+      return ok(at.min - m);
     }).map(([k]) => k);
-    if (!due.length) continue;
-    due.forEach(k => { sent[k] = date; });
+    const due = pick(cur, d => d >= 0 && d < WINDOW_MIN);   // 已到點（補發）
+    const soon = pick(nx, d => d === 0);                      // 下一分鐘到點：等到整點那一秒再送
+    if (!due.length && !soon.length) continue;
+    due.forEach(k => { sent[k] = cur.date; }); soon.forEach(k => { sent[k] = nx.date; });
     await env.DB.prepare('UPDATE subs SET sent = ? WHERE id = ?').bind(JSON.stringify(sent), r.id).run();
-    const title = due.map(k => NAMES[k]).join('、') + ' 時間到了';
-    const body = due.length > 1 ? '今天還沒打卡，點這裡打開' : `今天的${NAMES[due[0]]}還沒打卡，點這裡打開`;
-    const res = await sendPush(env, sub, JSON.stringify({ title, body, tag: 'rem-' + due.join('-'), url: './' }));
-    if (res.status === 404 || res.status === 410) await env.DB.prepare('DELETE FROM subs WHERE id = ?').bind(r.id).run();   // 訂閱已失效
+    if (due.length) await notify(env, r.id, sub, due);
+    if (soon.length) later.push([r.id, sub, soon]);
   }
+  if (!later.length) return;
+  await new Promise(res => setTimeout(res, Math.max(0, next.getTime() - Date.now())));
+  await Promise.all(later.map(([id, sub, ks]) => notify(env, id, sub, ks)));
+}
+
+async function notify(env, id, sub, due) {
+  const title = due.map(k => NAMES[k]).join('、') + ' 時間到了';
+  const body = due.length > 1 ? '今天還沒打卡，點這裡打開' : `今天的${NAMES[due[0]]}還沒打卡，點這裡打開`;
+  const res = await sendPush(env, sub, JSON.stringify({ title, body, tag: 'rem-' + due.join('-'), url: './' }));
+  if (res.status === 404 || res.status === 410) await env.DB.prepare('DELETE FROM subs WHERE id = ?').bind(id).run();   // 訂閱已失效
 }
 
 function localNow(d, tz) {
