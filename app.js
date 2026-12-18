@@ -425,6 +425,14 @@ function blocks(lines, lang) {
       : /^[^\d壹貳參肆伍陸柒捌玖拾一二三四五六七八九十（(a-z][^『]{0,14}『|^[1-3]?\s?[A-Z][a-z]+\.?\s\d+:\d+/.test(l) && l.length < 260 ? 'verse' : '';
     out.push({ p: l, id: `${lang}-${i++}`, kind });
   }
+  // 晨興餧養區：經節標為「禱讀」，經節之後的段落才是「晨興餧養」
+  const h = out.findIndex(b => b.h && /^(晨興餧養|Morning Nourishment)$/i.test(b.h));
+  if (h >= 0 && out[h + 1] && out[h + 1].kind === 'verse') {
+    const en = lang === 'en';
+    out[h] = { h: en ? 'Pray-reading' : '禱讀' };
+    let j = h + 1; while (j < out.length && out[j].kind === 'verse') j++;
+    if (out[j] && !out[j].h) out.splice(j, 0, { h: en ? 'Morning Nourishment' : '晨興餧養' });
+  }
   return out;
 }
 // 在晨興經節後面插入本週綱目中當天（【週X】）的段落
