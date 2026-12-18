@@ -47,7 +47,10 @@ function withDefaults(d) {
   delete d.mr.day;
   for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.hl || typeof d.hl !== 'object') d.hl = {};
-  d.bp = Object.assign({ plan: '1y', pos: 0, day: { date: '', start: 0 } }, d.bp);
+  if (!d.bp || !d.bp.ot) {
+    const old = d.bp && typeof d.bp.pos === 'number' ? d.bp.pos : 0;
+    d.bp = { ot: { pos: old < 929 ? old : 0, day: { date: '', start: 0 } }, nt: { pos: old >= 929 ? old : 929, day: { date: '', start: 929 } } };
+  }
   return d;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
@@ -179,19 +182,23 @@ const BOOKS = [
 ];
 const CHAPTERS = BOOKS.flatMap(([b, n]) => Array.from({ length: n }, (_, i) => [b, i + 1]));
 const TOTAL_CH = CHAPTERS.length; // 1189
-const PLANS = [['2y', '兩年一遍', 730], ['1y', '一年一遍', 365], ['6m', '半年一遍', 182], ['1m', '一月一遍', 30]];
+const OT_END = 929;  // 舊約 929 章，新約 260 章
+const TRACKS = [['ot', '舊約', 0, OT_END], ['nt', '新約', OT_END, TOTAL_CH]];
 const chName = i => CHAPTERS[i] ? `${CHAPTERS[i][0]} ${CHAPTERS[i][1]}` : '';
 function chRange(a, b) {
   if (a > b || !CHAPTERS[a]) return '';
   const [ba, ca] = CHAPTERS[a], [bb, cb] = CHAPTERS[b];
   return a === b ? `${ba} ${ca}` : ba === bb ? `${ba} ${ca}–${cb}` : `${ba} ${ca} – ${bb} ${cb}`;
 }
-function bpToday() {
-  const bp = db.bp;
-  if (bp.day.date !== today()) { bp.day = { date: today(), start: bp.pos >= TOTAL_CH ? 0 : bp.pos }; if (bp.pos >= TOTAL_CH) bp.pos = 0; save(); }
-  const quota = Math.ceil(TOTAL_CH / PLANS.find(p => p[0] === bp.plan)[2]);
-  const start = bp.day.start, end = Math.min(TOTAL_CH, start + quota) - 1;
-  return { quota: end - start + 1, start, end, done: Math.max(0, Math.min(bp.pos, end + 1) - start) };
+// 一年一遍：舊約、新約各自的今日範圍
+function trackToday(k) {
+  const [, , from, to] = TRACKS.find(t => t[0] === k);
+  const tr = db.bp[k];
+  if (tr.pos >= to) tr.pos = from;                       // 讀完一遍，從頭再來
+  if (tr.day.date !== today()) { tr.day = { date: today(), start: tr.pos }; save(); }
+  const quota = Math.ceil((to - from) / 365);
+  const start = tr.day.start, end = Math.min(to, start + quota) - 1;
+  return { start, end, quota: end - start + 1, done: Math.max(0, Math.min(tr.pos, end + 1) - start), from, to };
 }
 function ring(pct, label, cls = '') {
   const C = 2 * Math.PI * 22;
@@ -202,44 +209,48 @@ function bibleCard() {
   const l = LOGS.find(x => x.key === 'bible');
   const e = todayEntry('bible');
   const s = streak('bible');
-  const t = bpToday();
-  const pct = db.bp.pos / TOTAL_CH;
-  const rows = [];
-  for (let i = t.start; i <= t.end; i++) {
-    const read = i < db.bp.pos;
-    rows.push(`<button class="ch-row ${read ? 'read' : ''}" data-act="ch" data-v="${i}"><i>${SVG.check}</i><span>${chName(i)}</span></button>`);
-  }
+  const ts = TRACKS.map(([k, n]) => ({ k, n, ...trackToday(k) }));
+  const done = ts.reduce((a, t) => a + t.done, 0), quota = ts.reduce((a, t) => a + t.quota, 0);
+  const curBook = CHAPTERS[db.bp.ot.pos] ? CHAPTERS[db.bp.ot.pos][0] : '';
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.bible}</span>
-      <div class="task-t">讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${chRange(t.start, t.end)}</div></div>
+      <div class="task-t">讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">一年一遍 · 今日 ${done} / ${quota} 章</div></div>
       <a class="chip" href="${l.url}" target="_blank" rel="noopener">閱讀 ›</a>
       <button class="status" data-act="toggle" data-key="bible" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
-    <div class="plan-chips">${PLANS.map(([k, n]) => `<button data-act="plan" data-v="${k}" class="${db.bp.plan === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="bp-stats">
-      <div>${ring(t.done / t.quota, Math.round(t.done / t.quota * 100) + '%')}<div><div class="bp-t">今日</div><div class="muted small">${t.done} / ${t.quota} 章</div></div></div>
-      <div>${ring(pct, Math.floor(pct * 100) + '%', 'dark')}<div><div class="bp-t">${PLANS.find(p => p[0] === db.bp.plan)[1]}</div><div class="muted small">${db.bp.pos} / ${TOTAL_CH} 章</div></div></div>
+      ${ts.map(t => { const pct = (db.bp[t.k].pos - t.from) / (t.to - t.from); return `
+      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.n}</div><div class="muted small">${db.bp[t.k].pos - t.from} / ${t.to - t.from} 章</div></div></div>`; }).join('')}
     </div>
-    <div class="ch-list">${rows.join('')}</div>
+    ${ts.map(t => {
+      const rows = [];
+      for (let i = t.start; i <= t.end; i++) rows.push(`<button class="ch-row ${i < db.bp[t.k].pos ? 'read' : ''}" data-act="ch" data-k="${t.k}" data-v="${i}"><i>${SVG.check}</i><span>${chName(i)}</span></button>`);
+      return `<div class="ch-group"><div class="lbl">${t.n}　${t.done} / ${t.quota}</div><div class="ch-list">${rows.join('')}</div></div>`;
+    }).join('')}
     <details class="fold-in mr-set">
       <summary>設定進度</summary>
       <form id="bpForm">
+        <p class="muted small">選舊約的書卷就設定舊約進度，選新約的就設定新約進度。</p>
         <div class="row">
-          <div><label class="f">讀到哪一卷</label><select name="book">${BOOKS.map(([b], i) => `<option value="${i}" ${CHAPTERS[db.bp.pos] && CHAPTERS[db.bp.pos][0] === b ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
-          <div><label class="f">下一章從第幾章</label><input type="number" name="ch" min="1" max="150" value="${CHAPTERS[db.bp.pos] ? CHAPTERS[db.bp.pos][1] : 1}" inputmode="numeric" required></div>
+          <div><label class="f">讀到哪一卷</label><select name="book">
+            <optgroup label="舊約">${BOOKS.slice(0, 39).map(([b], i) => `<option value="${i}" ${b === curBook ? 'selected' : ''}>${b}</option>`).join('')}</optgroup>
+            <optgroup label="新約">${BOOKS.slice(39).map(([b], i) => `<option value="${i + 39}">${b}</option>`).join('')}</optgroup>
+          </select></div>
+          <div><label class="f">下一章從第幾章</label><input type="number" name="ch" min="1" max="150" value="1" inputmode="numeric" required></div>
         </div>
         <div class="btns"><button class="btn" type="submit">儲存進度</button></div>
       </form>
     </details>
   </section>`;
 }
-function readChapter(i) {
-  db.bp.pos = i < db.bp.pos ? i : i + 1;          // 點已讀的 → 退回到這章；點未讀的 → 讀到這章
-  const t2 = bpToday();
-  if (t2.done >= t2.quota && !todayEntry('bible')) {
-    db.bible.push({ id: uid(), date: today(), progress: chRange(t2.start, t2.end), word: '' });
+function readChapter(k, i) {
+  const tr = db.bp[k];
+  tr.pos = i < tr.pos ? i : i + 1;          // 點已讀的 → 退回到這章；點未讀的 → 讀到這章
+  const ts = TRACKS.map(([kk]) => trackToday(kk));
+  if (ts.every(t => t.done >= t.quota) && !todayEntry('bible')) {
+    db.bible.push({ id: uid(), date: today(), progress: ts.map(t => chRange(t.start, t.end)).join('；'), word: '' });
     toast('今日讀經完成');
   }
   save();
@@ -712,8 +723,9 @@ view.addEventListener('submit', ev => {
   const f = Object.fromEntries(new FormData(form));
   if (form.id === 'bpForm') {
     const bi = +f.book; const ch = Math.max(1, Math.min(BOOKS[bi][1], parseInt(f.ch) || 1));
-    db.bp.pos = CHAPTERS.findIndex(([b, c]) => b === BOOKS[bi][0] && c === ch);
-    db.bp.day = { date: today(), start: db.bp.pos };
+    const pos = CHAPTERS.findIndex(([b, c]) => b === BOOKS[bi][0] && c === ch);
+    const k = pos < OT_END ? 'ot' : 'nt';
+    db.bp[k] = { pos, day: { date: today(), start: pos } };
     save(); keepScroll = true; render(); toast('進度已更新');
     return;
   }
@@ -776,8 +788,7 @@ view.addEventListener('click', ev => {
   if (act === 'nb-prev' || act === 'nb-next') { nbWeek = Math.min(0, nbWeek + (act === 'nb-next' ? 1 : -1)); adding = null; editing = null; keepScroll = true; return render(); }
   if (act === 'nb-add') { adding = key; editing = null; keepScroll = true; return render(); }
   if (act === 'rd-open') return openReader();
-  if (act === 'plan') { db.bp.plan = b.dataset.v; db.bp.day = { date: today(), start: db.bp.day.start }; save(); keepScroll = true; return render(); }
-  if (act === 'ch') { readChapter(+b.dataset.v); keepScroll = true; return render(); }
+  if (act === 'ch') { readChapter(b.dataset.k, +b.dataset.v); keepScroll = true; return render(); }
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') mrOpt.outline = false;
     if (act === 'mr-outline') mrOpt.outline = true;
