@@ -1465,6 +1465,7 @@ const isEditing = (key, id) => editing && editing.key === key && editing.id === 
 
 /* 本週摸著：晨興、讀經、生命讀經、書報、代禱 */
 function weekNotes() {
+  if (nbHist) return histView();
   const mon = mondayOf(new Date()); mon.setDate(mon.getDate() + nbWeek * 7);
   const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
   const from = ymd(mon), to = ymd(sun);
@@ -1475,6 +1476,7 @@ function weekNotes() {
     <div class="mr-bar-t"><small>${mon.getMonth() + 1}/${mon.getDate()} – ${sun.getMonth() + 1}/${sun.getDate()}</small>${label}</div>
     <button class="step sm" data-act="nb-next" aria-label="下一週" ${nbWeek >= 0 ? 'disabled' : ''}>›</button>
   </div>
+  <div class="hist-link"><button data-act="nb-hist">查看全部紀錄 ›</button></div>
   ${LOGS.map(l => {
     const kind = { morning: 'mr', bible: 'bible', lifestudy: 'ls', books: 'book' }[l.key];
     // 愛心：收進年終數算的靈感
@@ -1486,22 +1488,62 @@ function weekNotes() {
         <span class="task-ic">${SVG[l.key]}</span>
         <div class="task-t">${l.name}<div class="task-sub">${items.length ? `${items.length} 篇有劃記或摸著` : '讀的時候劃記、寫摸著，會出現在這裡'}</div></div>
       </div>
-      ${items.map(x => `
-        <div class="entry">
-          <div class="meta"><span>${fmtDate(x.date)} · ${esc(x.label)}</span></div>
-          ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}` : ''}
-          ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favWhole('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
-        </div>`).join('')}
-      ${old.map(e => `
-        <div class="entry">
-          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
-          ${e.mark ? `<div class="lbl">劃記</div><div class="word mark">${favLines('em|' + e.id, e.mark, { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
-          ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${favWhole('ew|' + e.id, touchText(e), { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
-        </div>`).join('')}
+      ${items.map(x => noteEntry(x, l)).join('')}
+      ${old.map(e => oldEntry(e, l)).join('')}
     </section>`;
   }).join('')}
   ${weekPray(from, to)}`;
 }
+function noteEntry(x, l, lab) { return `
+        <div class="entry">
+          <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span></div>
+          ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}` : ''}
+          ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favWhole('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
+        </div>`; }
+function oldEntry(e, l) { return `
+        <div class="entry">
+          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
+          ${e.mark ? `<div class="lbl">劃記</div><div class="word mark">${favLines('em|' + e.id, e.mark, { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
+          ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${favWhole('ew|' + e.id, touchText(e), { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
+        </div>`; }
+// 全部紀錄：照書／書卷／系列分組，收合起來；上面可搜尋
+let nbHist = false;
+function histGroup(kind, x) {
+  const L = x.label || '';
+  if (kind === 'mr') return x.k.split('|')[0] || '晨興';
+  if (kind === 'book') return L.split('・')[0];
+  if (kind === 'bible') return L.split(' ')[0];
+  return L.startsWith('共追') ? '共追' : L.split(' ')[0];
+}
+function histView() {
+  const secs = LOGS.map(l => {
+    const kind = { morning: 'mr', bible: 'bible', lifestudy: 'ls', books: 'book' }[l.key];
+    const G = {};
+    const add = (name, date, html) => { const g = G[name] || (G[name] = { name, last: '', list: [] }); g.list.push({ date, html }); if (date > g.last) g.last = date; };
+    readNotes(kind, '0000', '9999').forEach(x => add(histGroup(kind, x), x.date, noteEntry(x, l, kind === 'mr' ? `第${x.k.split('|')[1]}週・${x.label.replace(/^晨興・/, '')}` : '')));
+    db[l.key].filter(e => e.mark || e.note || e.word).forEach(e => add('打卡時寫的', e.date, oldEntry(e, l)));
+    const gs = Object.values(G).sort((a, b) => b.last.localeCompare(a.last));
+    if (!gs.length) return '';
+    return `<section class="card hist-sec"><div class="hist-h"><span class="task-ic">${SVG[l.key]}</span>${l.name}</div>
+      ${gs.map(g => `<details class="hist-g"><summary><b>${esc(g.name)}</b><span class="muted small">${g.list.length} 筆・${fmtDate(g.last)}</span></summary>
+        ${g.list.sort((a, b) => b.date.localeCompare(a.date)).map(x => x.html).join('')}</details>`).join('')}</section>`;
+  }).join('');
+  return `<div class="hist-top"><button class="chip ghost" data-act="nb-hist">‹ 回本週</button><input id="histQ" type="search" placeholder="搜尋劃記、摸著" data-nomic></div>
+    ${secs || '<div class="muted center pad">還沒有劃記或摸著</div>'}
+    <div class="muted small center pad" id="histNone" hidden>找不到</div>`;
+}
+document.addEventListener('input', ev => {
+  if (ev.target.id !== 'histQ') return;
+  const q = ev.target.value.trim();
+  let any = false;
+  document.querySelectorAll('.hist-g').forEach(d => {
+    let n = 0;
+    d.querySelectorAll('.entry').forEach(e => { const ok = !q || e.textContent.includes(q) || d.querySelector('summary').textContent.includes(q); e.hidden = !ok; if (ok) n++; });
+    d.hidden = !n; d.open = !!q && n > 0; if (n) any = true;
+  });
+  document.querySelectorAll('.hist-sec').forEach(s => { s.hidden = !s.querySelector('.hist-g:not([hidden])'); });
+  document.getElementById('histNone').hidden = any || !q;
+});
 /* ---------- 年終數算 ---------- */
 const favReg = {};   // 畫面上可按愛心的內容
 const HEART = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.3-8.7-8.6C2.1 8.3 4.1 5 7.3 5c2 0 3.4 1.1 4.7 2.8C13.3 6.1 14.7 5 16.7 5c3.2 0 5.2 3.3 4 6.4C19 15.7 12 20 12 20z"/></svg>';
@@ -1977,7 +2019,8 @@ view.addEventListener('click', ev => {
     return;
   }
   if (act === 'yr-prev' || act === 'yr-next') { yrYear = (yrYear || new Date().getFullYear()) + (act === 'yr-next' ? 1 : -1); keepScroll = true; return render(); }
-  if (act === 'nb-sec') { nbSec = key; adding = null; editing = null; return render(); }
+  if (act === 'nb-hist') { nbHist = !nbHist; adding = null; editing = null; render(); return window.scrollTo(0, 0); }
+  if (act === 'nb-sec') { nbSec = key; nbHist = false; adding = null; editing = null; return render(); }
   if (act === 'nb-prev' || act === 'nb-next') { nbWeek = Math.min(0, nbWeek + (act === 'nb-next' ? 1 : -1)); adding = null; editing = null; keepScroll = true; return render(); }
   if (act === 'nb-add') { adding = key; editing = null; keepScroll = true; return render(); }
   if (act === 'rd-open') return openReader();

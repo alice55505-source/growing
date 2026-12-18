@@ -79,7 +79,7 @@ nav button.done::after{content:"";position:absolute;top:6px;right:calc(50% - 15p
 
 /* form */
 label.f{display:block;font-size:13px;color:var(--muted);letter-spacing:.12em;margin:12px 0 5px}
-input[type=text],input[type=password],input[type=url],input[type=date],input[type=number],textarea,select{width:100%;font-family:var(--sans);font-size:16px;font-weight:400;padding:11px 14px;
+input[type=text],input[type=search],input[type=password],input[type=url],input[type=date],input[type=number],textarea,select{width:100%;font-family:var(--sans);font-size:16px;font-weight:400;padding:11px 14px;
   border:1px solid var(--line);border-radius:14px;background:#f7f9fb;color:var(--ink);min-height:46px;-webkit-appearance:none;appearance:none;
   transition:border-color .2s,box-shadow .2s,background .2s}
 textarea{resize:vertical;line-height:1.7;margin-top:8px}
@@ -613,3 +613,14 @@ dialog.guide{width:min(92vw,380px)}
 .bk-fold[open]>summary::after{content:' ⌄'}
 .bk-fold[open]>summary{margin-bottom:10px}
 .sy-who{margin:4px 0 10px}
+/* 全部紀錄 */
+.hist-link{text-align:right;margin:-4px 2px 12px}
+.hist-link button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;letter-spacing:.05em;cursor:pointer;padding:4px}
+.hist-top{display:flex;gap:8px;align-items:center;margin-bottom:14px}
+.hist-top input{flex:1}
+.hist-h{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:500;letter-spacing:.1em;margin-bottom:6px}
+.hist-g{border-top:1px solid var(--line)}
+.hist-g>summary{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:12px 2px;cursor:pointer;list-style:none}
+.hist-g>summary::-webkit-details-marker{display:none}
+.hist-g>summary b{font-weight:500}
+.hist-g .entry:first-of-type{border-top:0}
