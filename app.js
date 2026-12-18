@@ -2445,6 +2445,15 @@ async function shareLink(k) {
   } catch (e) {}
   return '';
 }
+// 長網址換成本站短網址（失敗就用原網址）
+async function shortLinks(t) {
+  const urls = [...new Set((t || '').match(/https:\/\/\S+/g) || [])];
+  for (const u of urls) {
+    if (u.length < 50) continue;
+    try { const r = await fetch('api/short', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: u }) }); const d = await r.json(); if (r.ok && d.s) t = t.split(u).join(location.origin + d.s); } catch (e) {}
+  }
+  return t;
+}
 function openShare(k) {
   const name = (LOGS.find(l => l.key === k) || {}).name || '代禱';
   const S = db.shareTxt || (db.shareTxt = {}), L = db.shareLk || (db.shareLk = {});
@@ -2463,7 +2472,7 @@ function openShare(k) {
   const showU = () => { uEl.textContent = lk.checked ? (link || (k === 'pray' ? '' : '找連結中…')) : ''; };
   lk.onchange = () => { L[k] = lk.checked ? 1 : 0; save(); showU(); };
   showU();
-  if (k !== 'pray') shareLink(k).then(u => { link = u; if (!u) uEl.textContent = lk.checked ? '這項沒有找到連結' : ''; else showU(); });
+  if (k !== 'pray') shareLink(k).then(shortLinks).then(u => { link = u; if (!u) uEl.textContent = lk.checked ? '這項沒有找到連結' : ''; else showU(); });
   const full = () => tx.value + (lk.checked && link ? '\n\n' + link : '');
   tx.oninput = () => { S[k] = tx.value; save(); };
   d.querySelector('#shrRe').onclick = () => { delete S[k]; save(); tx.value = shareDraft(k); };
