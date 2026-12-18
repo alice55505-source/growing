@@ -1370,6 +1370,16 @@ const YR_Q = [
   '在屬靈生命的成長上，誰是讓我羨慕的人？我羨慕什麼？我對自己屬靈生命成長的期許是什麼？',
   '為著已過一年，我想要感謝主耶穌、召會弟兄姊妹的事情是什麼？'];
 let yrYear = null;
+function yrText(Y, full) {
+  const r = db.yr[Y] || {}, body = (r.text || '').trim();
+  if (!full) return body;
+  const qa = YR_Q.map((q, i) => ((r.a || [])[i] || '').trim() ? `${i + 1}. ${q}\n${r.a[i].trim()}` : '').filter(Boolean).join('\n\n');
+  return [`${Y} 年蒙恩見證`, body, qa ? `——思考範本——\n\n${qa}` : ''].filter(Boolean).join('\n\n');
+}
+async function yrCopy(t) {
+  try { await navigator.clipboard.writeText(t); toast('已複製'); }
+  catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); toast('已複製'); }
+}
 function yearView() {
   const Y = yrYear || new Date().getFullYear();
   const favs = Object.entries(db.fav).filter(([, v]) => (v.date || '').startsWith(String(Y))).sort((a, b) => a[1].date.localeCompare(b[1].date));
@@ -1400,6 +1410,12 @@ function yearView() {
     <label class="f">我的蒙恩見證</label>
     <textarea data-yr="${Y}" data-i="t" rows="10" placeholder="把上面想到的整理成一篇見證…">${esc(r.text || '')}</textarea>
     <div class="muted small yr-st">打字會自動儲存</div>
+    <div class="yr-acts">
+      <button class="btn" data-act="yr-share" data-v="${Y}">分享</button>
+      <button class="btn ghost" data-act="yr-copy" data-v="${Y}">複製</button>
+      <button class="btn ghost" data-act="yr-file" data-v="${Y}">匯出檔案</button>
+    </div>
+    <div class="muted small">分享、複製：只有見證本文。匯出檔案：見證＋範本每題的回答。</div>
   </section>`;
 }
 
@@ -1729,6 +1745,19 @@ view.addEventListener('click', ev => {
     if (db.fav[k]) delete db.fav[k];
     else if (favReg[k]) { db.fav[k] = { ...favReg[k] }; toast('已收集到年終數算'); }
     save(); keepScroll = true; return render();
+  }
+  if (act === 'yr-share' || act === 'yr-copy' || act === 'yr-file') {
+    const Y = b.dataset.v, t = yrText(Y, act === 'yr-file');
+    if (!t.trim() || (act !== 'yr-file' && !(db.yr[Y] || {}).text)) return toast('還沒寫見證');
+    if (act === 'yr-copy') return yrCopy(t);
+    if (act === 'yr-share') {
+      if (navigator.share) return navigator.share({ title: `${Y} 年蒙恩見證`, text: t }).catch(() => {});
+      return yrCopy(t);
+    }
+    const f = new File([t], `${Y}年蒙恩見證.txt`, { type: 'text/plain' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: `${Y} 年蒙恩見證` }).catch(() => {});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return;
   }
   if (act === 'yr-prev' || act === 'yr-next') { yrYear = (yrYear || new Date().getFullYear()) + (act === 'yr-next' ? 1 : -1); keepScroll = true; return render(); }
   if (act === 'nb-sec') { nbSec = key; adding = null; editing = null; return render(); }
