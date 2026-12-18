@@ -701,8 +701,9 @@ function loadQA() {
   if (qaLoading || Date.now() - st.t < 3 * 3600e3) return;
   qaLoading = true;
   fetch('api/gs?qa=1').then(r => r.json()).then(d => {
-    if (!d.msgs) return;
+    if (!d.msgs && !d.all) return;
     const s2 = qaStore(); s2.t = Date.now();
+    (d.all || []).forEach(x => { s2.m[`${x.book}|${x.m}`] = { title: x.title, qs: x.qs }; });   // 伺服器存的歷史
     d.msgs.forEach(x => { s2.m[`${d.book}|${x.m}`] = { title: x.title, qs: x.qs }; });   // 舊的留著，新的補上
     localStorage.setItem(STORE + '-qa', JSON.stringify(s2));
     if (ts && ts.kind === 'gs' && ts.data && ts.view !== 'toc') { const b = document.querySelector('#textSheet .rd-body'), y = b && b.scrollTop; renderText(); if (b) document.querySelector('#textSheet .rd-body').scrollTop = y; }

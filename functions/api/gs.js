@@ -153,12 +153,29 @@ async function qa(ctx) {
     return { book, msgs };
   });
 }
+// 問答網站每週覆蓋、沒有歷史：每次讀到就存進 D1（PUSH_DB 的 qa 表），回傳全部歷史
+async function qaAll(ctx) {
+  const db = ctx.env && ctx.env.PUSH_DB;
+  let cur = null;
+  try { cur = await qa(ctx); } catch (e) { if (!db) throw e; }
+  if (!db) return cur;
+  if (cur && cur.book) {
+    const st = db.prepare('INSERT INTO qa (k, book, m, title, qs, upd) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(k) DO UPDATE SET title = ?4, qs = ?5, upd = ?6');
+    const rows = cur.msgs.filter(x => x.qs.length).map(x => st.bind(`${cur.book}|${x.m}`, cur.book, x.m, x.title, JSON.stringify(x.qs), Date.now()));
+    if (rows.length) ctx.waitUntil(db.batch(rows).catch(() => {}));
+  }
+  let all = [];
+  try { all = (await db.prepare('SELECT book, m, title, qs FROM qa').all()).results.map(r => ({ book: r.book, m: r.m, title: r.title, qs: JSON.parse(r.qs) })); } catch (e) {}
+  // 這週的也併進去（剛存還沒寫進去的情況）
+  if (cur && cur.book) cur.msgs.forEach(x => { if (x.qs.length && !all.some(y => y.book === cur.book && y.m === x.m)) all.push({ book: cur.book, m: x.m, title: x.title, qs: x.qs }); });
+  return { ...(cur || { book: '', msgs: [] }), all };
+}
 export async function onRequestGet(ctx) {
   const q = new URL(ctx.request.url).searchParams;
   const u = q.get('u'), w = q.get('w');
   const ok = p => p && p.startsWith(ROOT + '/') && !p.includes('..');
   try {
-    if (q.get('qa')) return json(await qa(ctx));
+    if (q.get('qa')) return json(await qaAll(ctx));
     if (u) { if (!ok(u)) return json({ error: '網址不對' }, 400); return json(await day(ctx, u)); }
     if (w) { if (!ok(w)) return json({ error: '網址不對' }, 400); return json(await days(ctx, w)); }
     return json(await weeks(ctx));
