@@ -162,3 +162,9 @@ dialog .btn,dialog label.btn{display:block;text-align:center;margin-top:12px;wid
 a.chip{text-decoration:none;line-height:1.6}
 .page-t{display:flex;align-items:center;justify-content:space-between}
 .page-link{font-size:13px;letter-spacing:.08em}
+.mr-bar{display:flex;align-items:center;gap:10px;margin-top:14px;background:#f6f9fb;border-radius:99px;padding:5px}
+.mr-bar-t{flex:1;text-align:center;font-size:16px;font-weight:500;color:var(--primary);letter-spacing:.1em}
+.step.sm{width:36px;height:36px;font-size:20px;background:#fff;box-shadow:0 2px 6px -3px rgba(44,58,72,.3)}
+.task .mr-set{border-top:0;margin-top:6px;padding-top:0}
+.task .mr-set summary{text-align:center;font-size:13px;color:var(--muted)}
+.task .mr-set summary::after{float:none;margin-left:4px}

@@ -129,8 +129,8 @@ function taskCard(l) {
   const e = todayEntry(l.key);
   const isEdit = editing && editing.key === l.key && e && editing.id === e.id;
   const isMR = l.key === 'morning';
-  const sub = e && !isEdit ? (isMR ? `下一次：第${db.mr.week}週 週${DAYS[db.mr.day - 1]}` : '今日已完成')
-    : isMR ? `${esc(db.mr.series || '最新系列')} · 第${db.mr.week}週 週${DAYS[db.mr.day - 1]}`
+  const sub = e && !isEdit ? (isMR ? '今日已完成 · 下方為下一次進度' : '今日已完成')
+    : isMR ? `晨興聖言 · ${esc(db.mr.series || '最新系列')}`
     : (lastEntry(l.key) ? '上次：' + esc(lastEntry(l.key).progress) : '尚未有紀錄');
   const s = streak(l.key);
   let body;
@@ -161,6 +161,7 @@ function taskCard(l) {
       ${l.url ? `<a class="chip" href="${l.url}" target="_blank" rel="noopener">閱讀 ›</a>` : ''}
       <span class="status">${e ? SVG.check : ''}</span>
     </div>
+    ${isMR ? mrBar() : ''}
     ${isMR && !e ? mrReader() : ''}
     ${body}
   </section>`;
@@ -222,8 +223,8 @@ async function loadSeriesList() {
   if (mrSeriesList) return;
   try {
     mrSeriesList = (await (await fetch('api/mr?list=1')).json()).series || [];
-    const dl = document.getElementById('seriesList');
-    if (dl) dl.innerHTML = mrSeriesList.map(x => `<option value="${esc(x)}">`).join('');
+    const sel = document.getElementById('seriesSel');
+    if (sel) sel.innerHTML = seriesOptions();
   } catch (e) {}
 }
 
@@ -275,6 +276,38 @@ function entryForm(l, e) {
   </form>`;
 }
 
+function seriesOptions() {
+  const cur = db.mr.series;
+  const list = [...new Set([...(mrSeriesList || []), ...(cur ? [cur] : [])])];
+  return `<option value="">最新系列（自動）</option>` + list.map(x => `<option value="${esc(x)}" ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('');
+}
+function mrSetForm() {
+  const m = db.mr;
+  return `
+    <details class="fold-in mr-set">
+      <summary>設定進度</summary>
+      <form id="mrForm">
+        <label class="f">系列</label>
+        <select name="series" id="seriesSel">${seriesOptions()}</select>
+        <div class="row">
+          <div><label class="f">第幾週</label><input type="number" name="week" min="1" max="99" value="${m.week}" inputmode="numeric" required></div>
+          <div><label class="f">週幾</label><select name="day">${DAYS.map((d, i) => `<option value="${i + 1}" ${m.day === i + 1 ? 'selected' : ''}>週${d}</option>`).join('')}</select></div>
+        </div>
+        <div class="btns"><button class="btn" type="submit">儲存進度</button></div>
+      </form>
+    </details>`;
+}
+function mrBar() {
+  const m = db.mr;
+  return `
+  <div class="mr-bar">
+    <button class="step sm" data-act="mr-prev" aria-label="上一天">‹</button>
+    <div class="mr-bar-t">第${m.week}週 · 週${DAYS[m.day - 1]}</div>
+    <button class="step sm" data-act="mr-next" aria-label="下一天">›</button>
+  </div>
+  ${mrSetForm()}`;
+}
+
 function mrSettings() {
   const m = db.mr;
   return `
@@ -285,19 +318,7 @@ function mrSettings() {
       <div><div class="muted small">${esc(m.series || '最新系列')}</div><div class="mr-val">第${m.week}週 · 週${DAYS[m.day - 1]}</div></div>
       <button class="step" data-act="mr-next" aria-label="下一天">›</button>
     </div>
-    <details class="fold-in mr-set">
-      <summary>設定進度</summary>
-      <form id="mrForm">
-        <label class="f">系列名稱（留空＝最新系列）</label>
-        <input type="text" name="series" list="seriesList" value="${esc(m.series)}" placeholder="例：亞伯拉罕、以撒、雅各的神">
-        <datalist id="seriesList">${(mrSeriesList || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-        <div class="row">
-          <div><label class="f">第幾週</label><input type="number" name="week" min="1" max="99" value="${m.week}" required></div>
-          <div><label class="f">週幾</label><select name="day">${DAYS.map((d, i) => `<option value="${i + 1}" ${m.day === i + 1 ? 'selected' : ''}>週${d}</option>`).join('')}</select></div>
-        </div>
-        <div class="btns"><button class="btn" type="submit">儲存進度</button></div>
-      </form>
-    </details>
+    ${mrSetForm()}
     <p class="muted small">打卡後進度會自動前進到下一天。</p>
   </section>`;
 }
@@ -382,7 +403,7 @@ view.addEventListener('submit', ev => {
   const form = ev.target;
   const f = Object.fromEntries(new FormData(form));
   if (form.id === 'mrForm') {
-    db.mr = { series: f.series.trim(), week: Math.max(1, parseInt(f.week) || 1), day: parseInt(f.day) || 1 };
+    db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), day: parseInt(f.day) || 1 };
     save(); keepScroll = true; render(); toast('進度已更新');
     return;
   }
