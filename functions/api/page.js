@@ -18,7 +18,7 @@ function tocLinks(body, base) {
     seen.add(href);
     const path = u.pathname.replace(/\d+/g, '#'), q = '?' + [...u.searchParams.keys()].sort().join('&');
     const dir = path.replace(/[^/]*$/, ''), ext = (path.match(/\.[a-z]+$/i) || [''])[0];
-    const item = { t: /^\d+$/.test(t) ? `第 ${+t} 章` : t, u: href };
+    const item = { t: /^\d+$/.test(t) ? `第 ${+t} 篇` : t, u: href };
     for (const key of ['p:' + path + q, 'd:' + dir + '*' + ext + q]) (groups[key] = groups[key] || []).push(item);
   }
   // 先找「網址只差數字」的一組（最準），找不到再用同資料夾的一組
@@ -35,6 +35,12 @@ function extract(html, base) {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|select|iframe)\b[\s\S]*?<\/\1>/gi, '');
   const toc = tocLinks(body, base);
+  // 小標題：<h1>～<h6>，或 class 像 title／head／cn1 的短區塊 → 前面加 §§ 標記
+  body = body.replace(/<(h[1-6]|div|p)\b([^>]*)>((?:(?!<\/?(?:div|p|h[1-6])\b)[\s\S])*?)<\/\1>/gi, (m, tag, attrs, inner) => {
+    const t = strip(inner).replace(/\s+/g, ' ');
+    const headish = /^h/i.test(tag) || /class\s*=\s*["']?[^"'>]*\b(cn\d*|title|subtitle|sub-?title|heading|head|subhead)\b/i.test(attrs);
+    return headish && t && t.length <= 40 ? `<p>§§${t}</p>` : m;
+  });
   const art = body.match(/<article\b[\s\S]*?<\/article>/gi);
   if (art && strip(art.join('')).length > 300) body = art.join('\n');
   // 先試 <p>/<h*>；字數夠就用它，否則把區塊標籤當換行

@@ -191,7 +191,14 @@ function taskCard(l) {
 const shelf = () => db.shelf || (db.shelf = []);
 const bookKey = id => STORE + '-book-' + id;
 const chKey = (id, ci) => ci ? `${bookKey(id)}-${ci}` : bookKey(id);
-const chParas = (id, ci) => JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null');
+// 內文快取 {v:2, paras}；有目錄的書若是舊格式（沒有小標題標記）就重抓
+function chParas(id, ci) {
+  const raw = JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null');
+  if (!raw) return null;
+  if (Array.isArray(raw)) { const b = shelf().find(x => x.id === id); return b && b.toc && b.toc.length > 1 ? null : raw; }
+  return raw.paras;
+}
+const saveCh = (id, ci, paras) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 2, paras })); } catch (e) {} };
 const bookHlKey = (id, ci) => ci ? `book|${id}|${ci}` : `book|${id}`;
 function bookFix(b) {   // 舊格式（單篇）→ 一章的書
   if (!b.toc) { b.toc = [{ t: b.title, u: b.url }]; b.ci = 0; }
@@ -215,7 +222,7 @@ function bookCard() {
     ${list.slice(1).map(b => {
       const N = b.toc.length, pct = Math.round(b.done.length / N * 100);
       return `<button class="ls-open bk-open" data-act="bk-open" data-v="${b.id}">
-        <span class="bk-t"><b>${esc(b.title)}</b><span class="muted small">${N > 1 ? `第 ${b.ci + 1} / ${N} 章・${esc(b.toc[b.ci].t)}` : b.at == null ? '尚未開始' : `讀到第 ${b.at + 1} 段`}</span>
+        <span class="bk-t"><b>${esc(b.title)}</b><span class="muted small">${N > 1 ? `第 ${b.ci + 1} / ${N} 篇・${esc(b.toc[b.ci].t)}` : b.at == null ? '尚未開始' : `讀到第 ${b.at + 1} 段`}</span>
         <span class="bk-bar"><i style="width:${pct}%"></i></span></span><span>›</span></button>`;
     }).join('')}
     <form id="bkForm" class="bk-form">
@@ -231,9 +238,9 @@ function bookPreview(b) {
   const marks = (db.hl[bookHlKey(b.id, ci)] || {}).items || {};
   const pct = Math.round(b.done.length / N * 100);
   return `<div class="bk-now">
-    <div class="bk-now-h"><b>${esc(b.title)}</b><span class="muted small">${N > 1 ? `第 ${ci + 1} / ${N} 章・${esc(b.toc[ci].t)}` : ''}${b.at != null ? `${N > 1 ? '・' : ''}讀到第 ${b.at + 1} 段` : ''}</span></div>
+    <div class="bk-now-h"><b>${esc(b.title)}</b><span class="muted small">${N > 1 ? `第 ${ci + 1} / ${N} 篇・${esc(b.toc[ci].t)}` : ''}${b.at != null ? `${N > 1 ? '・' : ''}讀到第 ${b.at + 1} 段` : ''}</span></div>
     ${N > 1 ? `<span class="bk-bar"><i style="width:${pct}%"></i></span>` : ''}
-    ${paras ? `<div class="mr-body">${paras.slice(i0, i0 + 3).map((p, k) => `<div class="para">${k === 0 && b.at != null ? '<span class="bk-flag">讀到這裡</span>' : ''}${hlText(p, hlList(marks['b' + (i0 + k)]), 'b' + (i0 + k))}</div>`).join('')}</div>` : ''}
+    ${paras ? `<div class="mr-body">${paras.slice(i0, i0 + 3).map((p, k) => isHead(p) && !(k === 0 && b.at != null) ? `<h4 class="bk-h">${esc(unHead(p))}</h4>` : `<div class="para">${k === 0 && b.at != null ? '<span class="bk-flag">讀到這裡</span>' : ''}${hlText(unHead(p), hlList(marks['b' + (i0 + k)]), 'b' + (i0 + k))}</div>`).join('')}</div>` : ''}
     <div class="bk-btns">
       ${N > 1 ? `<button class="btn ghost" data-act="bk-toc" data-v="${b.id}">目錄</button>` : ''}
       <button class="btn ghost more" data-act="bk-open" data-v="${b.id}">${paras ? '繼續讀' : b.done.length || b.at != null ? '繼續讀' : '開始讀'} ›</button>
@@ -265,12 +272,12 @@ async function addBook(url) {
       b = { id, url: d.url || url, title: title.trim() || url, toc: d.toc.map((x, i) => ({ t: ts2[i], u: x.u })) };
     } else {
       const [title, ...paras] = await toTrad([d.title || url, ...d.paras]);
-      localStorage.setItem(chKey(id, 0), JSON.stringify(paras));
+      saveCh(id, 0, paras);
       b = { id, url: d.url || url, title: title.trim() || url, toc: [{ t: title.trim() || url, u: d.url || url }] };
     }
     Object.assign(b, { ci: 0, at: null, done: [], added: today() });
     shelf().push(b);
-    save(); toast(b.toc.length > 1 ? `已加入，共 ${b.toc.length} 章` : '已加入');
+    save(); toast(b.toc.length > 1 ? `已加入，共 ${b.toc.length} 篇` : '已加入');
     bookBusy = false; keepScroll = true; render();
     if (b.toc.length > 1) openToc(id); else openBook(id);
   } catch (e) {
@@ -298,7 +305,7 @@ async function openBook(id, ci) {
     try {
       const d = await fetchPage(b.toc[ci].u);
       paras = await toTrad(d.paras);
-      try { localStorage.setItem(chKey(id, ci), JSON.stringify(paras)); } catch (e) {}
+      saveCh(id, ci, paras);
     } catch (e) {
       dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`;
       return;
@@ -313,7 +320,16 @@ async function openBook(id, ci) {
   if (at) at.scrollIntoView({ block: 'center' }); else dlg.querySelector('.rd-body').scrollTop = 0;
 }
 // 短、沒有句讀的行當小標題
-const isHead = p => p.length <= 24 && !/[。，；？！、,.;?!」』”"）)]$/.test(p) && !/[。，；]/.test(p);
+const HEAD = '§§';   // 伺服器標記的小標題
+const isHead = p => p.startsWith(HEAD) || (p.length <= 24 && !/[。，；？！、,.;?!」』”"）)]$/.test(p) && !/[。，；]/.test(p));
+const unHead = p => p.startsWith(HEAD) ? p.slice(HEAD.length) : p;
+function zhNum(n) {
+  const d = '〇一二三四五六七八九';
+  if (n < 10) return d[n];
+  if (n < 20) return '十' + (n % 10 ? d[n % 10] : '');
+  if (n < 100) return d[Math.floor(n / 10)] + '十' + (n % 10 ? d[n % 10] : '');
+  return String(n);
+}
 function bookProgress(b) {
   return b.toc.length > 1 ? `${b.title}・${b.toc[b.ci].t}${b.at != null ? ` 第 ${b.at + 1} 段` : ''}` : `${b.title}${b.at != null ? ` 第 ${b.at + 1} 段` : ''}`;
 }
@@ -506,20 +522,20 @@ function renderText() {
   } else if (ts.kind === 'book') {
     const bk = bookFix(shelf().find(x => x.id === ts.arg)), N = bk.toc.length;
     if (ts.view === 'toc') {
-      title = bk.title; sub = `目錄・共 ${N} 章`;
+      title = bk.title; sub = `目錄・共 ${N} 篇`;
       body = `<div class="toc">${bk.toc.map((x, i) => `<button class="toc-i ${bk.done.includes(i) ? 'done' : ''} ${i === bk.ci ? 'cur' : ''}" id="toc-${i}" data-ts="ch" data-v="${i}">
-        <span class="ls-ck">${bk.done.includes(i) ? SVG.check : ''}</span><span class="toc-t">${esc(x.t)}</span>${i === bk.ci && (bk.at != null || bk.done.length) ? '<span class="bk-flag">讀到這</span>' : ''}</button>`).join('')}</div>`
+        <span class="ls-ck">${bk.done.includes(i) ? SVG.check : ''}</span><span class="toc-n">第${zhNum(i + 1)}篇</span><span class="toc-t">${esc(x.t)}</span>${i === bk.ci && (bk.at != null || bk.done.length) ? '<span class="bk-flag">讀到這</span>' : ''}</button>`).join('')}</div>`
         + `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`;
       done = null;
     } else {
       const ci = ts.ci, isCur = ci === bk.ci;
       title = N > 1 ? bk.toc[ci].t : bk.title;
-      sub = (N > 1 ? `${bk.title}・第 ${ci + 1} / ${N} 章` : `共 ${d.paras.length} 段`) + '・點段落記錄讀到哪';
-      body = d.paras.map((p, i) => { const at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(p)}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(p, hlList(marks['b' + i]), 'b' + i)}</span></div>`; }).join('')
+      sub = (N > 1 ? `${bk.title}・第 ${ci + 1} / ${N} 篇` : `共 ${d.paras.length} 段`) + '・點段落記錄讀到哪';
+      body = d.paras.map((p, i) => { const at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; }).join('')
         + (N > 1 ? `<div class="bk-nav">
-            ${ci > 0 ? `<button class="btn ghost" data-ts="ch" data-v="${ci - 1}">‹ 上一章</button>` : '<span></span>'}
+            ${ci > 0 ? `<button class="btn ghost" data-ts="ch" data-v="${ci - 1}">‹ 上一篇</button>` : '<span></span>'}
             <button class="btn ghost" data-ts="toc">目錄</button>
-            ${ci < N - 1 ? `<button class="btn" data-ts="next">讀完・下一章 ›</button>` : `<button class="btn" data-ts="next">${bk.done.includes(ci) ? '已讀完 ✓' : '讀完這本'}</button>`}
+            ${ci < N - 1 ? `<button class="btn" data-ts="next">讀完・下一篇 ›</button>` : `<button class="btn" data-ts="next">${bk.done.includes(ci) ? '已讀完 ✓' : '讀完這本'}</button>`}
           </div>` : `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`);
       done = null;
     }
