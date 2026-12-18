@@ -47,10 +47,14 @@ function withDefaults(d) {
   delete d.mr.day;
   for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.hl || typeof d.hl !== 'object') d.hl = {};
-  if (!d.bp || !d.bp.ot) {
-    const old = d.bp && typeof d.bp.pos === 'number' ? d.bp.pos : 0;
-    d.bp = { ot: { pos: old < 929 ? old : 0, day: { date: '', start: 0 } }, nt: { pos: old >= 929 ? old : 929, day: { date: '', start: 929 } } };
+  if (!d.bp || !d.bp.ot || !d.bp.ot.start) {
+    // 舊格式（依讀到哪一章）→ 換算成開始日期
+    const t = new Date(), back = n => { const x = new Date(t); x.setDate(x.getDate() - n); return ymd(x); };
+    const ot = d.bp && d.bp.ot ? d.bp.ot.pos : 0, nt = d.bp && d.bp.nt ? d.bp.nt.pos - 929 : 0;
+    d.bp = { ot: { start: back(Math.floor(ot * 365 / 929)) }, nt: { start: back(Math.floor(Math.max(0, nt) * 365 / 260)) },
+      read: [...Array.from({ length: ot }, (_, i) => i), ...Array.from({ length: Math.max(0, nt) }, (_, i) => 929 + i)] };
   }
+  d.ls = Object.assign({ b: 1, m: 1, start: ymd(new Date()) }, d.ls);
   return d;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
@@ -114,6 +118,7 @@ function render() {
   v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : notebookView();
   if (document.getElementById('mrBody')) loadMR();
   if (document.getElementById('landVerse')) loadLandVerse();
+  if (document.getElementById('lsTitle')) loadLS();
   if (!keepScroll) window.scrollTo(0, 0);
   keepScroll = false;
 }
@@ -136,7 +141,7 @@ function todayView() {
     </div>
     <div class="count">${done}/${pills.length}</div>
   </section>
-  ${LOGS.map(l => l.key === 'bible' ? bibleCard() : taskCard(l)).join('')}
+  ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : taskCard(l)).join('')}
   <section class="card task">
     <div class="task-h">
       <span class="task-ic">${SVG.prayer}</span>
@@ -161,7 +166,6 @@ function taskCard(l) {
     <div class="task-h">
       <span class="task-ic">${SVG[l.key]}</span>
       <div class="task-t">${l.name}${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${sub}</div></div>
-      ${l.url ? `<a class="chip" href="${l.url}" target="_blank" rel="noopener">閱讀 ›</a>` : ''}
       <button class="status" data-act="toggle" data-key="${l.key}" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     ${isMR ? mrBar() + mrReader() : ''}
@@ -185,20 +189,24 @@ const TOTAL_CH = CHAPTERS.length; // 1189
 const OT_END = 929;  // 舊約 929 章，新約 260 章
 const TRACKS = [['ot', '舊約', 0, OT_END], ['nt', '新約', OT_END, TOTAL_CH]];
 const chName = i => CHAPTERS[i] ? `${CHAPTERS[i][0]} ${CHAPTERS[i][1]}` : '';
+const bookNo = name => BOOKS.findIndex(b => b[0] === name) + 1;
 function chRange(a, b) {
   if (a > b || !CHAPTERS[a]) return '';
   const [ba, ca] = CHAPTERS[a], [bb, cb] = CHAPTERS[b];
   return a === b ? `${ba} ${ca}` : ba === bb ? `${ba} ${ca}–${cb}` : `${ba} ${ca} – ${bb} ${cb}`;
 }
-// 一年一遍：舊約、新約各自的今日範圍
-function trackToday(k) {
-  const [, , from, to] = TRACKS.find(t => t[0] === k);
-  const tr = db.bp[k];
-  if (tr.pos >= to) tr.pos = from;                       // 讀完一遍，從頭再來
-  if (tr.day.date !== today()) { tr.day = { date: today(), start: tr.pos }; save(); }
-  const quota = Math.ceil((to - from) / 365);
-  const start = tr.day.start, end = Math.min(to, start + quota) - 1;
-  return { start, end, quota: end - start + 1, done: Math.max(0, Math.min(tr.pos, end + 1) - start), from, to };
+const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
+// 一年一遍：依開始日期算出今天的章節（平均分配到 365 天）
+function trackDay(k, date = today()) {
+  const [, name, from, to] = TRACKS.find(t => t[0] === k);
+  const len = to - from;
+  let n = daysBetween(db.bp[k].start, date);
+  const before = n < 0;
+  n = ((n % 365) + 365) % 365;
+  const start = from + Math.ceil(n * len / 365), end = Math.min(to, from + Math.ceil((n + 1) * len / 365)) - 1;
+  const read = new Set(db.bp.read);
+  let done = 0; for (let i = start; i <= end; i++) if (read.has(i)) done++;
+  return { k, name, from, to, len, day: n + 1, before, start, end, quota: end - start + 1, done };
 }
 function ring(pct, label, cls = '') {
   const C = 2 * Math.PI * 22;
@@ -206,69 +214,180 @@ function ring(pct, label, cls = '') {
     stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.min(1, pct))}"/></svg><b>${label}</b></div>`;
 }
 function bibleCard() {
-  const l = LOGS.find(x => x.key === 'bible');
   const e = todayEntry('bible');
   const s = streak('bible');
-  const ts = TRACKS.map(([k, n]) => ({ k, n, ...trackToday(k) }));
-  const done = ts.reduce((a, t) => a + t.done, 0), quota = ts.reduce((a, t) => a + t.quota, 0);
-  const curBook = CHAPTERS[db.bp.ot.pos] ? CHAPTERS[db.bp.ot.pos][0] : '';
+  const ts = TRACKS.map(([k]) => trackDay(k));
+  const read = new Set(db.bp.read);
+  const done = ts.reduce((a, t) => a + t.done, 0), quota = ts.reduce((a, t) => a + Math.max(0, t.quota), 0);
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.bible}</span>
       <div class="task-t">讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">一年一遍 · 今日 ${done} / ${quota} 章</div></div>
-      <a class="chip" href="${l.url}" target="_blank" rel="noopener">閱讀 ›</a>
       <button class="status" data-act="toggle" data-key="bible" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     <div class="bp-stats">
-      ${ts.map(t => { const pct = (db.bp[t.k].pos - t.from) / (t.to - t.from); return `
-      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.n}</div><div class="muted small">${db.bp[t.k].pos - t.from} / ${t.to - t.from} 章</div></div></div>`; }).join('')}
+      ${ts.map(t => { const n = db.bp.read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
+      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">第 ${t.day} 天 · ${n}/${t.len} 章</div></div></div>`; }).join('')}
     </div>
     ${ts.map(t => {
       const rows = [];
-      for (let i = t.start; i <= t.end; i++) rows.push(`<button class="ch-row ${i < db.bp[t.k].pos ? 'read' : ''}" data-act="ch" data-k="${t.k}" data-v="${i}"><i>${SVG.check}</i><span>${chName(i)}</span></button>`);
-      return `<div class="ch-group"><div class="lbl">${t.n}　${t.done} / ${t.quota}</div><div class="ch-list">${rows.join('')}</div></div>`;
+      for (let i = t.start; i <= t.end; i++) rows.push(`
+        <div class="ch-row ${read.has(i) ? 'read' : ''}">
+          <button class="ch-check" data-act="ch" data-v="${i}" aria-label="讀完">${SVG.check}</button>
+          <button class="ch-open" data-act="ch-open" data-v="${i}">${chName(i)}<span>›</span></button>
+        </div>`);
+      return `<div class="ch-group"><div class="lbl">${t.name}　${t.done} / ${t.quota}</div><div class="ch-list">${rows.join('') || '<div class="muted small">今天' + t.name + '休息（新約 260 章平均排在一年裡）</div>'}</div></div>`;
     }).join('')}
     <details class="fold-in mr-set">
       <summary>設定進度</summary>
       <form id="bpForm">
-        <p class="muted small">選舊約的書卷就設定舊約進度，選新約的就設定新約進度。</p>
         <div class="row">
-          <div><label class="f">讀到哪一卷</label><select name="book">
-            <optgroup label="舊約">${BOOKS.slice(0, 39).map(([b], i) => `<option value="${i}" ${b === curBook ? 'selected' : ''}>${b}</option>`).join('')}</optgroup>
+          <div><label class="f">舊約開始日期</label><input type="date" name="ot" value="${db.bp.ot.start}" required></div>
+          <div><label class="f">新約開始日期</label><input type="date" name="nt" value="${db.bp.nt.start}" required></div>
+        </div>
+        <p class="muted small">開始日期那天讀創世記 1 章／馬太福音 1 章，之後每天照一年一遍的進度往下排。</p>
+        <div class="btns"><button class="btn" type="submit">儲存</button></div>
+      </form>
+      <form id="bpForm2">
+        <label class="f">或：直接指定今天從哪裡讀</label>
+        <div class="row">
+          <div><select name="book">
+            <optgroup label="舊約">${BOOKS.slice(0, 39).map(([b], i) => `<option value="${i}">${b}</option>`).join('')}</optgroup>
             <optgroup label="新約">${BOOKS.slice(39).map(([b], i) => `<option value="${i + 39}">${b}</option>`).join('')}</optgroup>
           </select></div>
-          <div><label class="f">下一章從第幾章</label><input type="number" name="ch" min="1" max="150" value="1" inputmode="numeric" required></div>
+          <div><input type="number" name="ch" min="1" max="150" value="1" inputmode="numeric" aria-label="章" required></div>
         </div>
-        <div class="btns"><button class="btn" type="submit">儲存進度</button></div>
+        <div class="btns"><button class="btn ghost" type="submit">從這章開始</button></div>
       </form>
     </details>
   </section>`;
 }
-function readChapter(k, i) {
-  const tr = db.bp[k];
-  tr.pos = i < tr.pos ? i : i + 1;          // 點已讀的 → 退回到這章；點未讀的 → 讀到這章
-  const ts = TRACKS.map(([kk]) => trackToday(kk));
+function checkBibleDone() {
+  const ts = TRACKS.map(([k]) => trackDay(k));
   if (ts.every(t => t.done >= t.quota) && !todayEntry('bible')) {
-    db.bible.push({ id: uid(), date: today(), progress: ts.map(t => chRange(t.start, t.end)).join('；'), word: '' });
+    db.bible.push({ id: uid(), date: today(), progress: ts.filter(t => t.quota > 0).map(t => chRange(t.start, t.end)).join('；'), word: '' });
     toast('今日讀經完成');
   }
+}
+function readChapter(i, force) {
+  const set = new Set(db.bp.read);
+  if (set.has(i) && !force) set.delete(i); else set.add(i);
+  db.bp.read = [...set];
+  checkBibleDone();
   save();
 }
+
+/* ---------- 生命讀經 ---------- */
+function lsToday() { return db.ls.m + Math.max(0, daysBetween(db.ls.start, today())); }
+function lifeCard() {
+  const e = todayEntry('lifestudy');
+  const s = streak('lifestudy');
+  const m = lsToday();
+  return `
+  <section class="card task ${e ? 'is-done' : ''}">
+    <div class="task-h">
+      <span class="task-ic">${SVG.lifestudy}</span>
+      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub" id="lsSub">${esc(BOOKS[db.ls.b - 1][0])}生命讀經 · 第 ${m} 篇</div></div>
+      <button class="status" data-act="toggle" data-key="lifestudy" aria-label="打卡">${e ? SVG.check : ''}</button>
+    </div>
+    <button class="ls-open" data-act="ls-open"><span id="lsTitle">載入中…</span><span>›</span></button>
+    <details class="fold-in mr-set">
+      <summary>設定進度</summary>
+      <form id="lsForm">
+        <div class="row">
+          <div><label class="f">書卷</label><select name="b">${BOOKS.map(([b], i) => `<option value="${i + 1}" ${db.ls.b === i + 1 ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
+          <div><label class="f">第幾篇</label><input type="number" name="m" min="1" max="200" value="${db.ls.m}" inputmode="numeric" required></div>
+        </div>
+        <label class="f">開始日期（這天讀上面這篇，之後每天一篇）</label>
+        <input type="date" name="start" value="${db.ls.start}" required>
+        <div class="btns"><button class="btn" type="submit">儲存</button></div>
+      </form>
+    </details>
+  </section>`;
+}
+async function getJSON(url, cacheKey) {
+  const c = JSON.parse(localStorage.getItem(STORE + '-txt') || '{}');
+  if (c[cacheKey]) return c[cacheKey];
+  const r = await fetch(url); const d = await r.json();
+  if (!r.ok) throw new Error(d.error || '讀取失敗');
+  const c2 = JSON.parse(localStorage.getItem(STORE + '-txt') || '{}'); const ks = Object.keys(c2); if (ks.length > 30) delete c2[ks[0]];
+  c2[cacheKey] = d; try { localStorage.setItem(STORE + '-txt', JSON.stringify(c2)); } catch (e) {}
+  return d;
+}
+const getLS = () => getJSON(`api/ls?b=${db.ls.b}&m=${lsToday()}`, `ls${db.ls.b}_${lsToday()}`);
+async function loadLS() {
+  const el = document.getElementById('lsTitle');
+  try {
+    const d = await getLS();
+    if (!document.body.contains(el)) return;
+    el.textContent = d.title;
+    document.getElementById('lsSub').textContent = `${d.book} · ${d.m} / ${d.total}`;
+  } catch (e) { if (document.body.contains(el)) el.textContent = navigator.onLine ? e.message : '離線中，無法載入'; }
+}
+
+/* ---------- 經文／生命讀經 全文 ---------- */
+let ts = null;  // 目前開啟的內容 { kind, ... }
+function openText(kind, arg) {
+  ts = { kind, arg };
+  const dlg = document.getElementById('textSheet');
+  dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"></div>`;
+  dlg.showModal();
+  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}`, `b${arg}`) : getLS())
+    .then(d => { ts.data = d; renderText(); })
+    .catch(e => { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; });
+}
+function renderText() {
+  const dlg = document.getElementById('textSheet');
+  const d = ts.data;
+  let title, sub, body, done;
+  if (ts.kind === 'bible') {
+    title = chName(ts.arg); sub = '聖經恢復本';
+    body = `<div class="verses">${d.verses.map(v => `<p><sup>${v.v}</sup>${esc(v.t)}</p>`).join('')}</div>`;
+    done = db.bp.read.includes(ts.arg);
+  } else {
+    title = d.title; sub = `${d.book} · ${d.m} / ${d.total}`;
+    body = d.blocks.map(x => x.h ? `<h4 class="lv${x.lv}">${esc(x.h)}</h4>` : `<div class="para ${/^讀經[:：]/.test(x.p) ? 'meta' : ''}">${esc(x.p)}</div>`).join('');
+    done = !!todayEntry('lifestudy');
+  }
+  dlg.innerHTML = `
+  <div class="rd-head"><div class="grab"></div>
+    <div class="rd-row"><div><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><button class="x" data-ts="close" aria-label="關閉">✕</button></div>
+  </div>
+  <div class="rd-body">${body}
+    <button class="btn done-btn ${done ? 'ghost' : ''}" data-ts="done">${done ? '已讀完 ✓' : '讀完了'}</button>
+  </div>`;
+}
+document.getElementById('textSheet').addEventListener('click', ev => {
+  const dlg = ev.currentTarget;
+  if (ev.target === dlg) return dlg.close();
+  const b = ev.target.closest('[data-ts]');
+  if (!b) return;
+  if (b.dataset.ts === 'close') return dlg.close();
+  if (b.dataset.ts === 'done' && ts.data) {
+    if (ts.kind === 'bible') {
+      if (!db.bp.read.includes(ts.arg)) readChapter(ts.arg, true);
+    } else if (!todayEntry('lifestudy')) {
+      db.lifestudy.push({ id: uid(), date: today(), progress: `${ts.data.book} ${ts.data.title}`, word: '' });
+      save(); toast('打卡完成');
+    }
+    dlg.close();
+  }
+});
+document.getElementById('textSheet').addEventListener('close', () => { keepScroll = true; render(); });
 
 /* ---------- 晨興聖言閱讀 ---------- */
 const PEN_COLORS = ['#f2c94c', '#6fbf73', '#5aa9e6', '#e88aa0', '#f0a04b', '#a98bd6'];
 const PEN_STYLES = [['marker', '螢光筆'], ['half', '半格螢光'], ['under', '底線'], ['wave', '波浪線']];
 const PEN_ALPHA = [0.25, 0.4, 0.55, 0.7];
 let pen = Object.assign({ c: 0, s: 'marker', a: 0.4 }, JSON.parse(localStorage.getItem(STORE + '-pen') || '{}'));
-let rd = { lang: 'zh', hl: false, data: null, title: '', date: null };
+let rd = { lang: 'zh', hl: false, data: null, title: '', date: null, outline: null };
 
 function mrReader() {
   return `
   <div class="reader">
     <div class="seg-row">
       <span class="seg"><button data-act="mr-day" class="${!mrOpt.outline ? 'on' : ''}">本日</button><button data-act="mr-outline" class="${mrOpt.outline ? 'on' : ''}">綱目</button></span>
-      <a class="seg-link" id="mrLink" href="${MR_URL}" target="_blank" rel="noopener">原文</a>
     </div>
     <div id="mrBody" class="mr-body"><div class="muted small center">載入中…</div></div>
     <button class="more" data-act="rd-open" id="mrMore" hidden>閱讀全文</button>
@@ -297,6 +416,19 @@ function blocks(lines, lang) {
   }
   return out;
 }
+// 在晨興經節後面插入本週綱目中當天（【週X】）的段落
+function withOutline(bs, lines, day) {
+  const tag = `【週${DAYS[day - 1]}】`;
+  const a = lines.findIndex(l => l.replace(/\s/g, '') === tag);
+  if (a < 0) return bs;
+  let b = lines.findIndex((l, i) => i > a && /^【週.】$/.test(l.replace(/\s/g, '')));
+  if (b < 0) b = lines.length;
+  const part = lines.slice(a + 1, b).map((l, i) => ({ p: l, id: `ol-${i}`, kind: 'outline' }));
+  if (!part.length) return bs;
+  let i = bs.findIndex(x => x.kind === 'verse');
+  if (i < 0) i = 0; else while (i < bs.length && bs[i].kind === 'verse') i++;
+  return [...bs.slice(0, i), { h: '綱目' }, ...part, ...bs.slice(i)];
+}
 const hlKey = data => `${data.series}|${data.week}|${data.day}`;
 function blocksHtml(data, lang, limit) {
   const marks = (db.hl[hlKey(data)] || {}).items || {};
@@ -304,6 +436,7 @@ function blocksHtml(data, lang, limit) {
   let html = '';
   for (const lg of langs) {
     let bs = blocks(data[lg] || [], lg);
+    if (lg === 'zh' && data.day > 0 && rd.outline && rd.outline.week === data.week) bs = withOutline(bs, rd.outline.zh, data.day);
     if (lang === 'both' && lg === 'en') html += '<div class="lang-sep">English</div>';
     if (limit) bs = bs.slice(0, limit);
     html += bs.map(b => b.h ? `<h4>${esc(b.h)}</h4>`
@@ -334,11 +467,15 @@ async function loadMR() {
     const data = await getMR(at.week, d);
     if (!document.body.contains(body)) return;
     rd.data = data; rd.date = ymd(date);
-    body.innerHTML = blocksHtml(data, 'zh', 4);
-    document.getElementById('mrLink').href = data.url;
+    body.innerHTML = blocksHtml(data, 'zh', 6);
     document.getElementById('mrMore').hidden = false;
     // 週標題（來自綱目第一行）
-    getMR(at.week, 0).then(o => { rd.title = (o.zh[0] || '').replace(/\s+/g, ' ').trim(); }).catch(() => {});
+    if (!(rd.outline && rd.outline.week === at.week) && d > 0) {
+      getMR(at.week, 0).then(o => {
+        rd.outline = o; rd.title = (o.zh[0] || '').replace(/\s+/g, ' ').trim();
+        if (document.body.contains(body)) body.innerHTML = blocksHtml(rd.data, 'zh', 6);
+      }).catch(() => {});
+    }
   } catch (e) {
     if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`;
   }
@@ -380,7 +517,6 @@ function renderReader() {
         ${n ? '<button class="x sm" data-rd="clear" aria-label="清除全部重點">✕</button>' : ''}</div>` : ''}
     </div>
     ${blocksHtml(data, rd.lang)}
-    <a class="more ghost-link" href="${data.url}" target="_blank" rel="noopener">看原文</a>
   </div>`;
   dlg.querySelector('.rd-body').scrollTop = scroll;
 }
@@ -722,12 +858,21 @@ view.addEventListener('submit', ev => {
   const form = ev.target;
   const f = Object.fromEntries(new FormData(form));
   if (form.id === 'bpForm') {
+    db.bp.ot.start = f.ot; db.bp.nt.start = f.nt;
+    save(); keepScroll = true; render(); toast('進度已更新'); return;
+  }
+  if (form.id === 'bpForm2') {
     const bi = +f.book; const ch = Math.max(1, Math.min(BOOKS[bi][1], parseInt(f.ch) || 1));
     const pos = CHAPTERS.findIndex(([b, c]) => b === BOOKS[bi][0] && c === ch);
-    const k = pos < OT_END ? 'ot' : 'nt';
-    db.bp[k] = { pos, day: { date: today(), start: pos } };
-    save(); keepScroll = true; render(); toast('進度已更新');
-    return;
+    const [k, , from, to] = pos < OT_END ? TRACKS[0] : TRACKS[1];
+    const n = Math.floor((pos - from) * 365 / (to - from));
+    const d = new Date(); d.setDate(d.getDate() - n);
+    db.bp[k].start = ymd(d);
+    save(); keepScroll = true; render(); toast('進度已更新'); return;
+  }
+  if (form.id === 'lsForm') {
+    db.ls = { b: +f.b, m: Math.max(1, parseInt(f.m) || 1), start: f.start };
+    save(); keepScroll = true; render(); toast('進度已更新'); return;
   }
   if (form.id === 'mrForm') {
     db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())) };
@@ -788,7 +933,9 @@ view.addEventListener('click', ev => {
   if (act === 'nb-prev' || act === 'nb-next') { nbWeek = Math.min(0, nbWeek + (act === 'nb-next' ? 1 : -1)); adding = null; editing = null; keepScroll = true; return render(); }
   if (act === 'nb-add') { adding = key; editing = null; keepScroll = true; return render(); }
   if (act === 'rd-open') return openReader();
-  if (act === 'ch') { readChapter(b.dataset.k, +b.dataset.v); keepScroll = true; return render(); }
+  if (act === 'ch') { readChapter(+b.dataset.v); keepScroll = true; return render(); }
+  if (act === 'ch-open') return openText('bible', +b.dataset.v);
+  if (act === 'ls-open') return openText('ls');
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') mrOpt.outline = false;
     if (act === 'mr-outline') mrOpt.outline = true;
