@@ -5,7 +5,7 @@ let bip = null;
 const VAPID_PUB = 'BCpU8i1kxhtpb2xN81FEUIjFA-J5XHoZ3Mq6XMqyZ6Vf4TzPkJkwjur5H075NrsDgbOuPWoWIGtRFQGwjJoqGXo';
 const SHR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>';
 const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
-let pushLast = '', pushT = 0;
+let pushLast = '', pushT = 0, syncApplying = false;
 /* ================= 設定 ================= */
 const SVG = {
   today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
@@ -94,7 +94,7 @@ function withDefaults(d) {
   if (!d.ls.titles) d.ls.titles = {};
   return d;
 }
-function save() { if (realDb) return; localStorage.setItem(STORE, JSON.stringify(db)); if (db.rem && Object.keys(db.rem).length) pushSyncSoon(); }   // 導覽示範中不存
+function save() { if (realDb) return; localStorage.setItem(STORE, JSON.stringify(db)); if (db.rem && Object.keys(db.rem).length) pushSyncSoon(); if (!syncApplying) syncDirty(); }   // 導覽示範中不存
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -2052,7 +2052,7 @@ document.getElementById('menu').addEventListener('click', ev => {
   localStorage.setItem(STORE + '-ui', JSON.stringify(u));
   applyUI(); renderSettings();
 });
-document.getElementById('menuBtn').onclick = () => { showLastBackup(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
+document.getElementById('menuBtn').onclick = () => { renderSync();  showLastBackup(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
 // 用手機的分享選單把備份檔傳到自己想存的地方（LINE、雲端硬碟…）
 document.getElementById('driveBtn').onclick = async () => {
   // Android Chrome 不能分享 .json，用 .txt（還原時一樣讀得進來）
@@ -2139,7 +2139,7 @@ const TOUR = [
   ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。', '簿本'],
   ['notebook:year', '.yr-tmpl > summary', '思考範本', '點開有 7 題範本，一題一題回答，幫助整理這一年。', '簿本'],
   ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。', '簿本'],
-  ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、資料備份都在這裡。資料只在這支手機，記得備份。說明也可以從這裡再看。', '設定'],
+  ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、備份、同步都在這裡。沒開同步時資料只在這支手機，記得備份。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourLo = 0, tourHi = TOUR.length - 1;   // 這次要跑的範圍（分類）
 function tourBox() {
@@ -2487,3 +2487,150 @@ function openShare(k) {
     location.href = 'https://line.me/R/msg/text/?' + encodeURIComponent(full());
   };
 }
+
+/* ---------- 同步（同步名稱＋密碼，不用登入；資料在手機上加密後才上傳） ---------- */
+const SYNC_LOCAL = ['rem', 'installSeen', 'guided'];   // 每支手機各自的設定，不同步
+function syncCfg() { return JSON.parse(localStorage.getItem(STORE + '-sync') || 'null'); }
+function syncSet(c) { if (c) localStorage.setItem(STORE + '-sync', JSON.stringify(c)); else localStorage.removeItem(STORE + '-sync'); }
+const b64 = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function syncDerive(pw, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(salt), iterations: 200000 }, base, 512));
+  return { key: b64(bits.slice(0, 32)), auth: b64(bits.slice(32)) };
+}
+const aesKey = k => crypto.subtle.importKey('raw', unb64(k), 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function pipeBytes(u8, stream) { return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer()); }
+async function syncEnc(obj, k) {
+  let raw = new TextEncoder().encode(JSON.stringify(obj)), flag = 0;
+  if (window.CompressionStream) { raw = await pipeBytes(raw, new CompressionStream('gzip')); flag = 1; }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(k), raw));
+  return flag + '.' + b64(iv) + '.' + b64(ct);
+}
+async function syncDec(s, k) {
+  const [flag, iv, ct] = s.split('.');
+  let raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await aesKey(k), unb64(ct)));
+  if (flag === '1') raw = await pipeBytes(raw, new DecompressionStream('gzip'));
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+async function syncApi(body) {
+  const r = await fetch('api/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok && !(r.status === 409 && d.conflict)) { const e = new Error(d.error || '同步失敗（' + r.status + '）'); e.status = r.status; throw e; }
+  return d;
+}
+// 合併：有 id 的清單照 id 聯集、一般清單聯集（一個是另一個的開頭就取長的）、物件逐項合併；其他以 a 為準
+function syncMerge(a, b) {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const obj = x => x && typeof x === 'object' && x.id != null;
+    if (a.every(obj) && b.every(obj)) { const m = new Map(b.map(x => [x.id, x])); a.forEach(x => m.set(x.id, m.has(x.id) ? syncMerge(x, m.get(x.id)) : x)); return [...m.values()]; }
+    if (a.every(x => typeof x !== 'object') && b.every(x => typeof x !== 'object')) {
+      const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+      if (s.every((x, i) => l[i] === x)) return l.slice();
+      return [...new Set([...b, ...a])];
+    }
+    return a;
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') { const o = { ...b }; for (const k in a) o[k] = syncMerge(a[k], b[k]); return o; }
+  return a;
+}
+const syncOut = () => { const o = { ...db }; SYNC_LOCAL.forEach(k => delete o[k]); return o; };
+function syncApply(remote) {   // 把雲端資料放進來，保留這支手機自己的設定
+  const keep = {}; SYNC_LOCAL.forEach(k => { if (db[k] !== undefined) keep[k] = db[k]; });
+  syncApplying = true;
+  try { db = withDefaults({ ...remote, ...keep }); save(); } finally { syncApplying = false; }
+  showName(); if (!document.querySelector('dialog[open]')) { keepScroll = true; render(); }
+}
+var syncT = 0, syncBusy = false, syncAgain = false, syncMsg = '';   // var：save() 在檔案前面就會呼叫
+function syncDirty() { const c = syncCfg(); if (!c) return; if (!c.dirty) { c.dirty = 1; syncSet(c); } clearTimeout(syncT); syncT = setTimeout(syncNow, 3000); }
+async function syncNow() {
+  const c = syncCfg(); if (!c || realDb) return;
+  if (syncBusy) { syncAgain = true; return; }
+  syncBusy = true; syncMsg = '同步中…'; syncShow();
+  try {
+    const r = await syncApi({ op: 'get', name: c.name, auth: c.auth });
+    if (r.ver > c.ver && r.data) {   // 別支手機有更新
+      const remote = await syncDec(r.data, c.key);
+      if (c.dirty) syncApply(syncMerge(syncOut(), remote)); else syncApply(remote);
+      c.ver = r.ver; syncSet(c);
+    }
+    if (c.dirty || !r.data) {
+      let base = r.ver;
+      for (let i = 0; i < 3; i++) {
+        const p = await syncApi({ op: 'put', name: c.name, auth: c.auth, ver: base, data: await syncEnc(syncOut(), c.key) });
+        if (!p.conflict) { c.ver = p.ver; break; }
+        syncApply(syncMerge(syncOut(), await syncDec(p.data, c.key))); base = p.ver;
+      }
+      c.dirty = 0; syncSet(c);
+    }
+    c.at = Date.now(); syncSet(c); syncMsg = '';
+  } catch (e) {
+    syncMsg = navigator.onLine ? e.message : '離線中，連上網路後會自動同步';
+    if (e.status === 403 || e.status === 404) { syncMsg = (e.status === 404 ? '雲端資料已被刪除' : '密碼已在別支手機改過') + '，這支手機已停止同步'; syncSet(null); }
+  } finally {
+    syncBusy = false; syncShow();
+    if (syncAgain) { syncAgain = false; syncNow(); }
+  }
+}
+function syncShow() {
+  const st = document.getElementById('syncSt'); if (!st) return;
+  const c = syncCfg();
+  st.textContent = syncMsg || (c ? (c.at ? `上次 ${new Date(c.at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })}` : '') : '');
+}
+function renderSync(mode) {
+  const box = document.getElementById('syncBox'); if (!box) return;
+  const c = syncCfg();
+  if (c) {
+    box.innerHTML = `<div class="bk-row"><b class="sy-n">${esc(c.name)}</b><span class="bk-chips"><button class="chip" id="syNow">立即同步</button><button class="chip ghost" id="syOff">停止同步</button></span></div>
+      <p class="muted small bk-note">用同樣的同步名稱和密碼，就能在別支手機接上。資料在手機上先加密，伺服器看不到內容。</p>`;
+    box.querySelector('#syNow').onclick = () => syncNow();
+    box.querySelector('#syOff').onclick = async () => {
+      const del = confirm('這支手機停止同步。\n\n要不要「同時刪除雲端上的資料」？\n按「確定」＝刪除雲端資料（別支手機也會停止同步）\n按「取消」＝只有這支手機停止，雲端保留');
+      if (del) { try { await syncApi({ op: 'del', name: c.name, auth: c.auth }); } catch (e) { alert(e.message); return; } }
+      syncSet(null); syncMsg = ''; renderSync(); syncShow(); toast(del ? '已刪除雲端資料' : '這支手機已停止同步');
+    };
+  } else if (!mode) {
+    box.innerHTML = `<div class="bk-row"><span class="bk-chips"><button class="chip" id="syNew">開啟同步</button><button class="chip ghost" id="syJoin">接上別支手機的同步</button></span></div>
+      <p class="muted small bk-note">自己設一個同步名稱和密碼，不用登入。換手機或兩支手機都能用。</p>`;
+    box.querySelector('#syNew').onclick = () => renderSync('new');
+    box.querySelector('#syJoin').onclick = () => renderSync('join');
+  } else {
+    const isNew = mode === 'new';
+    box.innerHTML = `<form id="syForm" class="sy-form">
+      <input name="name" placeholder="同步名稱（例：ariel0518）" autocomplete="username" autocapitalize="none" required minlength="3" maxlength="30" data-nomic>
+      <input name="pw" type="password" placeholder="密碼（至少 6 個字）" autocomplete="${isNew ? 'new-password' : 'current-password'}" required minlength="6" data-nomic>
+      ${isNew ? '<input name="pw2" type="password" placeholder="再輸入一次密碼" autocomplete="new-password" required minlength="6" data-nomic>' : ''}
+      <p class="muted small bk-note">${isNew ? '同步名稱不能跟別人重複。密碼忘了救不回來，請記好。' : '輸入在別支手機設的同步名稱和密碼。這支手機現有的資料會和雲端合併。'}</p>
+      <div class="btns"><button class="btn ghost" type="button" id="syBack">取消</button><button class="btn" type="submit">${isNew ? '開啟同步' : '接上'}</button></div></form>`;
+    box.querySelector('#syBack').onclick = () => renderSync();
+    box.querySelector('#syForm').onsubmit = async ev => {
+      ev.preventDefault();
+      const f = ev.target, name = f.name.value.trim().toLowerCase(), pw = f.pw.value, btn = f.querySelector('[type=submit]');
+      if (/\s/.test(name)) return alert('同步名稱不能有空白');
+      if (isNew && pw !== f.pw2.value) return alert('兩次密碼不一樣');
+      btn.disabled = true; btn.textContent = '處理中…';
+      try {
+        const s = await syncApi({ op: 'salt', name });
+        if (isNew) {
+          if (!s.none) throw new Error('這個同步名稱已經有人用了，換一個');
+          const salt = b64(crypto.getRandomValues(new Uint8Array(16))), k = await syncDerive(pw, salt);
+          await syncApi({ op: 'create', name, salt, auth: k.auth });
+          syncSet({ name, key: k.key, auth: k.auth, ver: 0, dirty: 1 });
+        } else {
+          if (s.none) throw new Error('找不到這個同步名稱');
+          const k = await syncDerive(pw, s.salt);
+          const r = await syncApi({ op: 'get', name, auth: k.auth });
+          if (r.data) syncApply(syncMerge(await syncDec(r.data, k.key), syncOut()));   // 雲端為主，這支手機多的補進去
+          syncSet({ name, key: k.key, auth: k.auth, ver: r.ver, dirty: 1 });
+        }
+        renderSync(); await syncNow(); toast(isNew ? '同步已開啟' : '已接上同步');
+      } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = isNew ? '開啟同步' : '接上'; }
+    };
+  }
+  syncShow();
+}
+if (syncCfg()) syncNow();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncCfg()) syncNow(); });

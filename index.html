@@ -33,7 +33,7 @@ applyUI();
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=110">
+<link rel="stylesheet" href="style.css?v=111">
 </head>
 <body>
 <header>
@@ -60,8 +60,9 @@ applyUI();
       <label class="chip">還原<input id="importFile" type="file" accept=".json,application/json,text/plain,*/*" hidden></label>
       <button id="exportBtn" class="chip">儲存備份檔</button>
     </div>
-    <p class="muted small bk-note">資料只存在這支手機，不會自動同步。換手機時用「還原」讀回備份檔。</p>
+    <p class="muted small bk-note">沒開同步時，資料只存在這支手機。換手機時用「還原」讀回備份檔。</p>
   </div>
+  <div class="set-sec"><div class="set-t">同步 <span class="muted small" id="syncSt"></span></div><div id="syncBox"></div></div>
   <div class="set-sec"><div class="set-t">使用說明</div><div class="bk-row guide-row" id="guideRow"></div></div>
   <button class="btn ghost" onclick="this.closest('dialog').close()">關閉</button>
 </dialog>
@@ -75,6 +76,6 @@ applyUI();
 <dialog id="reader" class="sheet"></dialog>
 <dialog id="textSheet" class="sheet"></dialog>
 
-<script src="app.js?v=110"></script>
+<script src="app.js?v=111"></script>
 </body>
 </html>
