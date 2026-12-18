@@ -624,3 +624,9 @@ dialog.guide{width:min(92vw,380px)}
 .hist-g>summary::-webkit-details-marker{display:none}
 .hist-g>summary b{font-weight:500}
 .hist-g .entry:first-of-type{border-top:0}
+/* 申言稿：以前的年份收合 */
+.proph-yr{margin:4px 0 14px}
+.proph-yr>summary{display:flex;align-items:baseline;gap:10px;padding:12px 6px;font-size:17px;font-weight:500;letter-spacing:.08em;cursor:pointer;list-style:none;color:var(--ink)}
+.proph-yr>summary::-webkit-details-marker{display:none}
+.proph-yr>summary::after{content:'›';margin-left:auto;color:var(--muted)}
+.proph-yr[open]>summary::after{content:'⌄'}

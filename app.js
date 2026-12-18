@@ -1779,12 +1779,19 @@ function prophecyView() {
     ${!cur ? form(null) : isEditing('prophecy', cur.id) ? form(cur)
       : `<div class="proph-t">${esc(cur.topic)}</div>${show(cur)}<div class="proph-acts">${actsHtml('prophecy', cur.id)}</div>`}
   </section>
-  ${past.map(e => isEditing('prophecy', e.id) ? `<section class="card">${form(e)}</section>` : `
+  ${(() => {
+    const one = e => isEditing('prophecy', e.id) ? `<section class="card">${form(e)}</section>` : `
     <details class="card proph">
       <summary><span class="muted small">${fmtDate(e.date)} 那週</span><div class="proph-t">${esc(e.topic)}</div></summary>
       ${show(e)}
       <div class="proph-acts">${actsHtml('prophecy', e.id)}</div>
-    </details>`).join('')}`;
+    </details>`;
+    // 今年的照常列；以前的年份收成一年一格
+    const Y = String(new Date().getFullYear()), years = [...new Set(past.map(e => e.date.slice(0, 4)))].filter(y => y < Y);
+    return past.filter(e => e.date.slice(0, 4) >= Y).map(one).join('')
+      + years.map(y => { const l = past.filter(e => e.date.slice(0, 4) === y);
+        return `<details class="proph-yr" ${l.some(e => isEditing('prophecy', e.id)) ? 'open' : ''}><summary>${y} 年<span class="muted small">${l.length} 篇</span></summary>${l.map(one).join('')}</details>`; }).join('');
+  })()}`;
 }
 
 /* ---------- 代禱 ---------- */
