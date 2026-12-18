@@ -2139,7 +2139,7 @@ const TOUR = [
   ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。', '簿本'],
   ['notebook:year', '.yr-tmpl > summary', '思考範本', '點開有 7 題範本，一題一題回答，幫助整理這一年。', '簿本'],
   ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。', '簿本'],
-  ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、備份、同步都在這裡。沒開同步時資料只在這支手機，記得備份。說明也可以從這裡再看。', '設定'],
+  ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourLo = 0, tourHi = TOUR.length - 1;   // 這次要跑的範圍（分類）
 function tourBox() {
@@ -2578,6 +2578,7 @@ async function syncNow() {
 function syncShow() {
   const st = document.getElementById('syncSt'); if (!st) return;
   const c = syncCfg();
+  const f = document.getElementById('bkFold'); if (f && !f.dataset.touched) f.open = !c;
   st.textContent = syncMsg || (c ? (c.at ? `上次 ${new Date(c.at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })}` : '') : '');
 }
 function renderSync(mode) {

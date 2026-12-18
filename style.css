@@ -607,3 +607,8 @@ dialog.guide{width:min(92vw,380px)}
 .sy-form input { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 .sy-form .btns { display: flex; gap: 8px; justify-content: flex-end; }
 .sy-n { word-break: break-all; }
+.bk-fold>summary{cursor:pointer;list-style:none}
+.bk-fold>summary::-webkit-details-marker{display:none}
+.bk-fold>summary::after{content:' ›';color:var(--muted)}
+.bk-fold[open]>summary::after{content:' ⌄'}
+.bk-fold[open]>summary{margin-bottom:10px}
