@@ -1,4 +1,7 @@
 const PCATS_DEF = ['自己', '家人', '朋友', '聖徒', '小羊', '召會', '全台'];
+const VAPID_PUB = 'BCpU8i1kxhtpb2xN81FEUIjFA-J5XHoZ3Mq6XMqyZ6Vf4TzPkJkwjur5H075NrsDgbOuPWoWIGtRFQGwjJoqGXo';
+const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+let pushLast = '', pushT = 0;
 /* ================= 設定 ================= */
 const SVG = {
   today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
@@ -87,7 +90,7 @@ function withDefaults(d) {
   if (!d.ls.titles) d.ls.titles = {};
   return d;
 }
-function save() { if (realDb) return; localStorage.setItem(STORE, JSON.stringify(db)); }   // 導覽示範中不存
+function save() { if (realDb) return; localStorage.setItem(STORE, JSON.stringify(db)); if (db.rem && Object.keys(db.rem).length) pushSyncSoon(); }   // 導覽示範中不存
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -195,7 +198,7 @@ function prayCard() {
     <div class="task-h">
       <span class="task-ic">${SVG.prayer}</span>
       <div class="task-t">代禱${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">今天：${dayCat()}${n ? `・已代禱 ${n} 項` : ''}</div></div>
-      <button class="status" data-act="toggle" data-key="pray" aria-label="打卡">${on ? SVG.check : ''}</button>
+      ${bell('pray')}<button class="status" data-act="toggle" data-key="pray" aria-label="打卡">${on ? SVG.check : ''}</button>
     </div>
     <div class="pc-row">${pcats().map(x => `<button class="pc ${x === c ? 'on' : ''} ${x === dayCat() ? 'today' : ''}" data-act="td-cat" data-v="${x}">${x}</button>`).join('')}</div>
     <div class="td-pr">${list.map(x => `<div class="td-pr-i ${prayedToday(x) ? 'ok' : ''}">${prHeart(x)}<span>${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>`).join('') || `<div class="muted small">「${c}」還沒有代禱事項，到代禱頁加入</div>`}</div>
@@ -243,7 +246,7 @@ function taskCard(l) {
     <div class="task-h">
       <span class="task-ic">${SVG[l.key]}</span>
       <div class="task-t">${l.name}${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${sub}</div></div>
-      <button class="status" data-act="toggle" data-key="${l.key}" aria-label="打卡">${e ? SVG.check : ''}</button>
+      ${bell(l.key)}<button class="status" data-act="toggle" data-key="${l.key}" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     ${isMR ? mrBar() + mrReader() : ''}
   </section>`;
@@ -278,7 +281,7 @@ function bookCard() {
     <div class="task-h">
       <span class="task-ic">${SVG.books}</span>
       <div class="task-t">書報${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${e ? '今日已完成' : list.length ? `${list.length} 本在讀` : '貼上目錄連結開始讀'}</div></div>
-      <button class="status" data-act="toggle" data-key="books" aria-label="打卡">${e ? SVG.check : ''}</button>
+      ${bell('books')}<button class="status" data-act="toggle" data-key="books" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     ${list.map(bookPreview).join('')}
     <form id="bkForm" class="bk-form">
@@ -455,7 +458,7 @@ function bibleCard() {
     <div class="task-h">
       <span class="task-ic">${SVG.bible}</span>
       <div class="task-t">讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${done ? `今日讀了 ${done} 章` : '從讀到的地方接下去'}</div></div>
-      <button class="status" data-act="toggle" data-key="bible" aria-label="打卡">${e ? SVG.check : ''}</button>
+      ${bell('bible')}<button class="status" data-act="toggle" data-key="bible" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     <div class="bp-stats">
       ${ts.map(t => { const n = db.bp.read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
@@ -528,7 +531,7 @@ function lifeCard() {
     <div class="task-h">
       <span class="task-ic">${SVG.lifestudy}</span>
       <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${co ? '共追・' + (gsToday() ? esc(gsToday().t) : '') : esc(lsName(b)) + '生命讀經'}</div></div>
-      <button class="status" data-act="toggle" data-key="lifestudy" aria-label="打卡">${e ? SVG.check : ''}</button>
+      ${bell('lifestudy')}<button class="status" data-act="toggle" data-key="lifestudy" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     <div class="seg ls-mode"><button class="${co ? 'on' : ''}" data-act="ls-mode" data-v="co">共追</button><button class="${co ? '' : 'on'}" data-act="ls-mode" data-v="self">自己讀</button></div>
     ${row}
@@ -1936,6 +1939,7 @@ view.addEventListener('click', ev => {
     keepScroll = true; return render();
   }
   if (act === 'toggle' && key === 'land') { const c = document.getElementById('landCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const t = c.querySelector('form.land-q:last-of-type textarea'); if (t) t.focus({ preventScroll: true }); } return; }
+  if (act === 'bell') return openBell(b.dataset.key);
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
   if (act === 'td-cat') { tdCat = b.dataset.v === dayCat() ? null : b.dataset.v; keepScroll = true; return render(); }
   if (act === 'pc-edit') { pcEdit = !pcEdit; keepScroll = true; return render(); }
@@ -2043,6 +2047,7 @@ document.getElementById('nameForm').addEventListener('submit', e => {
 // [分頁, 要框的元素, 標題, 說明]；找不到的元素（例如沒用共追）自動跳過
 const TOUR = [
   ['today', '.pills', '今日打卡', '今天要做的項目。完成會變色，也可以直接點來打卡。', '今日打卡'],
+  ['today', '.bell', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
@@ -2251,3 +2256,63 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   add();
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 })();
+
+/* ---------- 提醒推播 ---------- */
+function bell(k) { const t = (db.rem || {})[k]; return `<button class="bell ${t ? 'on' : ''}" data-act="bell" data-key="${k}" aria-label="提醒">${BELL}${t ? `<b>${t}</b>` : ''}</button>`; }
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function doneKeys() { const t = today(); return [...LOGS.map(l => l.key), 'pray'].filter(k => k === 'pray' ? db.prayLog.includes(t) : (db[k] && todayEntry(k))); }
+function openBell(k) {
+  const name = (LOGS.find(l => l.key === k) || {}).name || '代禱', t = (db.rem || {})[k] || '';
+  let d = document.getElementById('bellDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'bellDlg'; document.body.appendChild(d); }
+  const warn = !pushOK() ? (isIOS() && !standalone() ? 'iPhone 要先「分享 → 加入主畫面」，從主畫面打開才能收通知。' : '這個瀏覽器不支援通知。')
+    : Notification.permission === 'denied' ? '通知被封鎖了，請到瀏覽器／手機設定允許本網站通知。' : '';
+  d.innerHTML = `<h3>${name}提醒</h3><p class="muted small">每天到這個時間，如果還沒打卡，就會跳通知。</p>
+    ${warn ? `<p class="small bell-warn">${warn}</p>` : ''}
+    <form id="bellForm"><input type="time" name="t" value="${t || '07:00'}" required data-nomic>
+    <div class="btns">${t ? '<button class="btn ghost" type="button" id="bellOff">關閉提醒</button>' : '<button class="btn ghost" type="button" id="bellX">取消</button>'}<button class="btn" type="submit" ${!pushOK() ? 'disabled' : ''}>儲存</button></div></form>`;
+  d.showModal();
+  const close = () => d.close();
+  (d.querySelector('#bellX') || {}).onclick = close;
+  const off = d.querySelector('#bellOff');
+  if (off) off.onclick = async () => { const r = { ...(db.rem || {}) }; delete r[k]; await setRem(r); close(); };
+  d.querySelector('#bellForm').onsubmit = async ev => { ev.preventDefault(); const v = ev.target.t.value; if (!v) return; if (await setRem({ ...(db.rem || {}), [k]: v })) { close(); toast(`每天 ${v} 提醒${name}`); } };
+}
+async function pushSub(ask) {
+  if (!pushOK()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  let s = await reg.pushManager.getSubscription();
+  if (s || !ask) return s;
+  if (await Notification.requestPermission() !== 'granted') { alert('沒有允許通知，提醒無法送出。'); return null; }
+  const raw = atob(VAPID_PUB.replace(/-/g, '+').replace(/_/g, '/'));
+  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+}
+async function setRem(r) {
+  const on = Object.keys(r).length;
+  try {
+    const s = await pushSub(on);
+    if (on && !s) return false;
+    if (s) await pushSend(s, r);
+    if (!on && s) await s.unsubscribe().catch(() => {});
+  } catch (e) { alert('提醒設定失敗：' + (e.message || e)); return false; }
+  db.rem = r; save(); keepScroll = true; render(); return true;
+}
+async function pushSend(s, r) {
+  const body = JSON.stringify({ sub: s.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, rem: r, done: { d: today(), k: doneKeys() }, off: Object.keys(r).length ? 0 : 1 });
+  const res = await fetch('api/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  if (!res.ok) throw new Error('伺服器 ' + res.status);
+  pushLast = body;
+}
+function pushSyncSoon() {
+  clearTimeout(pushT);
+  pushT = setTimeout(async () => {
+    try { const s = await pushSub(false); if (!s || !db.rem || !Object.keys(db.rem).length) return;
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const body = JSON.stringify({ sub: s.toJSON(), tz, rem: db.rem, done: { d: today(), k: doneKeys() }, off: 0 });
+      if (body !== pushLast) await pushSend(s, db.rem);
+    } catch (e) {}
+  }, 1500);
+}
+if (db.rem && Object.keys(db.rem).length) pushSyncSoon();   // 開啟時同步一次（換日、換訂閱）

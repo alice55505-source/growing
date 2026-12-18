@@ -1,4 +1,4 @@
-const CACHE = 'ariel-v94';
+const CACHE = 'ariel-v95';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/leaves.svg'];
 
 self.addEventListener('install', e => {
@@ -19,4 +19,18 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
+});
+
+// 提醒推播
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data.json(); } catch (x) { d = { title: '屬靈打卡', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || '屬靈打卡', { body: d.body || '', tag: d.tag || 'rem', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
+    const w = ws.find(c => c.url.startsWith(self.registration.scope));
+    return w ? w.focus() : clients.openWindow(url);
+  }));
 });

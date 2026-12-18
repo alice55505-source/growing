@@ -572,3 +572,10 @@ dialog.guide{width:min(92vw,380px)}
 .tr-acts .tr-skip{margin-right:auto;border:0;background:none;color:var(--muted);font-size:14px;padding:6px 2px;cursor:pointer}
 .tr-acts .btn{margin:0;width:auto;padding:8px 18px}
 #menu .guide-row{flex-wrap:wrap}
+/* 提醒鈴鐺 */
+.bell { display: inline-flex; align-items: center; gap: 3px; border: 0; background: none; color: var(--muted); padding: 6px 4px; margin-right: 2px; font: inherit; font-size: 12px; cursor: pointer; flex: none; opacity: .55; }
+.bell.on { color: var(--primary); opacity: 1; }
+.bell b { font-weight: 600; }
+#bellDlg input[type=time] { width: 100%; font-size: 22px; padding: 10px; margin: 8px 0 14px; box-sizing: border-box; }
+#bellDlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
+.bell-warn { color: var(--danger); }
