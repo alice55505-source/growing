@@ -580,8 +580,12 @@ function renderText() {
       : `<div class="para bk-p ${/^當日讀經/.test(x.p) ? 'meta' : ''}" id="bp-${i}" data-pid="p${i}"><span class="tx">${runs(x, i)}</span></div>`;
     // 當日綱目（禱讀前的藍字）收進同一個米色框
     const f = d.blocks.findIndex(x => x.h && x.lv === 1), top = f < 0 ? d.blocks.length : f;
+    // 「當日讀經」那一段（原網站收合的經文）不顯示
+    const r0 = d.blocks.findIndex(x => x.p && /^當日讀經/.test(x.p));
+    let r1 = d.blocks.findIndex((x, i) => i > r0 && i < top && x.blue); if (r1 < 0) r1 = top;
     let html = '', box = '';
     d.blocks.forEach((x, i) => {
+      if (r0 >= 0 && i >= r0 && i < r1) return;
       if (i < top && x.blue && !x.h) { box += `<div class="gs-ol-i" id="bp-${i}" data-pid="p${i}"><span class="tx">${runs(x, i)}</span></div>`; return; }
       if (box) { html += `<div class="gs-ol">${box}</div>`; box = ''; }
       html += one(x, i);
