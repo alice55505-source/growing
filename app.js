@@ -502,7 +502,7 @@ async function openGs(w, d) {
   catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; return; }
   if (!day) return openGsWeek(w);
   ts = { kind: 'gs', arg: { w, d, u: day.u } };
-  getJSON('api/gs?u=' + encodeURIComponent(day.u), `gs3-${w}-${d}`).then(x => {
+  getJSON('api/gs?u=' + encodeURIComponent(day.u), `gs4-${w}-${d}`).then(x => {
     const tt = db.ls.coTitles || (db.ls.coTitles = {});
     if (tt[`${w}-${d}`] !== x.title) { tt[`${w}-${d}`] = x.title; save(); }
     ts.data = x; renderText();
@@ -613,7 +613,7 @@ function renderText() {
     // 原文的紅字照樣標紅，其他維持原樣
     const runs = (x, i) => { const L = hlList(marks['p' + i]); if (!x.r) return hlText(x.p, L, 'p' + i); let base = 0;
       return x.r.map(([t, c]) => { const h = hlText(t, L, 'p' + i, base); base += t.length; return c === 'r' ? `<span class="gs-r">${h}</span>` : h; }).join(''); };
-    const one = (x, i) => x.h ? `<h4 class="${x.lv === 1 ? 'gs-sec' : 'bk-h'}" id="bp-${i}">${x.r ? x.r.map(([t, c]) => c === 'r' ? `<span class="gs-r">${esc(t)}</span>` : esc(t)).join('') : esc(x.h)}</h4>`
+    const one = (x, i) => x.h ? `<h4 class="${x.lv === 1 ? 'gs-sec' : x.lv === 3 ? 'bk-h gs-h3' : 'bk-h'}" id="bp-${i}">${x.r ? x.r.map(([t, c]) => c === 'r' ? `<span class="gs-r">${esc(t)}</span>` : esc(t)).join('') : esc(x.h)}</h4>`
       : `<div class="para bk-p ${/^當日讀經/.test(x.p) ? 'meta' : ''}" id="bp-${i}" data-pid="p${i}"><span class="tx">${runs(x, i)}</span></div>`;
     // 當日綱目（禱讀前的藍字）收進同一個米色框
     const f = d.blocks.findIndex(x => x.h && x.lv === 1), top = f < 0 ? d.blocks.length : f;

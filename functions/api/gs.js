@@ -97,7 +97,7 @@ function runsOf(inner) {
   }).filter(L => L.length);
 }
 async function day(ctx, u) {
-  return cached(ctx, 'd3' + u, 7 * 86400, async () => {
+  return cached(ctx, 'd4' + u, 7 * 86400, async () => {
     const html = await get(u);
     let s = html.indexOf('生命讀經</span></h1>');
     if (s < 0) s = html.search(/<div[^>]*role="main"/);
@@ -118,6 +118,8 @@ async function day(ctx, u) {
       const cs = L.filter(r => r[0].trim()).map(r => r[1]), blue = cs.includes('b') && cs.every(c => c === 'b' || c === 'r') ? 1 : 0;
       const r = cs.some(c => c) ? L : undefined;
       if (/^(禱讀|生命讀經|當日讀經|晨興餧養|信息選讀)[:：]$/.test(x)) { sec = x[0]; blocks.push({ h: x.replace(/[:：]$/, ''), lv: 1 }); continue; }
+      if (sec === '生' && x.length <= 40 && /^[壹貳叁參肆伍陸柒捌玖拾]+[\s\u3000\u00a0、]/.test(x)) { blocks.push({ h: x, lv: 2, r }); continue; }
+      if (sec === '生' && x.length <= 40 && /^[一二三四五六七八九十]+[\s\u3000\u00a0、]/.test(x)) { blocks.push({ h: x, lv: 3, r }); continue; }
       if (sec === '生' && x.length <= 24 && !/[。！？，；：」』）]$/.test(x)) { blocks.push({ h: x, lv: 2, blue, r }); continue; }
       blocks.push({ p: x, blue, r });
     }
