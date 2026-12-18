@@ -1,6 +1,6 @@
 {
-  "name": "Ariel全時間打卡",
-  "short_name": "Ariel打卡",
+  "name": "屬靈打卡",
+  "short_name": "屬靈打卡",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

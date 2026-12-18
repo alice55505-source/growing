@@ -1818,7 +1818,7 @@ document.getElementById('menu').addEventListener('click', ev => {
   localStorage.setItem(STORE + '-ui', JSON.stringify(u));
   applyUI(); renderSettings();
 });
-document.getElementById('menuBtn').onclick = () => { showLastBackup(); renderSettings(); document.getElementById('menu').showModal(); };
+document.getElementById('menuBtn').onclick = () => { showLastBackup(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
 // 用手機的分享選單 → 選「雲端硬碟」存到自己的 Google 雲端
 document.getElementById('driveBtn').onclick = async () => {
   const file = new File([backupBlob()], backupName(), { type: 'application/json' });
@@ -1858,6 +1858,21 @@ if (new URLSearchParams(location.search).get('go') === 'land') {
   history.replaceState(null, '', location.pathname);
   setTimeout(() => { const t = document.querySelector('#landCard form.land-q:last-of-type textarea'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); } }, 300);
 }
+// 名字：標題「〇〇的屬靈打卡」；第一次打開時輸入（不用帳號、不用驗證）
+function showName() {
+  const n = (db.name || '').trim(), h = document.getElementById('appTitle');
+  h.innerHTML = n ? `<span class="${/^[A-Za-z][A-Za-z .'-]*$/.test(n) ? 'script' : 'nm'}">${esc(n)}</span>的屬靈打卡` : '屬靈打卡';
+  document.title = n ? `${n}的屬靈打卡` : '屬靈打卡';
+}
+showName();
+if (!(db.name || '').trim()) document.getElementById('nameDlg').showModal();
+document.getElementById('nameDlg').addEventListener('cancel', e => e.preventDefault());
+document.getElementById('nameForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = e.target.querySelector('input').value.trim(); if (!v) return;
+  db.name = v; save(); showName(); document.getElementById('nameDlg').close();
+});
+document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 

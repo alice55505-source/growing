@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ariel全時間打卡</title>
+<title>屬靈打卡</title>
 <meta name="theme-color" content="#eef3f8">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Ariel打卡">
+<meta name="apple-mobile-web-app-title" content="屬靈打卡">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>
 // 介面顏色、字體大小：先套用，避免閃一下
@@ -33,13 +33,13 @@ applyUI();
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=60">
+<link rel="stylesheet" href="style.css?v=61">
 </head>
 <body>
 <header>
   <div class="logo"><img src="icons/icon.svg" alt=""></div>
   <div class="brand">
-    <h1><span class="script">Ariel</span> 全時間打卡</h1>
+    <h1 id="appTitle">屬靈打卡</h1>
     <div id="today" class="today"></div>
   </div>
   <button id="menuBtn" class="icon-btn" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
@@ -51,6 +51,7 @@ applyUI();
 
 <dialog id="menu">
   <h3>設定</h3>
+  <div class="set-sec"><div class="set-t">名字</div><input type="text" id="nameInput" maxlength="12" placeholder="你的名字"></div>
   <div class="set-sec"><div class="set-t">字體大小</div><div class="fz-seg" id="fzSeg"></div></div>
   <div class="set-sec"><div class="set-t">介面顏色</div><div class="th-row" id="thRow"></div></div>
   <div class="set-sec"><div class="set-t">資料備份</div>
@@ -63,9 +64,15 @@ applyUI();
   <button class="btn ghost" onclick="this.closest('dialog').close()">關閉</button>
 </dialog>
 
+<dialog id="nameDlg">
+  <h3>歡迎</h3>
+  <p class="muted small">輸入你的名字，標題會變成「〇〇的屬靈打卡」。之後可在設定裡修改。</p>
+  <form id="nameForm"><input type="text" name="name" maxlength="12" placeholder="你的名字" required><button class="btn" type="submit">開始</button></form>
+</dialog>
+
 <dialog id="reader" class="sheet"></dialog>
 <dialog id="textSheet" class="sheet"></dialog>
 
-<script src="app.js?v=60"></script>
+<script src="app.js?v=61"></script>
 </body>
 </html>

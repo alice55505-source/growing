@@ -476,3 +476,5 @@ textarea.has-mic+.mic{bottom:10px;right:10px}
 .yr-q{font-size:15px;line-height:1.75;margin:14px 0 6px;color:#2c3a48}
 .yr-acts{display:flex;gap:8px;margin:14px 0 6px}
 .yr-acts .btn{flex:1;padding-left:0;padding-right:0}
+h1 .nm{color:var(--primary);font-weight:600;margin-right:1px}
+#nameForm .btn{display:block;width:100%;margin-top:12px}
