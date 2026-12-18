@@ -29,6 +29,12 @@ let current = localStorage.getItem(STORE + '-tab') || 'today';
 if (!TABS.some(t => t.key === current)) current = 'today';
 let editing = null;            // { key, id }
 let prayerFilter = 'wait';
+// 代禱分類：週一自己…主日全台，每天輪一類
+const PCATS = ['自己', '家人', '朋友', '聖徒', '小羊', '召會', '全台'];
+const dayCat = (d = new Date()) => PCATS[(d.getDay() + 6) % 7];
+let prCat = null;      // 代禱頁目前看的分類（null＝全部）
+let tdCat = null;      // 今日卡片暫時切換的分類
+let prEdit = null;     // 編輯中的代禱事項 id
 let mrOpt = { outline: false };
 let mrSeriesList = null;
 let keepScroll = false;
@@ -46,6 +52,8 @@ function withDefaults(d) {
   if (!d.mr.anchor) d.mr.anchor = ymd(mondayOf(new Date()));
   delete d.mr.day;
   for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!d.prayDone || typeof d.prayDone !== 'object') d.prayDone = {};   // { 日期: [分類] }
+  (d.prayer || []).forEach(x => { if (!x.cat) x.cat = '自己'; });
   if (!d.hl || typeof d.hl !== 'object') d.hl = {};
   if (!d.rnote || typeof d.rnote !== 'object') d.rnote = {};
   if (!d.fav || typeof d.fav !== 'object') d.fav = {};
@@ -140,7 +148,7 @@ function render() {
 }
 
 /* ---------- 今日 ---------- */
-const PILLS = () => [...LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) })), { key: 'land', name: '美地', on: db.land.some(e => e.date === today()) }];
+const PILLS = () => [...LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) })), { key: 'land', name: '美地', on: db.land.some(e => e.date === today()) }, { key: 'pray', name: '代禱', on: db.prayLog.includes(today()) }];
 
 function todayView() {
   const pills = PILLS();
@@ -156,7 +164,31 @@ function todayView() {
     <div class="count">${done}/${pills.length}</div>
   </section>
   ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : l.key === 'books' ? bookCard() : taskCard(l)).join('')}
-  ${landCard()}`;
+  ${landCard()}
+  ${prayCard()}`;
+}
+
+function prayStreak() {
+  const days = new Set(db.prayLog), d = new Date();
+  if (!days.has(ymd(d))) d.setDate(d.getDate() - 1);
+  let n = 0; while (days.has(ymd(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function prayedCat(c) { const t = today(); if (!db.prayLog.includes(t)) db.prayLog.push(t); const L = db.prayDone[t] || (db.prayDone[t] = []); if (!L.includes(c)) L.push(c); save(); }
+function prayCard() {
+  const c = tdCat || dayCat(), done = db.prayDone[today()] || [], on = db.prayLog.includes(today()), s = prayStreak();
+  const list = sortDesc(db.prayer).filter(x => !x.answered && x.cat === c);
+  return `
+  <section class="card task ${on ? 'is-done' : ''}" id="prayCard">
+    <div class="task-h">
+      <span class="task-ic">${SVG.prayer}</span>
+      <div class="task-t">代禱${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">今天為「${dayCat()}」禱告${done.length ? `・已禱告：${done.join('、')}` : ''}</div></div>
+      <button class="status" data-act="toggle" data-key="pray" aria-label="打卡">${on ? SVG.check : ''}</button>
+    </div>
+    <div class="pc-row">${PCATS.map(x => `<button class="pc ${x === c ? 'on' : ''} ${done.includes(x) ? 'done' : ''} ${x === dayCat() ? 'today' : ''}" data-act="td-cat" data-v="${x}">${x}</button>`).join('')}</div>
+    <div class="td-pr">${list.map(x => `<div class="td-pr-i"><button class="pr-ck" data-act="pr-ok" data-id="${x.id}" aria-label="已應允"></button><span>${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>`).join('') || `<div class="muted small">「${c}」還沒有代禱事項，到代禱頁加入</div>`}</div>
+    <button class="btn ${done.includes(c) ? 'ghost' : ''} pc-done" data-act="pray-cat" data-v="${c}">${done.includes(c) ? `已為「${c}」禱告 ✓` : `為「${c}」禱告了`}</button>
+  </section>`;
 }
 
 // 美地：今天記了至少一則就算打卡
@@ -1592,14 +1624,22 @@ function prophecyView() {
 // 代禱：只有禱告事項；應允了按一下；偶爾記一下摸著
 let prayNote = null;   // 正在寫摸著的那一項
 function prayerView() {
-  const all = sortDesc(db.prayer);
+  const done = db.prayDone[today()] || [];
+  const all = sortDesc(db.prayer).filter(x => !prCat || x.cat === prCat);
   const wait = all.filter(x => !x.answered), ok = all.filter(x => x.answered).sort((a, b) => (b.okDate || b.date).localeCompare(a.okDate || a.date));
   const text = x => [x.who, x.content].filter(Boolean).join('：');
-  const item = x => `
+  const item = x => prEdit === x.id ? `
+    <form class="pr-item pr-edit" data-form="predit" data-id="${x.id}">
+      <div class="pr-main">
+        <div class="pc-row sm">${PCATS.map(c => `<label class="pc"><input type="radio" name="cat" value="${c}" ${c === x.cat ? 'checked' : ''} hidden>${c}</label>`).join('')}</div>
+        <textarea name="content" rows="2" required>${esc(text(x))}</textarea>
+        <div class="btns"><button class="btn ghost" type="button" data-act="pr-edit-x">取消</button><button class="btn" type="submit">儲存</button></div>
+      </div>
+    </form>` : `
     <div class="pr-item ${x.answered ? 'ok' : ''}">
       <button class="pr-ck" data-act="pr-ok" data-id="${x.id}" aria-label="${x.answered ? '改回代禱中' : '已應允'}">${x.answered ? SVG.check : ''}</button>
       <div class="pr-main">
-        <div class="pr-t">${esc(text(x))}</div>
+        <div class="pr-t" data-act="pr-edit" data-id="${x.id}">${prCat ? '' : `<span class="pr-cat">${esc(x.cat)}</span>`}${esc(text(x))}</div>
         ${x.answered ? `<div class="muted small">${fmtDate(x.okDate || x.date)} 應允</div>` : ''}
         ${prayNote === x.id ? `<textarea class="pr-note" data-pr-note="${x.id}" rows="2" placeholder="摸著的…">${esc(x.result || '')}</textarea>`
           : x.result ? `<div class="pr-res" data-act="pr-note" data-id="${x.id}">${esc(x.result)}</div>` : ''}
@@ -1609,16 +1649,20 @@ function prayerView() {
         <button class="trash" data-act="del" data-key="prayer" data-id="${x.id}" aria-label="刪除">${SVG.trash}</button>
       </div>
     </div>`;
+  const addCat = prCat || dayCat();
   return `
   <h2 class="page-t">代禱</h2>
+  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${PCATS.map(c => `<button class="pc ${c === prCat ? 'on' : ''} ${done.includes(c) ? 'done' : ''}" data-act="pr-cat" data-v="${c}">${c}<small>${db.prayer.filter(x => x.cat === c && !x.answered).length || ''}</small></button>`).join('')}</div>
   <section class="card">
     <form data-form="prayq" class="lq-row">
-      <textarea name="content" rows="1" placeholder="禱告事項…" required></textarea>
+      <input type="hidden" name="cat" value="${addCat}">
+      <textarea name="content" rows="1" placeholder="為「${addCat}」的禱告事項…" required></textarea>
       <button class="btn" type="submit">加入</button>
     </form>
   </section>
+  ${prCat ? `<button class="btn ${done.includes(prCat) ? 'ghost' : ''} pc-done wide" data-act="pray-cat" data-v="${prCat}">${done.includes(prCat) ? `今天已為「${prCat}」禱告 ✓` : `現在為「${prCat}」禱告了`}</button>` : ''}
   <section class="card">
-    <div class="lbl">代禱中 ${wait.length}</div>
+    <div class="lbl">代禱中 ${wait.length}<span class="muted small">　點事項可以修改</span></div>
     ${wait.map(item).join('') || '<div class="muted small pad0">目前沒有代禱事項</div>'}
   </section>
   ${ok.length ? `<details class="card fold" ${prayerFilter === 'ok' ? 'open' : ''} data-pr-fold><summary>已應允 ${ok.length}</summary>${ok.map(item).join('')}</details>` : ''}`;
@@ -1628,7 +1672,7 @@ function prayerView() {
 function togglePill(key) {
   const t = today();
   if (key === 'pray') {
-    db.prayLog = db.prayLog.includes(t) ? db.prayLog.filter(x => x !== t) : [...db.prayLog, t];
+    if (db.prayLog.includes(t)) { db.prayLog = db.prayLog.filter(x => x !== t); delete db.prayDone[t]; } else db.prayLog = [...db.prayLog, t];
     save(); return;
   }
   const e = todayEntry(key);
@@ -1676,9 +1720,14 @@ view.addEventListener('submit', ev => {
     return;
   }
   const type = form.dataset.form;
+  if (type === 'predit') {
+    const x = db.prayer.find(p => p.id === form.dataset.id), content = (f.content || '').trim();
+    if (x && content) { x.content = content; x.who = ''; if (PCATS.includes(f.cat)) x.cat = f.cat; save(); toast('已儲存'); }
+    prEdit = null; keepScroll = true; return render();
+  }
   if (type === 'prayq') {
     const content = (f.content || '').trim(); if (!content) return;
-    db.prayer.push({ id: uid(), date: today(), who: '', content, result: '', answered: false });
+    db.prayer.push({ id: uid(), date: today(), who: '', content, result: '', answered: false, cat: PCATS.includes(f.cat) ? f.cat : dayCat() });
     save(); keepScroll = true; render();
     const t = document.querySelector('form[data-form=prayq] textarea'); if (t) t.focus();
     return;
@@ -1718,6 +1767,8 @@ view.addEventListener('click', ev => {
   if (prayNote && !ev.target.closest('[data-pr-note],[data-act=pr-note]')) { prayNote = null; keepScroll = true; render(); }
   const pr = ev.target.closest('.pr-res[data-act]');
   if (pr) { prayNote = pr.dataset.id; keepScroll = true; render(); const t = document.querySelector(`[data-pr-note="${prayNote}"]`); if (t) t.focus(); return; }
+  const pe = ev.target.closest('.pr-t[data-act=pr-edit]');
+  if (pe) { prEdit = pe.dataset.id; prayNote = null; keepScroll = true; render(); const t = document.querySelector('form[data-form=predit] textarea'); if (t) t.focus(); return; }
   const b = ev.target.closest('button[data-act]');
   const card = ev.target.closest('[data-act-card]');
   if (!b && card) { landEdit = card.dataset.id; keepScroll = true; return render(); }
@@ -1775,6 +1826,13 @@ view.addEventListener('click', ev => {
   }
   if (act === 'toggle' && key === 'land') { const c = document.getElementById('landCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const t = c.querySelector('form.land-q:last-of-type textarea'); if (t) t.focus({ preventScroll: true }); } return; }
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
+  if (act === 'td-cat') { tdCat = b.dataset.v === dayCat() ? null : b.dataset.v; keepScroll = true; return render(); }
+  if (act === 'pray-cat') { const c = b.dataset.v, L = db.prayDone[today()] || [];
+    if (L.includes(c)) { db.prayDone[today()] = L.filter(x => x !== c); if (!db.prayDone[today()].length) db.prayLog = db.prayLog.filter(x => x !== today()); save(); }
+    else { prayedCat(c); toast('打卡完成'); }
+    keepScroll = true; return render(); }
+  if (act === 'pr-cat') { prCat = b.dataset.v || null; prEdit = null; keepScroll = true; return render(); }
+  if (act === 'pr-edit-x') { prEdit = null; keepScroll = true; return render(); }
   if (act === 'pr-ok') {
     const x = db.prayer.find(p => p.id === b.dataset.id);
     x.answered = !x.answered; x.okDate = x.answered ? today() : undefined;

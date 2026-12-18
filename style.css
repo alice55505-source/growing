@@ -478,3 +478,22 @@ textarea.has-mic+.mic{bottom:10px;right:10px}
 .yr-acts .btn{flex:1;padding-left:0;padding-right:0}
 h1 .nm{color:var(--primary);font-weight:600;margin-right:1px}
 #nameForm .btn{display:block;width:100%;margin-top:12px}
+/* 代禱分類 */
+.pc-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pc-row.tabs{margin:0 2px 12px}
+.pc{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:99px;padding:5px 12px;font-size:14px;font-family:var(--sans);cursor:pointer;position:relative;display:inline-flex;align-items:center;gap:4px}
+.pc small{font-size:11px;color:var(--muted)}
+.pc.today{border-color:var(--primary)}
+.pc.on,.pc:has(input:checked){background:var(--primary);border-color:var(--primary);color:#fff}
+.pc.on small{color:#fff}
+.pc.done::after{content:"✓";font-size:11px;color:var(--green);margin-left:2px}
+.pc.on.done::after{color:#fff}
+.pc-row.sm .pc{padding:3px 10px;font-size:13px}
+.td-pr{margin-top:12px}
+.td-pr-i{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15.5px;line-height:1.7}
+.td-pr-i:first-child{border-top:0}
+.pc-done{display:block;width:100%;margin-top:12px}
+.pc-done.wide{margin:0 0 14px}
+.pr-cat{display:inline-block;font-size:12px;color:var(--primary);background:var(--primary-soft);border-radius:99px;padding:0 8px;margin-right:6px;vertical-align:2px}
+.pr-t[data-act]{cursor:pointer}
+.pr-edit textarea{margin-top:8px}
