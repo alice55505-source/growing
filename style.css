@@ -81,3 +81,20 @@ dialog h3{font-weight:600;letter-spacing:.2em;color:var(--green);margin-bottom:8
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--green);color:var(--bg);
   padding:8px 22px;border-radius:3px;font-size:14px;letter-spacing:.15em;z-index:20;opacity:0;transition:opacity .25s;box-shadow:0 6px 20px -8px rgba(0,0,0,.4)}
 .toast.show{opacity:.96}
+
+/* 晨興聖言進度 */
+.card h2 .link{font-size:13px;font-weight:500;letter-spacing:.1em;color:var(--gold);text-decoration:none;border:1px solid var(--gold);padding:1px 12px;border-radius:99px}
+.mr-now{display:flex;align-items:center;justify-content:space-between;text-align:center;padding:14px 0 4px}
+.mr-label{font-size:12px;color:var(--muted);letter-spacing:.25em}
+.mr-val{font-size:22px;font-weight:600;color:var(--green);letter-spacing:.12em;margin-top:2px}
+.step{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--gold);font-size:24px;line-height:1;cursor:pointer;font-family:var(--latin)}
+.step:active{background:var(--gold-soft)}
+.mr-set{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.mr-set summary{font-size:13px;color:var(--muted);letter-spacing:.15em;cursor:pointer;list-style:none;text-align:center}
+.mr-set summary::-webkit-details-marker{display:none}
+.mr-set summary::after{content:" ▾";color:var(--gold)}
+.mr-set[open] summary::after{content:" ▴"}
+input[type=number],select{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:3px;background:#fffefb;color:var(--ink);min-height:46px;-webkit-appearance:none;appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--gold) 50%),linear-gradient(135deg,var(--gold) 50%,transparent 50%);
+  background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+input[type=number]:focus,select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}

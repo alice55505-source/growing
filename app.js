@@ -6,6 +6,8 @@ const TABS = [
   { key: 'prayer',    name: '為人禱告', ic: '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.3-9.2C1.4 8.4 3.6 5 7 5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.4 0 5.6 3.4 4.3 6.8C19.5 16.4 12 21 12 21z"/></svg>', type: 'prayer' },
 ];
 const STORE = 'ariel-checkin-v1';
+const MR_URL = 'https://blog.udn.com/mobile/ymch130';
+const DAYS = ['一', '二', '三', '四', '五', '六'];
 
 let db = load();
 let current = localStorage.getItem(STORE + '-tab') || 'morning';
@@ -15,9 +17,47 @@ let prayerFilter = 'all';
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE));
-    if (d) return d;
+    if (d) return withDefaults(d);
   } catch (e) {}
-  return { morning: [], bible: [], lifestudy: [], books: [], prayer: [] };
+  return withDefaults({ morning: [], bible: [], lifestudy: [], books: [], prayer: [] });
+}
+function withDefaults(d) {
+  d.mr = Object.assign({ series: '', week: 1, day: 1 }, d.mr);
+  return d;
+}
+function mrText() {
+  const m = db.mr;
+  return `${m.series ? m.series + ' ' : ''}第${m.week}週 週${DAYS[m.day - 1]}`;
+}
+function mrStep(n) {
+  const m = db.mr;
+  let i = (m.week - 1) * 6 + (m.day - 1) + n;
+  if (i < 0) i = 0;
+  m.week = Math.floor(i / 6) + 1; m.day = (i % 6) + 1;
+}
+function mrCard() {
+  const m = db.mr;
+  return `
+  <div class="card mr">
+    <h2>晨興聖言 <a class="link" href="${MR_URL}" target="_blank" rel="noopener">閱讀原文 ›</a></h2>
+    <div class="mr-now">
+      <button class="step" data-act="mr-prev" aria-label="上一天">‹</button>
+      <div><div class="mr-label">${esc(m.series || '我的進度')}</div><div class="mr-val">第${m.week}週　週${DAYS[m.day - 1]}</div></div>
+      <button class="step" data-act="mr-next" aria-label="下一天">›</button>
+    </div>
+    <details class="mr-set">
+      <summary>設定進度</summary>
+      <form id="mrForm">
+        <label class="f">系列名稱（可留空）</label>
+        <input type="text" name="series" value="${esc(m.series)}" placeholder="例：2026 冬季訓練">
+        <div class="row">
+          <div><label class="f">第幾週</label><input type="number" name="week" min="1" max="99" value="${m.week}" required></div>
+          <div><label class="f">週幾</label><select name="day">${DAYS.map((d, i) => `<option value="${i + 1}" ${m.day === i + 1 ? 'selected' : ''}>週${d}</option>`).join('')}</select></div>
+        </div>
+        <button class="btn ghost" type="submit">儲存進度</button>
+      </form>
+    </details>
+  </div>`;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -74,14 +114,16 @@ function logView(tab) {
   const e = editingId ? list.find(x => x.id === editingId) : null;
   const last = list[0];
   const s = streak(tab.key);
-  return `
+  const isMR = tab.key === 'morning';
+  const pv = e ? e.progress : (isMR ? mrText() : '');
+  return `${isMR && !e ? mrCard() : ''}
   <div class="card">
     <h2>${e ? '編輯紀錄' : tab.name + '打卡'} ${s ? `<span class="streak">連續 ${s} 天</span>` : ''}</h2>
     <form id="logForm">
       <label class="f">日期</label>
       <input type="date" name="date" value="${e ? e.date : today()}" required>
       <label class="f">進度${!e && last ? `<span class="hint">　上次：${esc(last.progress)}</span>` : ''}</label>
-      <input type="text" name="progress" value="${esc(e ? e.progress : '')}" placeholder="例：創世記 1-3 章" required>
+      <input type="text" name="progress" value="${esc(pv)}" placeholder="例：創世記 1-3 章" required>
       <label class="f">摸著的話</label>
       <textarea name="word" placeholder="今天摸著的話…">${esc(e ? e.word : '')}</textarea>
       <button class="btn" type="submit">${e ? '儲存修改' : '打卡'}</button>
@@ -150,6 +192,11 @@ document.getElementById('tabs').addEventListener('click', ev => {
 document.getElementById('view').addEventListener('submit', ev => {
   ev.preventDefault();
   const f = Object.fromEntries(new FormData(ev.target));
+  if (ev.target.id === 'mrForm') {
+    db.mr = { series: f.series.trim(), week: Math.max(1, parseInt(f.week) || 1), day: parseInt(f.day) || 1 };
+    save(); render(); toast('進度已更新');
+    return;
+  }
   const list = db[current];
   let rec;
   if (current === 'prayer') {
@@ -162,6 +209,7 @@ document.getElementById('view').addEventListener('submit', ev => {
     toast('已儲存');
   } else {
     list.push({ id: uid(), ...rec });
+    if (current === 'morning' && rec.progress === mrText()) mrStep(1);
     toast(current === 'prayer' ? '已新增' : '打卡成功 ✓');
   }
   editingId = null; save(); render();
@@ -173,6 +221,7 @@ document.getElementById('view').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-act]');
   if (!b) return;
   const { act, id } = b.dataset;
+  if (act === 'mr-prev' || act === 'mr-next') { mrStep(act === 'mr-next' ? 1 : -1); save(); render(); return; }
   if (act === 'edit') { editingId = id; render(); }
   if (act === 'cancel') { editingId = null; render(); }
   if (act === 'del' && confirm('確定刪除這筆紀錄？')) {
@@ -198,6 +247,7 @@ document.getElementById('importFile').onchange = async ev => {
   try {
     const d = JSON.parse(await file.text());
     if (!TABS.every(t => Array.isArray(d[t.key]))) throw 0;
+    withDefaults(d);
     if (!confirm('匯入會覆蓋目前所有資料，確定？')) return;
     db = d; save(); editingId = null;
     document.getElementById('menu').close();
