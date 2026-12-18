@@ -398,3 +398,16 @@ dialog.sheet[open]{animation:up .28s ease}
 .bk-chips{display:flex;gap:6px;flex:none}
 .chip.ghost{background:#fff;border:1px solid var(--line)}
 select.ls-book{margin-bottom:12px}
+/* 代禱 */
+.pr-item{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.lbl + .pr-item,summary + .pr-item{border-top:0}
+.pr-ck{flex:none;width:28px;height:28px;margin-top:1px;border-radius:50%;border:2px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;color:#fff;padding:0}
+.pr-ck svg{width:16px;height:16px}
+.pr-item.ok .pr-ck{background:var(--green);border-color:var(--green)}
+.pr-main{flex:1;min-width:0}
+.pr-t{font-size:16px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.pr-item.ok .pr-t{color:var(--muted)}
+.pr-res{margin-top:6px;padding:8px 12px;border-radius:12px;background:#f3f8f4;color:#4f7a60;font-size:14.5px;line-height:1.7;white-space:pre-wrap;cursor:pointer}
+.pr-note{margin-top:6px}
+form[data-form=prayq].lq-row{margin-top:0}
+.pr-acts{flex:none;display:flex;align-items:center;gap:6px}

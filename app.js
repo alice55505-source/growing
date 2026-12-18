@@ -138,15 +138,13 @@ function render() {
 }
 
 /* ---------- 今日 ---------- */
-const PILLS = () => [...LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) })),
-  { key: 'pray', name: '代禱', on: db.prayLog.includes(today()) }];
+const PILLS = () => LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) }));
 
 function todayView() {
   const pills = PILLS();
   const done = pills.filter(p => p.on).length;
   const d = new Date();
   const en = `${d.toLocaleString('en-US', { month: 'short' })} ${d.getDate()} · ${d.toLocaleString('en-US', { weekday: 'short' })}`;
-  const waiting = sortDesc(db.prayer).filter(p => !p.answered);
   return `
   <section class="card hero">
     <div class="hero-top"><h2>今日</h2><span class="script-date">${en}</span></div>
@@ -155,17 +153,7 @@ function todayView() {
     </div>
     <div class="count">${done}/${pills.length}</div>
   </section>
-  ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : l.key === 'books' ? bookCard() : taskCard(l)).join('')}
-  <section class="card task">
-    <div class="task-h">
-      <span class="task-ic">${SVG.prayer}</span>
-      <div class="task-t">為人禱告<div class="task-sub">代禱中 ${waiting.length} 位</div></div>
-      <button class="chip" data-tab-go="prayer">＋ 新增</button>
-      <button class="status ${db.prayLog.includes(today()) ? 'ok' : ''}" data-act="toggle" data-key="pray" aria-label="打卡">${db.prayLog.includes(today()) ? SVG.check : ''}</button>
-    </div>
-    ${waiting.length ? `<div class="names">${waiting.slice(0, 12).map(p => `<button class="name" data-tab-go="prayer">${esc(p.who)}</button>`).join('')}</div>`
-      : '<div class="muted small">目前沒有代禱中的人</div>'}
-  </section>`;
+  ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : l.key === 'books' ? bookCard() : taskCard(l)).join('')}`;
 }
 
 function taskCard(l) {
@@ -853,6 +841,8 @@ function noteHtml() {
     </div>`;
 }
 document.addEventListener('input', ev => {
+  const pn = ev.target.closest('[data-pr-note]');
+  if (pn) { const x = db.prayer.find(p => p.id === pn.dataset.prNote); if (x) { x.result = pn.value; save(); } return; }
   const t = ev.target.closest('[data-rn]'); if (!t) return;
   const c = hlCtx(); if (!c) return;
   const r = db.rnote[c.key] || (db.rnote[c.key] = { ...c.meta });
@@ -1297,44 +1287,39 @@ function prophecyView() {
 }
 
 /* ---------- 代禱 ---------- */
+// 代禱：只有禱告事項；應允了按一下；偶爾記一下摸著
+let prayNote = null;   // 正在寫摸著的那一項
 function prayerView() {
   const all = sortDesc(db.prayer);
-  const e = editing && editing.key === 'prayer' ? all.find(x => x.id === editing.id) : null;
-  const list = all.filter(x => prayerFilter === 'all' || (prayerFilter === 'ok' ? x.answered : !x.answered));
-  const cnt = { wait: all.filter(x => !x.answered).length, ok: all.filter(x => x.answered).length, all: all.length };
-  const form = `
-    <form data-form="prayer" ${e ? `data-id="${e.id}"` : ''}>
-      <div class="row">
-        <div><label class="f">誰</label><input type="text" name="who" value="${esc(e ? e.who : '')}" placeholder="名字" required></div>
-        <div><label class="f">日期</label><input type="date" name="date" value="${e ? e.date : today()}" required></div>
+  const wait = all.filter(x => !x.answered), ok = all.filter(x => x.answered).sort((a, b) => (b.okDate || b.date).localeCompare(a.okDate || a.date));
+  const text = x => [x.who, x.content].filter(Boolean).join('：');
+  const item = x => `
+    <div class="pr-item ${x.answered ? 'ok' : ''}">
+      <button class="pr-ck" data-act="pr-ok" data-id="${x.id}" aria-label="${x.answered ? '改回代禱中' : '已應允'}">${x.answered ? SVG.check : ''}</button>
+      <div class="pr-main">
+        <div class="pr-t">${esc(text(x))}</div>
+        ${x.answered ? `<div class="muted small">${fmtDate(x.okDate || x.date)} 應允</div>` : ''}
+        ${prayNote === x.id ? `<textarea class="pr-note" data-pr-note="${x.id}" rows="2" placeholder="摸著的…">${esc(x.result || '')}</textarea>`
+          : x.result ? `<div class="pr-res" data-act="pr-note" data-id="${x.id}">${esc(x.result)}</div>` : ''}
       </div>
-      <label class="f">內容</label>
-      <textarea name="content" rows="3" placeholder="為他禱告的內容" required>${esc(e ? e.content : '')}</textarea>
-      <label class="f">結果</label>
-      <textarea name="result" rows="2" placeholder="神的答應、後續情形（可之後再補）">${esc(e ? e.result : '')}</textarea>
-      <label class="check"><input type="checkbox" name="answered" ${e && e.answered ? 'checked' : ''}> 已蒙應允</label>
-      <div class="btns">
-        ${e ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}
-        <button class="btn" type="submit">${e ? '儲存' : '新增'}</button>
+      <div class="pr-acts">
+        ${prayNote === x.id || x.result ? '' : `<button class="chip ghost" data-act="pr-note" data-id="${x.id}">摸著</button>`}
+        <button class="trash" data-act="del" data-key="prayer" data-id="${x.id}" aria-label="刪除">${SVG.trash}</button>
       </div>
-    </form>`;
+    </div>`;
   return `
-  <h2 class="page-t">為人禱告</h2>
-  ${e ? `<section class="card">${form}</section>` : `<details class="card fold" ${all.length ? '' : 'open'}><summary>＋ 新增代禱</summary>${form}</details>`}
-  <div class="filters">
-    ${[['wait', '代禱中'], ['ok', '已應允'], ['all', '全部']].map(([k, n]) =>
-      `<button data-filter="${k}" class="${prayerFilter === k ? 'on' : ''}">${n} ${cnt[k]}</button>`).join('')}
-  </div>
+  <h2 class="page-t">代禱</h2>
   <section class="card">
-    ${list.length ? list.map(x => `
-      <div class="entry">
-        <div class="meta"><span>${fmtDate(x.date)}<span class="tag ${x.answered ? 'ok' : ''}">${x.answered ? '已應允' : '代禱中'}</span></span>
-          <span class="acts"><button data-act="edit" data-key="prayer" data-id="${x.id}">編輯</button><button class="del" data-act="del" data-key="prayer" data-id="${x.id}">刪除</button></span></div>
-        <div class="prog">${esc(x.who)}</div>
-        <div class="word">${esc(x.content)}</div>
-        ${x.result ? `<div class="lbl">結果</div><div class="word res">${esc(x.result)}</div>` : ''}
-      </div>`).join('') : '<div class="muted small center pad">沒有資料</div>'}
-  </section>`;
+    <form data-form="prayq" class="lq-row">
+      <textarea name="content" rows="1" placeholder="禱告事項…" required></textarea>
+      <button class="btn" type="submit">加入</button>
+    </form>
+  </section>
+  <section class="card">
+    <div class="lbl">代禱中 ${wait.length}</div>
+    ${wait.map(item).join('') || '<div class="muted small pad0">目前沒有代禱事項</div>'}
+  </section>
+  ${ok.length ? `<details class="card fold" ${prayerFilter === 'ok' ? 'open' : ''} data-pr-fold><summary>已應允 ${ok.length}</summary>${ok.map(item).join('')}</details>` : ''}`;
 }
 
 /* 一鍵打卡 */
@@ -1389,6 +1374,13 @@ view.addEventListener('submit', ev => {
     return;
   }
   const type = form.dataset.form;
+  if (type === 'prayq') {
+    const content = (f.content || '').trim(); if (!content) return;
+    db.prayer.push({ id: uid(), date: today(), who: '', content, result: '', answered: false });
+    save(); keepScroll = true; render();
+    const t = document.querySelector('form[data-form=prayq] textarea'); if (t) t.focus();
+    return;
+  }
   if (type === 'landq') {
     const word = (f.word || '').trim();
     if (!word) return;
@@ -1415,11 +1407,15 @@ view.addEventListener('submit', ev => {
   editing = null; save(); keepScroll = true; render();
 });
 
+view.addEventListener('toggle', ev => { if (ev.target.matches('[data-pr-fold]')) prayerFilter = ev.target.open ? 'ok' : 'wait'; }, true);
 view.addEventListener('click', ev => {
   const g = ev.target.closest('[data-tab-go]');
   if (g) return go(g.dataset.tabGo);
   const fb = ev.target.closest('button[data-filter]');
   if (fb) { prayerFilter = fb.dataset.filter; keepScroll = true; return render(); }
+  if (prayNote && !ev.target.closest('[data-pr-note],[data-act=pr-note]')) { prayNote = null; keepScroll = true; render(); }
+  const pr = ev.target.closest('.pr-res[data-act]');
+  if (pr) { prayNote = pr.dataset.id; keepScroll = true; render(); const t = document.querySelector(`[data-pr-note="${prayNote}"]`); if (t) t.focus(); return; }
   const b = ev.target.closest('button[data-act]');
   const card = ev.target.closest('[data-act-card]');
   if (!b && card) { landEdit = card.dataset.id; keepScroll = true; return render(); }
@@ -1453,6 +1449,16 @@ view.addEventListener('click', ev => {
     keepScroll = true; return render();
   }
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
+  if (act === 'pr-ok') {
+    const x = db.prayer.find(p => p.id === b.dataset.id);
+    x.answered = !x.answered; x.okDate = x.answered ? today() : undefined;
+    save(); if (x.answered) toast('感謝主！'); keepScroll = true; return render();
+  }
+  if (act === 'pr-note') {
+    prayNote = b.dataset.id; keepScroll = true; render();
+    const t = document.querySelector(`[data-pr-note="${prayNote}"]`); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+    return;
+  }
   if (act === 'edit') { editing = { key, id }; adding = null; keepScroll = true; render(); }
   if (act === 'cancel') { editing = null; adding = null; keepScroll = true; render(); }
   if (act === 'del' && confirm('確定刪除這筆紀錄？')) {
