@@ -746,16 +746,14 @@ function renderReader() {
   dlg.innerHTML = `
   <div class="rd-head">
     <div class="grab"></div>
-    <div class="rd-t">晨興聖言・${dayLabel}（${dt.getMonth() + 1}/${dt.getDate()}）</div>
-    <div class="muted small">${esc(rd.title || `第${data.week}週`)}</div>
-    <div class="rd-row">
-      <span class="seg">${[['zh', '中文'], ['en', 'EN'], ['both', '中英']].map(([k, t]) => `<button data-rd="lang" data-v="${k}" class="${rd.lang === k ? 'on' : ''}">${t}</button>`).join('')}</span>
+    <div class="rd-row"><div><div class="rd-t">晨興聖言・${dayLabel}（${dt.getMonth() + 1}/${dt.getDate()}）</div>
+      <div class="muted small">${esc(rd.title || `第${data.week}週`)}</div></div>
       <button class="x" data-rd="close" aria-label="關閉">✕</button>
     </div>
     ${penHtml()}
   </div>
   <div class="rd-body ${pm ? 'pm' : ''}">
-    ${blocksHtml(data, rd.lang)}
+    ${blocksHtml(data, 'zh')}
     ${noteHtml()}
   </div>`;
   dlg.querySelector('.rd-body').scrollTop = scroll;
