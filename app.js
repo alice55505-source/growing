@@ -1,9 +1,9 @@
 const TABS = [
-  { key: 'morning',   name: '晨興',     ic: '🌅', type: 'log' },
-  { key: 'bible',     name: '讀經',     ic: '📖', type: 'log' },
-  { key: 'lifestudy', name: '生命讀經', ic: '📘', type: 'log' },
-  { key: 'books',     name: '書報',     ic: '📚', type: 'log' },
-  { key: 'prayer',    name: '為人禱告', ic: '🙏', type: 'prayer' },
+  { key: 'morning',   name: '晨興',     ic: '<svg viewBox="0 0 24 24"><path d="M3 18h18M6 18a6 6 0 0 1 12 0M12 4v3M4.9 8.9l2.1 2.1M19.1 8.9 17 11M2 14h2M20 14h2"/></svg>', type: 'log' },
+  { key: 'bible',     name: '讀經',     ic: '<svg viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5zM12 6.5v13"/></svg>', type: 'log' },
+  { key: 'lifestudy', name: '生命讀經', ic: '<svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3zM4 18.5A2.5 2.5 0 0 1 6.5 16H18M11 7v6M8.5 9.5h5"/></svg>', type: 'log' },
+  { key: 'books',     name: '書報',     ic: '<svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM9 4h4v16H9zM14.5 5.2l3.8-1 3.9 14.6-3.8 1z"/></svg>', type: 'log' },
+  { key: 'prayer',    name: '為人禱告', ic: '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.3-9.2C1.4 8.4 3.6 5 7 5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.4 0 5.6 3.4 4.3 6.8C19.5 16.4 12 21 12 21z"/></svg>', type: 'prayer' },
 ];
 const STORE = 'ariel-checkin-v1';
 
@@ -45,16 +45,23 @@ function toast(msg) {
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 1600);
 }
 
+function renderHeader() {
+  const d = new Date();
+  document.getElementById('today').textContent =
+    `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日　星期${'日一二三四五六'[d.getDay()]}`;
+}
+
 function renderNav() {
   const t = today();
   document.getElementById('tabs').innerHTML = TABS.map(tab => {
     const done = tab.type === 'log' && db[tab.key].some(e => e.date === t);
     return `<button data-tab="${tab.key}" class="${tab.key === current ? 'active' : ''} ${done ? 'done' : ''}">
-      <span class="ic">${tab.ic}</span>${tab.name}</button>`;
+      <span class="ic">${tab.ic}</span><span class="nm">${tab.name}</span></button>`;
   }).join('');
 }
 
 function render() {
+  renderHeader();
   renderNav();
   const tab = TABS.find(t => t.key === current);
   document.getElementById('view').innerHTML = tab.type === 'log' ? logView(tab) : prayerView();
