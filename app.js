@@ -1505,7 +1505,7 @@ function yearView() {
     <label class="f">我的蒙恩見證</label>
     <textarea data-yr="${Y}" data-i="t" rows="10" placeholder="把上面想到的整理成一篇見證…">${esc(r.text || '')}</textarea>
     <div class="muted small yr-st">打字會自動儲存</div>
-    <div class="yr-acts"><button class="btn" data-act="yr-share" data-v="${Y}">分享（LINE）</button></div>
+    <div class="yr-acts"><button class="btn" data-act="yr-share" data-v="${Y}">分享</button></div>
   </section>`;
 }
 
