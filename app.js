@@ -2036,40 +2036,72 @@ document.getElementById('nameForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = e.target.querySelector('input').value.trim(); if (!v) return;
   db.name = v; save(); showName(); document.getElementById('nameDlg').close();
-  if (!db.guided) showGuide(0);
+  if (!db.guided) showGuide();
 });
-/* ---------- 使用說明：第一次打開自動出現，設定裡可再看 ---------- */
-const GUIDE = [
-  ['歡迎使用', ['每天打卡：晨興、讀經、生命讀經、書報、代禱。', '今日頁最上面的小圓鈕，一眼看出今天完成哪幾項，也可以直接點來打卡。', '不用帳號、不用登入，資料只存在這支手機。']],
-  ['晨興', ['點「閱讀全文」讀當天的晨興。', '打開右上「劃記」，選取文字就能劃線，「筆的樣式」可換顏色。', '讀完在下面寫「摸著」。', '週次每週自動往下，要改就按「設定進度」。']],
-  ['讀經', ['點「舊約 ›」或「新約 ›」直接打開下一章。', '讀完按「讀完」，自動記錄並接到下一章。', '今天讀了任何一章就算打卡。', '要從別處開始，按「設定進度」選書卷和章。']],
-  ['生命讀經', ['「共追」：跟著大家的進度，兩篇分 6 天（一篇 3 天）。', '「設定共追進度」可選書卷和本週從哪一篇開始。', '讀完按「讀完・下一日」就打卡；有問答題會出現在摸著上面。', '「自己讀」：自己選卷、選篇，記得讀到哪。']],
-  ['代禱', ['輸入禱告事項，選一個分類加入。', '每禱告一次就按一下愛心，愛心上是次數；按錯了長按減一次。', '今日頁每天輪一個分類，臨時想為別的分類禱告也可以點。', '分類可以按「✎ 編輯」改名、刪除、新增。']],
-  ['簿本', ['「本週摸著」：這週所有劃記和摸著整理在一起。', '喜歡的句子按愛心，會收進「年終數算」的靈感。', '在這裡長按一筆劃記可以刪除。']],
-  ['簿本・書報', ['「申言稿」一週一篇。', '「年終數算」照範本寫蒙恩見證，可以分享出去。', '「書報」：在今日頁貼上書報目錄連結，就能分章閱讀、記得讀到哪。']],
-  ['小技巧', ['每個打字框右邊有麥克風，可以用講的；講一句停一下就換行。', '右上角設定：名字、字體大小、介面顏色、資料備份。', '資料只在這支手機，記得定期「備份到雲端」。', '用瀏覽器選單「加到主畫面」，就能像 App 一樣打開。']],
+/* ---------- 使用說明：在畫面上框出位置和按鈕，一步一步講 ---------- */
+// [分頁, 要框的元素, 標題, 說明]；找不到的元素（例如沒用共追）自動跳過
+const TOUR = [
+  ['today', '.pills', '今日打卡', '今天要做的項目。完成會變綠色，也可以直接點來打卡。'],
+  ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興', '每天的晨興在這裡。按「閱讀全文」讀全文；裡面打開「劃記」，選字就能劃線，讀完寫摸著。'],
+  ['today', 'section.task:has(#mrBody) .mr-set > summary', '晨興進度', '週次每週自動往下，要改從這裡設定。'],
+  ['today', '.bp-stats', '讀經', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。'],
+  ['today', '.ls-mode', '生命讀經', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。'],
+  ['today', '[data-act=gs-open]', '讀今天', '打開今天的共追內容，讀完按「讀完・下一日」就打卡。'],
+  ['today', '.co-set > summary', '設定共追進度', '選書卷和本週從哪一篇開始。'],
+  ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀、記得讀到哪。'],
+  ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。'],
+  ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項。'],
+  ['prayer', '.pc-ed', '編輯分類', '分類可以改名、刪除、新增。'],
+  ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」。右邊的麥克風可以用講的，講一句停一下就換行。'],
+  ['notebook', '.seg.big', '簿本', '本週摸著：這週的劃記和摸著，喜歡的句子按愛心收進年終數算，長按劃記可刪除。還有申言稿、年終數算。'],
+  ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、資料備份都在這裡。資料只在這支手機，記得備份。說明也可以從這裡再看。'],
 ];
-let guideAt = 0;
-function showGuide(i = 0) {
-  guideAt = Math.max(0, Math.min(GUIDE.length - 1, i));
-  const dlg = document.getElementById('guideDlg'), [t, items] = GUIDE[guideAt], last = guideAt === GUIDE.length - 1;
-  dlg.innerHTML = `<div class="gd-n">${guideAt + 1} / ${GUIDE.length}</div><h3>${t}</h3>
-    <ul class="gd-l">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-    <div class="gd-dots">${GUIDE.map((_, j) => `<i class="${j === guideAt ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="gd-acts">${guideAt ? '<button class="btn ghost" data-gd="prev">上一步</button>' : '<button class="btn ghost" data-gd="skip">略過</button>'}
-      <button class="btn" data-gd="${last ? 'done' : 'next'}">${last ? '開始使用' : '下一步'}</button></div>`;
-  if (!dlg.open) dlg.showModal();
+let tourAt = -1, tourEl = null;
+function tourBox() {
+  let o = document.getElementById('tour');
+  if (!o) {
+    document.body.insertAdjacentHTML('beforeend', `<div id="tour"><div class="tr-hole"></div><div class="tr-tip"></div></div>`);
+    o = document.getElementById('tour');
+    o.addEventListener('click', e => {
+      const b = e.target.closest('[data-tr]'); if (!b) return;
+      const a = b.dataset.tr;
+      if (a === 'next') tourGo(tourAt + 1, 1); else if (a === 'prev') tourGo(tourAt - 1, -1); else tourEnd();
+    });
+    addEventListener('resize', tourPlace); addEventListener('scroll', tourPlace, { passive: true });
+  }
+  return o;
 }
-document.getElementById('guideDlg').addEventListener('click', e => {
-  const b = e.target.closest('[data-gd]'); if (!b) return;
-  const a = b.dataset.gd;
-  if (a === 'next') return showGuide(guideAt + 1);
-  if (a === 'prev') return showGuide(guideAt - 1);
-  db.guided = 1; save(); document.getElementById('guideDlg').close();
-});
-document.getElementById('guideDlg').addEventListener('cancel', () => { db.guided = 1; save(); });
-document.getElementById('guideBtn').addEventListener('click', () => { document.getElementById('menu').close(); showGuide(0); });
-if ((db.name || '').trim() && !db.guided) showGuide(0);
+function tourGo(i, dir = 1) {
+  while (i >= 0 && i < TOUR.length) {
+    const [tab, sel] = TOUR[i];
+    if (current !== tab) go(tab);
+    const el = sel.split(' || ').map(x => document.querySelector(x)).find(x => x && x.getClientRects().length);
+    if (el && el.getClientRects().length) { tourAt = i; tourEl = el; break; }
+    i += dir;
+  }
+  if (i < 0 || i >= TOUR.length) return tourEnd();
+  const o = tourBox(); o.classList.add('on');
+  const [, , t, txt] = TOUR[tourAt];
+  o.querySelector('.tr-tip').innerHTML = `<div class="tr-n">${tourAt + 1} / ${TOUR.length}</div><b>${t}</b><p>${esc(txt)}</p>
+    <div class="tr-acts"><button class="tr-skip" data-tr="end">略過</button>
+    ${tourAt ? '<button class="btn ghost sm" data-tr="prev">上一步</button>' : ''}<button class="btn sm" data-tr="${tourAt === TOUR.length - 1 ? 'end' : 'next'}">${tourAt === TOUR.length - 1 ? '開始使用' : '下一步'}</button></div>`;
+  tourEl.scrollIntoView({ block: 'center', behavior: 'instant' });
+  tourPlace();
+}
+function tourPlace() {
+  const o = document.getElementById('tour'); if (!o || !o.classList.contains('on') || !tourEl) return;
+  const r = tourEl.getBoundingClientRect(), pad = 6, hole = o.querySelector('.tr-hole'), tip = o.querySelector('.tr-tip');
+  Object.assign(hole.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
+  const th = tip.offsetHeight, below = r.bottom + pad + 12, vh = innerHeight;
+  tip.style.top = (below + th < vh - 8 ? below : Math.max(8, r.top - pad - 12 - th)) + 'px';
+}
+function tourEnd() {
+  const o = document.getElementById('tour'); if (o) o.classList.remove('on');
+  tourAt = -1; tourEl = null; db.guided = 1; save(); go('today'); window.scrollTo(0, 0);
+}
+const showGuide = () => setTimeout(() => tourGo(0, 1), 300);
+document.getElementById('guideBtn').addEventListener('click', () => { document.getElementById('menu').close(); showGuide(); });
+if ((db.name || '').trim() && !db.guided) showGuide();
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
