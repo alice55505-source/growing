@@ -368,3 +368,15 @@ dialog.sheet[open]{animation:up .28s ease}
 .bk-now-h b{font-weight:600;font-size:16.5px}
 .bk-now .more{width:100%;margin-top:6px}
 .hd-r{display:flex;align-items:center;gap:12px;flex:none;margin-left:auto}
+.toc{display:flex;flex-direction:column;gap:8px}
+.toc-i{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line);background:#fff;border-radius:16px;padding:12px 14px;font:400 16px/1.5 var(--sans);color:var(--ink);text-align:left;cursor:pointer}
+.toc-i .toc-t{flex:1}
+.toc-i.done{color:var(--muted)}
+.toc-i.done .ls-ck{background:var(--green);border-color:var(--green);color:#fff}
+.toc-i.cur{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft)}
+.toc-i .bk-flag{margin:0}
+.bk-nav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:18px 0 8px}
+.bk-nav .btn{padding-left:14px;padding-right:14px}
+.bk-btns{display:flex;gap:8px;margin-top:6px}
+.bk-btns .btn{flex:none}
+.bk-btns .more{flex:1;margin-top:0}

@@ -5,11 +5,34 @@ const decode = s => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoin
   .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&(\w+);/g, (m, n) => ENT[n.toLowerCase()] ?? m);
 const strip = s => decode(s.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t\u3000\u00a0]+/g, ' ').trim();
 
-function extract(html) {
+// 目錄頁：找出同一種網址格式、數量最多的一組連結（各章）
+function tocLinks(body, base) {
+  const host = new URL(base).host, groups = {}, seen = new Set();
+  for (const m of body.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let u; try { u = new URL(decode(m[1]).trim(), base); } catch (e) { continue; }
+    if (!/^https?:$/.test(u.protocol) || u.host !== host) continue;
+    u.hash = '';
+    const href = u.href, t = strip(m[2]).replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 80 || seen.has(href) || href === base) continue;
+    if (/^(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回目錄|回目录|目錄|目录|登入|登录|註冊|注册|more|next|prev|home)$/i.test(t)) continue;
+    seen.add(href);
+    const path = u.pathname.replace(/\d+/g, '#'), q = '?' + [...u.searchParams.keys()].sort().join('&');
+    const dir = path.replace(/[^/]*$/, ''), ext = (path.match(/\.[a-z]+$/i) || [''])[0];
+    const item = { t: /^\d+$/.test(t) ? `第 ${+t} 章` : t, u: href };
+    for (const key of ['p:' + path + q, 'd:' + dir + '*' + ext + q]) (groups[key] = groups[key] || []).push(item);
+  }
+  // 先找「網址只差數字」的一組（最準），找不到再用同資料夾的一組
+  const pick = pre => Object.entries(groups).filter(([k]) => k.startsWith(pre)).map(([, v]) => v).sort((a, b) => b.length - a.length)[0] || [];
+  const best = pick('p:').length >= 3 ? pick('p:') : pick('d:');
+  return best.length >= 3 ? best : [];
+}
+
+function extract(html, base) {
   const title = strip((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)/i) || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
   let body = (html.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [, html])[1]
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|select|iframe)\b[\s\S]*?<\/\1>/gi, '');
+  const toc = tocLinks(body, base);
   const art = body.match(/<article\b[\s\S]*?<\/article>/gi);
   if (art && strip(art.join('')).length > 300) body = art.join('\n');
   // 先試 <p>/<h*>；字數夠就用它，否則把區塊標籤當換行
@@ -19,7 +42,9 @@ function extract(html) {
     paras = strip(body.replace(/<\/?(div|p|h[1-6]|li|tr|section|article|blockquote|pre)\b[^>]*>/gi, '\n'))
       .split(/\n+/).map(t => t.trim()).filter(Boolean);
   }
-  return { title, paras };
+  // 去掉上一章、下一章、目錄之類的導覽字
+  paras = paras.filter(t => !/^[\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回目錄|回目录|目錄|目录|書籤|书签|加入書架|加入书架)([\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回目錄|回目录|目錄|目录|書籤|书签))*[\s|｜·•<>《》«»←→]*$/.test(t));
+  return { title, paras, toc };
 }
 
 export async function onRequestGet({ request }) {
@@ -36,9 +61,9 @@ export async function onRequestGet({ request }) {
     }
     let html;
     try { html = new TextDecoder(cs.toLowerCase()).decode(buf); } catch (e) { html = new TextDecoder('utf-8').decode(buf); }
-    const { title, paras } = extract(html);
-    if (!paras.length) return json({ error: '這個網頁抓不到文字內容' }, 422);
-    return json({ url: r.url || url, title, paras });
+    const { title, paras, toc } = extract(html, r.url || url);
+    if (!paras.length && !toc.length) return json({ error: '這個網頁抓不到文字內容' }, 422);
+    return json({ url: r.url || url, title, paras, toc });
   } catch (e) {
     return json({ error: '網頁讀取失敗：' + e.message }, 502);
   }
