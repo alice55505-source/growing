@@ -218,13 +218,7 @@ function bookCard() {
       <div class="task-t">書報${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${e ? '今日已完成' : list.length ? `${list.length} 本在讀` : '貼上目錄連結開始讀'}</div></div>
       <button class="status" data-act="toggle" data-key="books" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
-    ${list.length ? bookPreview(list[0]) : ''}
-    ${list.slice(1).map(b => {
-      const N = b.toc.length, pct = Math.round(b.done.length / N * 100);
-      return `<button class="ls-open bk-open" data-act="bk-open" data-v="${b.id}">
-        <span class="bk-t"><b>${esc(b.title)}</b><span class="muted small">${N > 1 ? `第 ${b.ci + 1} / ${N} 篇・${esc(b.toc[b.ci].t)}` : b.at == null ? '尚未開始' : `讀到第 ${b.at + 1} 段`}</span>
-        <span class="bk-bar"><i style="width:${pct}%"></i></span></span><span>›</span></button>`;
-    }).join('')}
+    ${list.map(bookPreview).join('')}
     <form id="bkForm" class="bk-form">
       <input type="url" name="url" placeholder="貼上書報目錄連結" required ${bookBusy ? 'disabled' : ''}>
       <button class="btn" type="submit" ${bookBusy ? 'disabled' : ''}>${bookBusy ? '讀取中…' : '加入'}</button>
@@ -233,14 +227,8 @@ function bookCard() {
 }
 // 今日卡片直接顯示正在讀的那章：從上次讀到的地方往下幾段
 function bookPreview(b) {
-  const N = b.toc.length, started = b.done.length || b.at != null || b.ci;
-  return `<div class="bk-now">
-    <div class="bk-now-h"><b>${esc(b.title)}</b></div>
-    <div class="bk-btns">
-      ${N > 1 ? `<button class="btn ghost" data-act="bk-toc" data-v="${b.id}">目錄</button>` : ''}
-      <button class="btn ghost more" data-act="bk-open" data-v="${b.id}">${started ? '繼續讀' : '開始讀'} ›</button>
-    </div>
-  </div>`;
+  const started = b.done.length || b.at != null || b.ci;
+  return `<div class="bk-row"><b>${esc(b.title)}</b><button class="chip" data-act="bk-open" data-v="${b.id}">${started ? '繼續讀' : '開始讀'}</button></div>`;
 }
 let occ = null;
 async function toTrad(arr) {
