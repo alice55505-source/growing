@@ -576,6 +576,8 @@ dialog.guide{width:min(92vw,380px)}
 .bell { display: inline-flex; align-items: center; gap: 3px; border: 0; background: none; color: var(--muted); padding: 6px 4px; margin-right: 2px; font: inherit; font-size: 12px; cursor: pointer; flex: none; opacity: .55; }
 .bell.on { color: var(--primary); opacity: 1; }
 .bell b { font-weight: 600; }
-#bellDlg input[type=time] { width: 100%; font-size: 22px; padding: 10px; margin: 8px 0 14px; box-sizing: border-box; }
+#bellDlg .bell-t { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0 16px; }
+#bellDlg .bell-t select { font-size: 26px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); }
+#bellDlg .bell-t b { font-size: 26px; }
 #bellDlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
 .bell-warn { color: var(--danger); }

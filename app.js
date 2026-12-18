@@ -2263,6 +2263,7 @@ const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 function doneKeys() { const t = today(); return [...LOGS.map(l => l.key), 'pray'].filter(k => k === 'pray' ? db.prayLog.includes(t) : (db[k] && todayEntry(k))); }
+const opts = (n, v) => Array.from({ length: n }, (_, i) => `<option value="${String(i).padStart(2, '0')}" ${i === v ? 'selected' : ''}>${String(i).padStart(2, '0')}</option>`).join('');
 function openBell(k) {
   const name = (LOGS.find(l => l.key === k) || {}).name || '代禱', t = (db.rem || {})[k] || '';
   let d = document.getElementById('bellDlg');
@@ -2271,14 +2272,14 @@ function openBell(k) {
     : Notification.permission === 'denied' ? (isIOS() ? '通知被關掉了。到 iPhone「設定 → 通知」，找到這個 App，打開「允許通知」。' : standalone() ? '通知被關掉了。長按桌面上的 App 圖示 →「應用程式資訊」→「通知」→ 打開。' : '通知被關掉了。點網址列左邊的圖示 →「權限」或「網站設定」→「通知」→ 允許。') : '';
   d.innerHTML = `<h3>${name}提醒</h3><p class="muted small">每天到這個時間，如果還沒打卡，就會跳通知。</p>
     ${warn ? `<p class="small bell-warn">${warn}</p>` : ''}
-    <form id="bellForm"><input type="time" name="t" value="${t || '07:00'}" required data-nomic>
+    <form id="bellForm"><div class="bell-t"><select name="h">${opts(24, +(t || '07:00').split(':')[0])}</select><b>:</b><select name="m">${opts(60, +(t || '07:00').split(':')[1])}</select></div>
     <div class="btns">${t ? '<button class="btn ghost" type="button" id="bellOff">關閉提醒</button>' : '<button class="btn ghost" type="button" id="bellX">取消</button>'}<button class="btn" type="submit" ${!pushOK() ? 'disabled' : ''}>儲存</button></div></form>`;
   d.showModal();
   const close = () => d.close();
   (d.querySelector('#bellX') || {}).onclick = close;
   const off = d.querySelector('#bellOff');
   if (off) off.onclick = async () => { const r = { ...(db.rem || {}) }; delete r[k]; await setRem(r); close(); };
-  d.querySelector('#bellForm').onsubmit = async ev => { ev.preventDefault(); const v = ev.target.t.value; if (!v) return; if (await setRem({ ...(db.rem || {}), [k]: v })) { close(); toast(`每天 ${v} 提醒${name}`); } };
+  d.querySelector('#bellForm').onsubmit = async ev => { ev.preventDefault(); const v = ev.target.h.value + ':' + ev.target.m.value; if (await setRem({ ...(db.rem || {}), [k]: v })) { close(); toast(`每天 ${v} 提醒${name}`); } };
 }
 async function pushSub(ask) {
   if (!pushOK()) return null;
