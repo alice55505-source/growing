@@ -125,11 +125,38 @@ async function day(ctx, u) {
     return { u, head, title, blocks };
   });
 }
+// 斗六市召會週訊「生命讀經問答」：只取題目
+const QA = 'https://sites.google.com/view/the-weekly-news-of-the-church/%E7%94%9F%E5%91%BD%E8%AE%80%E7%B6%93%E5%95%8F%E7%AD%94';
+async function qa(ctx) {
+  return cached(ctx, 'qa', 3 * 3600, async () => {
+    const r = await fetch(QA, { headers: UA });
+    if (!r.ok) throw new Error('讀取失敗（HTTP ' + r.status + '）');
+    const html = await r.text();
+    const ps = [], re = /<(p|h[1-6]|li)\b[^>]*>([\s\S]*?)<\/\1>/g;
+    let m;
+    while ((m = re.exec(html))) for (const L of runsOf(m[2])) { const x = L.map(r => r[0]).join('').trim(); if (x) ps.push(x); }
+    let book = '';
+    const msgs = [];
+    let cur = null, q = null;
+    for (const x of ps) {
+      if (/回首頁/.test(x)) { if (msgs.length) break; continue; }
+      const b = x.match(/^(.+?)生命讀經\s*第/); if (b && !book) { book = b[1].trim(); continue; }
+      const t = x.match(/^第([一二三四五六七八九十百〇]+)篇[\s\u3000]+(.*)$/);
+      if (t) { cur = { m: zh2n(t[1]), title: t[2].trim(), qs: [] }; msgs.push(cur); q = null; continue; }
+      if (!cur) continue;
+      const qq = x.match(/^問題[一二三四五六七八九十\d]+[\s\u3000、，,:：.]*(.+)$/);
+      if (qq) { q = { q: qq[1].trim(), a: '' }; cur.qs.push(q); continue; }
+      if (q && q.a.length < 600) q.a += x;   // 答案只拿來比對是哪一天的
+    }
+    return { book, msgs };
+  });
+}
 export async function onRequestGet(ctx) {
   const q = new URL(ctx.request.url).searchParams;
   const u = q.get('u'), w = q.get('w');
   const ok = p => p && p.startsWith(ROOT + '/') && !p.includes('..');
   try {
+    if (q.get('qa')) return json(await qa(ctx));
     if (u) { if (!ok(u)) return json({ error: '網址不對' }, 400); return json(await day(ctx, u)); }
     if (w) { if (!ok(w)) return json({ error: '網址不對' }, 400); return json(await days(ctx, w)); }
     return json(await weeks(ctx));

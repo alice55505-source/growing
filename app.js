@@ -508,6 +508,43 @@ async function openGs(w, d) {
     ts.data = x; renderText();
   }).catch(e => { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; });
 }
+// 生命讀經問答（斗六市召會週訊）：照當天內容挑題目
+const zhToN = s => { const Z = '〇一二三四五六七八九'; let n = 0, c = 0; for (const ch of s) { const i = Z.indexOf(ch); if (i >= 0) c = i; else if (ch === '十') { n += (c || 1) * 10; c = 0; } else if (ch === '百') { n += (c || 1) * 100; c = 0; } } return n + c; };
+const VAR = { 裡: '裏', 著: '着', 為: '爲', 祂: '他', 牠: '他', 纔: '才', 甚: '什', 麽: '麼', 祕: '秘', ㄧ: '一' };
+const norm = t => t.replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[^\u4e00-\u9fff]/g, '');
+function qaStore() { return JSON.parse(localStorage.getItem(STORE + '-qa') || '{"t":0,"m":{}}'); }
+let qaLoading = false;
+function loadQA() {
+  const st = qaStore();
+  if (qaLoading || Date.now() - st.t < 3 * 3600e3) return;
+  qaLoading = true;
+  fetch('api/gs?qa=1').then(r => r.json()).then(d => {
+    if (!d.msgs) return;
+    const s2 = qaStore(); s2.t = Date.now();
+    d.msgs.forEach(x => { s2.m[`${d.book}|${x.m}`] = { title: x.title, qs: x.qs }; });   // 舊的留著，新的補上
+    localStorage.setItem(STORE + '-qa', JSON.stringify(s2));
+    if (ts && ts.kind === 'gs' && ts.data && ts.view !== 'toc') { const b = document.querySelector('#textSheet .rd-body'), y = b && b.scrollTop; renderText(); if (b) document.querySelector('#textSheet .rd-body').scrollTop = y; }
+  }).catch(() => {}).finally(() => { qaLoading = false; });
+}
+function dayQs(wk, d, dd) {
+  const t = (d.title || '').match(/^第([一二三四五六七八九十百〇]+)篇/); if (!t) return [];
+  const m = zhToN(t[1]), msg = qaStore().m[`${wk.book}|${m}`];
+  if (!msg || !msg.qs.length) return [];
+  const text = norm(d.blocks.map(x => x.p || x.h || '').join(''));
+  // 答案有三成以上的句子出現在當天內容裡，就是這天的題目
+  const score = q => { const a = norm(q.a); let n = 0, all = 0; for (let i = 0; i + 8 <= a.length; i += 4, all++) if (text.includes(a.slice(i, i + 8))) n++; return all ? n / all : 0; };
+  const hit = msg.qs.map((q, i) => [i, score(q)]).filter(([, n]) => n >= 0.3).map(([i]) => i);
+  const idx = hit.length ? hit : msg.qs.length === 3 ? [(dd - 1) % 3] : [];
+  return idx.map(i => ({ key: `${wk.book}|${m}|${i}`, q: msg.qs[i].q }));
+}
+function qaHtml(wk, d, dd) {
+  loadQA();
+  const qs = dayQs(wk, d, dd); if (!qs.length) return '';
+  const A = db.qaAns || {};
+  return `<div class="card qa"><div class="qa-t">生命讀經問答</div>${qs.map(x => `<div class="qa-q">${esc(x.q)}</div>
+    <textarea data-qa="${esc(x.key)}" rows="3" placeholder="寫下回答">${esc(A[x.key] || '')}</textarea>`).join('')}
+    <div class="muted small qa-st">打字會自動儲存</div></div>`;
+}
 function gsCheckin(w, d, title) {
   const progress = `共追 第${w}週${gsDay(d)} ${title || ''}`.trim();
   const e = todayEntry('lifestudy');
@@ -558,7 +595,7 @@ function openText(kind, arg) {
 function renderText() {
   const dlg = document.getElementById('textSheet');
   const d = ts.data;
-  let title, sub, body, done;
+  let title, sub, body, done, foot = '';
   const marks = (db.hl[tsKey()] || {}).items || {};
   if (ts.kind === 'gs' && ts.view === 'toc') {
     const w = gsWeek(ts.tw);
@@ -580,19 +617,20 @@ function renderText() {
       : `<div class="para bk-p ${/^當日讀經/.test(x.p) ? 'meta' : ''}" id="bp-${i}" data-pid="p${i}"><span class="tx">${runs(x, i)}</span></div>`;
     // 當日綱目（禱讀前的藍字）收進同一個米色框
     const f = d.blocks.findIndex(x => x.h && x.lv === 1), top = f < 0 ? d.blocks.length : f;
-    // 「當日讀經」那一段（原網站收合的經文）不顯示
+    // 「當日讀經」那一段：收成一格綠色、可展開
     const r0 = d.blocks.findIndex(x => x.p && /^當日讀經/.test(x.p));
     let r1 = d.blocks.findIndex((x, i) => i > r0 && i < top && x.blue); if (r1 < 0) r1 = top;
     let html = '', box = '';
     d.blocks.forEach((x, i) => {
-      if (r0 >= 0 && i >= r0 && i < r1) return;
+      if (r0 >= 0 && i === r0) { html += `<details class="gs-rd"><summary>${esc(x.p)}</summary>${d.blocks.slice(r0 + 1, r1).map((y, j) => `<div class="gs-rd-i" id="bp-${r0 + 1 + j}" data-pid="p${r0 + 1 + j}"><span class="tx">${runs(y, r0 + 1 + j)}</span></div>`).join('')}</details>`; return; }
+      if (r0 >= 0 && i > r0 && i < r1) return;
       if (i < top && x.blue && !x.h) { box += `<div class="gs-ol-i" id="bp-${i}" data-pid="p${i}"><span class="tx">${runs(x, i)}</span></div>`; return; }
       if (box) { html += `<div class="gs-ol">${box}</div>`; box = ''; }
       html += one(x, i);
     });
     if (box) html += `<div class="gs-ol">${box}</div>`;
-    body = (d.head.length ? `<div class="gs-head">${d.head.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '') + html
-      + `<div class="bk-nav">
+    body = (d.head.length ? `<div class="gs-head">${d.head.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '') + html + qaHtml(wk, d, dd);
+    foot = `<div class="bk-nav">
           ${dd > 1 ? `<button class="btn ghost" data-ts="gsd" data-v="${dd - 1}">‹ 前一日</button>` : '<span></span>'}
           <button class="btn ghost" data-ts="gsweek">本週</button>
           <button class="btn" data-ts="gsnext">${coRead().includes(k) ? (dd < N ? '下一日 ›' : '已讀完 ✓') : dd < N ? '讀完・下一日 ›' : '讀完了'}</button>
@@ -661,7 +699,7 @@ function renderText() {
     ${ts.view === 'toc' ? '' : penHtml()}
   </div>
   <div class="rd-body ${pm ? 'pm' : ''}">${body}
-    ${ts.view === 'toc' ? '' : noteHtml()}
+    ${ts.view === 'toc' ? '' : noteHtml()}${foot}
     ${done === null ? '' : `<button class="btn done-btn ${done ? 'ghost' : ''}" data-ts="done">${done ? '已讀完 ✓' : '讀完了'}</button>`}
   </div>`;
   barScroll(dlg);
@@ -964,6 +1002,8 @@ function noteHtml() {
     </div>`;
 }
 document.addEventListener('input', ev => {
+  const qa = ev.target.closest('[data-qa]');
+  if (qa) { const A = db.qaAns || (db.qaAns = {}); if (qa.value.trim()) A[qa.dataset.qa] = qa.value; else delete A[qa.dataset.qa]; save(); const st = qa.closest('.qa').querySelector('.qa-st'); if (st) st.textContent = '已儲存'; return; }
   const pn = ev.target.closest('[data-pr-note]');
   if (pn) { const x = db.prayer.find(p => p.id === pn.dataset.prNote); if (x) { x.result = pn.value; x.noteDate = today(); save(); } return; }
   const t = ev.target.closest('[data-rn]'); if (!t) return;
