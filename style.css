@@ -79,7 +79,7 @@ nav button.done::after{content:"";position:absolute;top:6px;right:calc(50% - 15p
 
 /* form */
 label.f{display:block;font-size:13px;color:var(--muted);letter-spacing:.12em;margin:12px 0 5px}
-input[type=text],input[type=date],input[type=number],textarea,select{width:100%;font-family:var(--sans);font-size:16px;font-weight:400;padding:11px 14px;
+input[type=text],input[type=url],input[type=date],input[type=number],textarea,select{width:100%;font-family:var(--sans);font-size:16px;font-weight:400;padding:11px 14px;
   border:1px solid var(--line);border-radius:14px;background:#f7f9fb;color:var(--ink);min-height:46px;-webkit-appearance:none;appearance:none;
   transition:border-color .2s,box-shadow .2s,background .2s}
 textarea{resize:vertical;line-height:1.7;margin-top:8px}
@@ -333,3 +333,18 @@ dialog.sheet[open]{animation:up .28s ease}
 .bp-stats>div>div:last-child{min-width:0}
 .bp-stats .muted.small{white-space:normal;line-height:1.5;font-size:12px}
 .ring2,.ring2 svg{width:48px;height:48px}
+
+/* 書報 */
+.bk-open{align-items:center}
+.bk-t{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.bk-t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-bar{display:block;height:5px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}
+.bk-bar i{display:block;height:100%;background:var(--green);border-radius:9px}
+.bk-form{display:flex;gap:8px;margin-top:14px}
+.bk-form input{flex:1;min-width:0}
+.bk-form .btn{flex:none;padding-left:18px;padding-right:18px}
+.bk-p{cursor:pointer;position:relative}
+.bk-p.at{border-color:var(--green);box-shadow:0 0 0 2px rgba(111,162,131,.25)}
+.bk-flag{display:inline-block;font-size:12px;font-weight:600;color:#fff;background:var(--green);border-radius:999px;padding:1px 10px;margin-right:8px;vertical-align:2px}
+.bk-mark{display:block;margin:10px 0 0 auto;border:0;border-radius:999px;background:var(--primary);color:#fff;font:600 14px var(--sans);padding:8px 16px;cursor:pointer}
+.bk-foot{display:flex;justify-content:space-between;align-items:center;margin:18px 0 8px}
