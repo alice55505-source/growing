@@ -512,3 +512,6 @@ h1 .nm{color:var(--primary);font-weight:600;margin-right:1px}
 .tl-form .tl-time{width:52px !important;min-height:0;height:34px;font-size:13px;border-radius:99px;padding:0 4px}
 .tl-form textarea{min-height:40px}
 .tl-form .btn{height:40px}
+.pr-item.ok .pr-t{color:var(--ink)}
+.td-pr-i .pr-ck{width:24px;height:24px;margin-top:3px}
+.td-pr-i.ok .pr-ck{background:var(--green);border-color:var(--green)}
