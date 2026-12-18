@@ -391,6 +391,7 @@ function markBook(id, i) {
 }
 
 /* ---------- 讀經計畫 ---------- */
+const BK_SHORT = ['創', '出', '利', '民', '申', '書', '士', '得', '撒上', '撒下', '王上', '王下', '代上', '代下', '拉', '尼', '斯', '伯', '詩', '箴', '傳', '歌', '賽', '耶', '哀', '結', '但', '何', '珥', '摩', '俄', '拿', '彌', '鴻', '哈', '番', '該', '亞', '瑪', '太', '可', '路', '約', '徒', '羅', '林前', '林後', '加', '弗', '腓', '西', '帖前', '帖後', '提前', '提後', '多', '門', '來', '雅', '彼前', '彼後', '約壹', '約貳', '約參', '猶', '啟'];
 const BOOKS = [
   ['創世記',50],['出埃及記',40],['利未記',27],['民數記',36],['申命記',34],['約書亞記',24],['士師記',21],['路得記',4],
   ['撒母耳記上',31],['撒母耳記下',24],['列王紀上',22],['列王紀下',25],['歷代志上',29],['歷代志下',36],['以斯拉記',10],
@@ -453,17 +454,17 @@ function bibleCard() {
     </div>
     <div class="bp-stats">
       ${ts.map(t => { const n = db.bp.read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
-      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍' : `下一章 ${chName(t.next)}`}</div></div></div>`; }).join('')}
+      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍' : `下一章 ${BK_SHORT[bookNo(CHAPTERS[t.next][0]) - 1]} ${CHAPTERS[t.next][1]}`}</div></div></div>`; }).join('')}
     </div>
     ${ts.map(t => {
       // 只顯示章數：按一下打開來讀，長按直接勾讀完／取消
-      const groups = [];
+      const cs = [];
       for (let i = t.start; i <= t.end; i++) {
         const [bk, c] = CHAPTERS[i];
-        if (!groups.length || groups[groups.length - 1].bk !== bk) groups.push({ bk, cs: [] });
-        groups[groups.length - 1].cs.push(`<button class="chn ${read.has(i) ? 'read' : ''}" data-act="ch-open" data-ch="${i}" data-v="${i}">${c}</button>`);
+        if (i === t.start || CHAPTERS[i - 1][0] !== bk) cs.push(`<span class="chn-bk">${BK_SHORT[bookNo(bk) - 1]}</span>`);
+        cs.push(`<button class="chn ${read.has(i) ? 'read' : ''}" data-act="ch-open" data-ch="${i}" data-v="${i}">${c}</button>`);
       }
-      return `<div class="ch-group"><div class="lbl">${t.name}${t.done ? `　今日 ${t.done} 章` : ''}</div>${groups.map(g => `<div class="chn-row"><span class="chn-bk">${g.bk}</span>${g.cs.join('')}</div>`).join('') || `<div class="muted small">${t.name}已讀完一遍，可在「設定進度」重新指定</div>`}</div>`;
+      return cs.length ? `<div class="chn-row"><span class="chn-lbl">${t.name}</span>${cs.join('')}</div>` : `<div class="muted small">${t.name}已讀完一遍，可在「設定進度」重新指定</div>`;
     }).join('')}
     <p class="muted small chn-tip">按章數打開來讀，長按直接勾讀完</p>
     <details class="fold-in mr-set">
