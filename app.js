@@ -2268,7 +2268,7 @@ function openBell(k) {
   let d = document.getElementById('bellDlg');
   if (!d) { d = document.createElement('dialog'); d.id = 'bellDlg'; document.body.appendChild(d); }
   const warn = !pushOK() ? (isIOS() && !standalone() ? 'iPhone 要先「分享 → 加入主畫面」，從主畫面打開才能收通知。' : '這個瀏覽器不支援通知。')
-    : Notification.permission === 'denied' ? '通知被封鎖了，請到瀏覽器／手機設定允許本網站通知。' : '';
+    : Notification.permission === 'denied' ? (isIOS() ? '通知被關掉了。到 iPhone「設定 → 通知」，找到這個 App，打開「允許通知」。' : standalone() ? '通知被關掉了。長按桌面上的 App 圖示 →「應用程式資訊」→「通知」→ 打開。' : '通知被關掉了。點網址列左邊的圖示 →「權限」或「網站設定」→「通知」→ 允許。') : '';
   d.innerHTML = `<h3>${name}提醒</h3><p class="muted small">每天到這個時間，如果還沒打卡，就會跳通知。</p>
     ${warn ? `<p class="small bell-warn">${warn}</p>` : ''}
     <form id="bellForm"><input type="time" name="t" value="${t || '07:00'}" required data-nomic>
