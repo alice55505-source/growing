@@ -469,9 +469,10 @@ function renderText() {
   }
   dlg.innerHTML = `
   <div class="rd-head"><div class="grab"></div>
-    <div class="rd-row"><div><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><span class="hd-r">${modeSwitch()}<button class="x" data-ts="close" aria-label="關閉">✕</button></span></div>
+    <div class="rd-row"><div><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><button class="x" data-ts="close" aria-label="關閉">✕</button></div>
+    ${penHtml()}
   </div>
-  <div class="rd-body ${pm ? 'pm' : ''}">${penHtml()}${body}
+  <div class="rd-body ${pm ? 'pm' : ''}">${body}
     ${noteHtml()}
     ${done === null ? '' : `<button class="btn done-btn ${done ? 'ghost' : ''}" data-ts="done">${done ? '已讀完 ✓' : '讀完了'}</button>`}
   </div>`;
@@ -678,11 +679,11 @@ function renderReader() {
     <div class="muted small">${esc(rd.title || `第${data.week}週`)}</div>
     <div class="rd-row">
       <span class="seg">${[['zh', '中文'], ['en', 'EN'], ['both', '中英']].map(([k, t]) => `<button data-rd="lang" data-v="${k}" class="${rd.lang === k ? 'on' : ''}">${t}</button>`).join('')}</span>
-      <span class="hd-r">${modeSwitch()}<button class="x" data-rd="close" aria-label="關閉">✕</button></span>
+      <button class="x" data-rd="close" aria-label="關閉">✕</button>
     </div>
+    ${penHtml()}
   </div>
   <div class="rd-body ${pm ? 'pm' : ''}">
-    ${penHtml()}
     ${blocksHtml(data, rd.lang)}
     ${noteHtml()}
   </div>`;
@@ -711,12 +712,13 @@ const hlCount = key => Object.values((db.hl[key] || {}).items || {}).flatMap(hlL
 const modeSwitch = () => `<button class="pen-mode ${pm ? 'on' : ''}" data-pen="mode" role="switch" aria-checked="${pm}">劃記<i></i></button>`;
 function penHtml() {
   const c = hlCtx(), n = c ? hlCount(c.key) : 0;
-  return `<div class="pen card">
+  return `<div class="pen">
       <div class="pen-row">
-        <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-pen="toggle">筆的樣式 <span class="pen-sw" style="${hlStyle(pen)}">樣</span></button>
+        <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-pen="toggle">筆的樣式 <span class="pen-sw" style="${hlStyle(pen)}">樣</span> ${rd.hl ? '▴' : '▾'}</button>
+        ${modeSwitch()}
       </div>
-      <div class="muted small">${pm ? '左右劃過文字即可劃記' : '已關閉劃記，可長按選字複製'}・已存 ${n} 處</div>
       ${rd.hl ? `
+      <div class="muted small">${pm ? '左右劃過文字即可劃記' : '已關閉劃記，可長按選字複製'}・已存 ${n} 處</div>
       <div class="pen-colors">${PEN_COLORS.map((c, i) => `<button data-pen="c" data-v="${i}" style="background:${c}" class="${pen.c === i ? 'on' : ''}" aria-label="顏色"></button>`).join('')}</div>
       <div class="seg pen-styles">${PEN_STYLES.map(([k, t]) => `<button data-pen="s" data-v="${k}" class="${pen.s === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="pen-alpha"><span class="muted small">濃度</span>${PEN_ALPHA.map(a => `<button data-pen="a" data-v="${a}" class="${pen.a === a ? 'on' : ''}">${Math.round(a * 100)}%</button>`).join('')}
