@@ -508,7 +508,7 @@ function lifeCard() {
     if (!g) { if (!gsLoading) loadGsWeeks(); row = `<div class="bk-row muted small">${gsErr ? esc(gsErr) : '載入共追進度…'}</div>`; }
     else {
       const k = `${g.w}-${g.d}`, title = (db.ls.coTitles || {})[k];
-      row = `<div class="bk-row"><b>第${g.w}週・${gsDay(g.d)}${title ? `<span class="muted small gs-sub">${esc(title)}</span>` : ''}</b><span class="bk-chips"><button class="chip ghost" data-act="gs-week">本週</button><button class="chip" data-act="gs-open">${coRead().includes(k) ? '再讀' : '讀今天'}</button></span></div>`;
+      row = `<div class="bk-row"><b>${gsDay(g.n)}${title ? `<span class="muted small gs-sub">${esc(title)}</span>` : ''}</b><span class="bk-chips"><button class="chip ghost" data-act="gs-week">本週</button><button class="chip" data-act="gs-open">${coRead().includes(k) ? '再讀' : '讀今天'}</button></span></div>`;
     }
   } else row = `<div class="bk-row"><b>${t ? esc(t) : `第${zhNum(m)}篇`}</b><span class="bk-chips"><button class="chip ghost" data-act="ls-toc">目錄</button><button class="chip" data-act="ls-open">${started ? '繼續讀' : '開始讀'}</button></span></div>`;
   return `
@@ -537,15 +537,32 @@ function loadGsWeeks(force) {
     .finally(() => { gsLoading = false; if (current === 'today' && !document.querySelector('dialog[open]')) { keepScroll = true; render(); } })
     .then(() => gsWeeks);
 }
-// 今天：從「2026/12/14 那週＝第138週（以弗所書32～33篇）」起，每過一週＋1；週一~週六 → 第一~六日，主日 → 第六日
-const coAnchor = () => db.ls.coAnchor || { mon: '2026-12-14', w: 138 };
+// 共追：網站每週 6 日（兩篇×三日），把所有日子排成一條；i＝第幾個日子（第1週第一日＝0）
+// 2026/12/14 那週＝以弗所書第31篇（137週後三日）＋第32篇（138週前三日），之後每週往下 6 日
+// 週一~週六 → 第一~六日，主日 → 第六日
+const CO_DEF = { mon: '2026-12-14', i: 136 * 6 + 3 };
+const coAnchor = () => { const a = db.ls.coAnchor; return a && a.i != null ? a : CO_DEF; };
+const gsPos = i => ({ w: Math.floor(i / 6) + 1, d: (i % 6) + 1 });
+const gsIdx = (w, d) => (w - 1) * 6 + d - 1;
+const curK = () => Math.round((mondayOf(new Date()) - parseYmd(coAnchor().mon)) / (7 * 864e5));
+const uwStart = k => coAnchor().i + k * 6;
+const uwOf = i => Math.floor((i - coAnchor().i) / 6);           // 這個日子在第幾個共追週（相對錨點）
+const uwDay = i => ((i - coAnchor().i) % 6 + 6) % 6 + 1;        // 共追週裡的第幾日
+function msgOf(i) { const p = gsPos(i), w = gsWeek(p.w); const m = w && w.t.match(/第(\d+)～(\d+)篇/); return m ? +(p.d <= 3 ? m[1] : m[2]) : null; }
+function uwTitle(k) {
+  const a = uwStart(k), w = gsWeek(gsPos(a).w); if (!w) return '';
+  const m1 = msgOf(a), m2 = msgOf(a + 5);
+  return m1 == null ? w.t : `${w.book}第${m1}${m2 !== m1 ? '～' + m2 : ''}篇`;
+}
 function gsToday() {
   if (!gsWeeks) { const c = JSON.parse(localStorage.getItem(STORE + '-gs') || 'null'); if (c) gsWeeks = c.weeks; }
   if (!gsWeeks) return null;
-  const A = coAnchor(), n = A.w + Math.round((mondayOf(new Date()) - parseYmd(A.mon)) / (7 * 864e5));
-  const w = gsWeek(n) || gsWeeks[gsWeeks.length - 1];
-  const wd = new Date().getDay();
-  return { ...w, d: wd === 0 ? 6 : wd };
+  const wd = new Date().getDay(), n = wd === 0 ? 6 : wd;
+  let k = curK(), i = uwStart(k) + n - 1;
+  const last = gsWeeks[gsWeeks.length - 1];
+  if (!gsWeek(gsPos(i).w)) { i = gsIdx(last.w, Math.min(n, 6)); k = uwOf(i); }
+  const p = gsPos(i);
+  return { ...gsWeek(p.w), w: p.w, d: p.d, i, k, n: uwDay(i), t: uwTitle(k) };
 }
 const gsWeek = n => gsWeeks && gsWeeks.find(x => x.w === n);
 async function gsDays(w) {
@@ -553,15 +570,21 @@ async function gsDays(w) {
   const d = await getJSON('api/gs?w=' + encodeURIComponent(w.u), 'gsw' + w.w);
   w.days = d.days; return d.days;
 }
-async function openGsWeek(n) {
-  ts = { kind: 'gs', view: 'toc', tw: n, data: null };
+async function openGsWeek(k) {
+  ts = { kind: 'gs', view: 'toc', tw: k, data: null };
   const dlg = document.getElementById('textSheet');
   if (!dlg.open) dlg.showModal();
   dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">共追進度</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
   try {
     if (!gsWeeks) await loadGsWeeks();
-    const w = gsWeek(n) || gsToday(); ts.tw = w.w;
-    ts.data = { days: await gsDays(w) };
+    if (k == null || !gsWeek(gsPos(uwStart(k)).w)) k = gsToday().k;
+    ts.tw = k;
+    const days = [];
+    for (let n = 1; n <= 6; n++) {
+      const i = uwStart(k) + n - 1, p = gsPos(i), wk = gsWeek(p.w); if (!wk) break;
+      const x = (await gsDays(wk)).find(y => y.d === p.d); if (x) days.push({ n, i, w: p.w, d: p.d });
+    }
+    ts.data = { days };
   } catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; return; }
   renderText();
 }
@@ -572,7 +595,7 @@ async function openGs(w, d) {
   let day;
   try { if (!gsWeeks) await loadGsWeeks(); const wk = gsWeek(w); day = wk && (await gsDays(wk)).find(x => x.d === d); }
   catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; return; }
-  if (!day) return openGsWeek(w);
+  if (!day) return openGsWeek(uwOf(gsIdx(w, d)));
   ts = { kind: 'gs', arg: { w, d, u: day.u } };
   getJSON('api/gs?u=' + encodeURIComponent(day.u), `gs4-${w}-${d}`).then(x => {
     const tt = db.ls.coTitles || (db.ls.coTitles = {});
@@ -618,7 +641,7 @@ function qaHtml(wk, d, dd) {
     <div class="muted small qa-st">打字會自動儲存</div></div>`;
 }
 function gsCheckin(w, d, title) {
-  const progress = `共追 第${w}週${gsDay(d)} ${title || ''}`.trim();
+  const progress = `共追 ${title || uwTitle(uwOf(gsIdx(w, d))) + gsDay(uwDay(gsIdx(w, d)))}`.trim();
   const e = todayEntry('lifestudy');
   if (e) e.progress = progress; else { db.lifestudy.push({ id: uid(), date: today(), progress, word: '' }); toast('打卡完成'); }
 }
@@ -670,18 +693,20 @@ function renderText() {
   let title, sub, body, done, foot = '';
   const marks = (db.hl[tsKey()] || {}).items || {};
   if (ts.kind === 'gs' && ts.view === 'toc') {
-    const w = gsWeek(ts.tw);
-    title = w.t; sub = `共追・第${w.w}週`;
-    const g0 = gsToday(), isNow = g0 && g0.w === w.w;
-    body = `<div class="gs-wk">${gsWeek(w.w - 1) ? `<button class="btn ghost sm" data-ts="gsw" data-v="${w.w - 1}">‹ 上週</button>` : '<span></span>'}
-        ${isNow ? '<span class="muted small">這是本週</span>' : `<button class="btn ghost sm" data-ts="gsnow" data-v="${w.w}">設成本週</button>`}
-        ${gsWeek(w.w + 1) ? `<button class="btn ghost sm" data-ts="gsw" data-v="${w.w + 1}">下週 ›</button>` : '<span></span>'}</div>
-      <div class="toc">${d.days.map(x => { const k = `${w.w}-${x.d}`, dn = coRead().includes(k), t = (db.ls.coTitles || {})[k], g = gsToday(), cur = g && g.w === w.w && g.d === x.d;
-        return `<button class="toc-i ${dn ? 'done' : ''} ${cur ? 'cur' : ''}" data-ts="gsd" data-v="${x.d}"><span class="ls-ck">${dn ? SVG.check : ''}</span><span class="toc-n">${gsDay(x.d)}</span><span class="toc-t">${t ? esc(t) : ''}</span>${cur ? '<span class="bk-flag">今天</span>' : ''}</button>`; }).join('')}</div>`;
+    const k = ts.tw, mon = parseYmd(coAnchor().mon); mon.setDate(mon.getDate() + k * 7);
+    const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+    title = uwTitle(k); sub = `共追・${mon.getMonth() + 1}/${mon.getDate()}–${sun.getMonth() + 1}/${sun.getDate()}`;
+    const g = gsToday(), isNow = g && g.k === k;
+    const has = kk => !!gsWeek(gsPos(uwStart(kk)).w);
+    body = `<div class="gs-wk">${has(k - 1) ? `<button class="btn ghost sm" data-ts="gsw" data-v="${k - 1}">‹ 上週</button>` : '<span></span>'}
+        ${isNow ? '<span class="muted small">這是本週</span>' : `<button class="btn ghost sm" data-ts="gsnow" data-v="${k}">設成本週</button>`}
+        ${has(k + 1) ? `<button class="btn ghost sm" data-ts="gsw" data-v="${k + 1}">下週 ›</button>` : '<span></span>'}</div>
+      <div class="toc">${d.days.map(x => { const key = `${x.w}-${x.d}`, dn = coRead().includes(key), t = (db.ls.coTitles || {})[key], cur = g && g.i === x.i;
+        return `<button class="toc-i ${dn ? 'done' : ''} ${cur ? 'cur' : ''}" data-ts="gsi" data-v="${x.i}"><span class="ls-ck">${dn ? SVG.check : ''}</span><span class="toc-n">${gsDay(x.n)}</span><span class="toc-t">${t ? esc(t) : ''}</span>${cur ? '<span class="bk-flag">今天</span>' : ''}</button>`; }).join('')}</div>`;
     done = null;
   } else if (ts.kind === 'gs') {
-    const { w, d: dd } = ts.arg, k = `${w}-${dd}`, wk = gsWeek(w), N = wk.days.length || 6;
-    title = d.title || `第${w}週${gsDay(dd)}`; sub = `共追・第${w}週・${gsDay(dd)}`;
+    const { w, d: dd } = ts.arg, k = `${w}-${dd}`, wk = gsWeek(w), gi = gsIdx(w, dd), un = uwDay(gi);
+    title = d.title || gsDay(un); sub = `共追・${uwTitle(uwOf(gi))}・${gsDay(un)}`;
     // 原文的紅字照樣標紅，其他維持原樣
     const runs = (x, i) => { const L = hlList(marks['p' + i]); if (!x.r) return hlText(x.p, L, 'p' + i); let base = 0;
       return x.r.map(([t, c]) => { const h = hlText(t, L, 'p' + i, base); base += t.length; return c === 'r' ? `<span class="gs-r">${h}</span>` : h; }).join(''); };
@@ -703,9 +728,9 @@ function renderText() {
     if (box) html += `<div class="gs-ol">${box}</div>`;
     body = (d.head.length ? `<div class="gs-head">${d.head.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '') + html + qaHtml(wk, d, dd);
     foot = `<div class="bk-nav">
-          ${dd > 1 ? `<button class="btn ghost" data-ts="gsd" data-v="${dd - 1}">‹ 前一日</button>` : '<span></span>'}
+          ${un > 1 ? `<button class="btn ghost" data-ts="gsi" data-v="${gi - 1}">‹ 前一日</button>` : '<span></span>'}
           <button class="btn ghost" data-ts="gsweek">本週</button>
-          <button class="btn" data-ts="gsnext">${coRead().includes(k) ? (dd < N ? '下一日 ›' : '已讀完 ✓') : dd < N ? '讀完・下一日 ›' : '讀完了'}</button>
+          <button class="btn" data-ts="gsnext">${coRead().includes(k) ? (un < 6 ? '下一日 ›' : '已讀完 ✓') : un < 6 ? '讀完・下一日 ›' : '讀完了'}</button>
         </div>`;
     done = null;
   } else if (ts.kind === 'bible') {
@@ -790,15 +815,15 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     return;
   }
   if (b.dataset.ts === 'lstoc') return openLSToc(ts.data && ts.data.b);
-  if (b.dataset.ts === 'gsweek') return openGsWeek(ts.arg ? ts.arg.w : ts.tw);
+  if (b.dataset.ts === 'gsweek') return openGsWeek(ts.arg ? uwOf(gsIdx(ts.arg.w, ts.arg.d)) : ts.tw);
   if (b.dataset.ts === 'gsw') return openGsWeek(+b.dataset.v);
-  if (b.dataset.ts === 'gsnow') { db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), w: +b.dataset.v }; save(); toast('已設成本週'); return renderText(); }
-  if (b.dataset.ts === 'gsd') return openGs(ts.arg ? ts.arg.w : ts.tw, +b.dataset.v);
+  if (b.dataset.ts === 'gsnow') { const i = uwStart(+b.dataset.v); db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), i }; ts.tw = 0; save(); toast('已設成本週'); return renderText(); }
+  if (b.dataset.ts === 'gsi') { const p = gsPos(+b.dataset.v); return openGs(p.w, p.d); }
   if (b.dataset.ts === 'gsnext') {
-    const { w, d } = ts.arg, k = `${w}-${d}`, N = gsWeek(w).days.length || 6;
+    const { w, d } = ts.arg, k = `${w}-${d}`, gi = gsIdx(w, d);
     if (!coRead().includes(k)) coRead().push(k);
     gsCheckin(w, d, ts.data.title); save();
-    if (d < N) return openGs(w, d + 1);
+    if (uwDay(gi) < 6) { const p = gsPos(gi + 1); return openGs(p.w, p.d); }
     toast('本週讀完了'); return renderText();
   }
   if (b.dataset.ts === 'ol') { ts.ol = !ts.ol; const y = dlg.querySelector('.rd-body').scrollTop; renderText(); dlg.querySelector('.rd-body').scrollTop = y; return; }
@@ -1041,7 +1066,7 @@ function hlCtx() {
   if (R.open && rd.data) return { dlg: R, key: hlKey(rd.data), meta: { kind: 'mr', label: `晨興・${rd.data.day === 0 ? '綱目' : dayName(rd.data.day)}`, date: rd.date, week: rd.data.week, day: rd.data.day }, redraw: renderReader };
   if (T.open && ts && ts.data && ts.view !== 'toc') {
     const d = ts.data;
-    const label = ts.kind === 'gs' ? `共追 第${ts.arg.w}週${gsDay(ts.arg.d)}・${d.title}` : ts.kind === 'bible' ? chName(ts.arg) : ts.kind === 'ls' ? `${d.book} ${d.title}` : (bk => bk.toc.length > 1 ? `${bk.title}・${bk.toc[ts.ci].t}` : bk.title)(bookFix(shelf().find(x => x.id === ts.arg)));
+    const label = ts.kind === 'gs' ? `共追・${d.title}` : ts.kind === 'bible' ? chName(ts.arg) : ts.kind === 'ls' ? `${d.book} ${d.title}` : (bk => bk.toc.length > 1 ? `${bk.title}・${bk.toc[ts.ci].t}` : bk.title)(bookFix(shelf().find(x => x.id === ts.arg)));
     return { dlg: T, key: tsKey(), meta: { kind: ts.kind === 'gs' ? 'ls' : ts.kind, label, date: today() }, redraw: () => { const y = T.querySelector('.rd-body').scrollTop; renderText(); T.querySelector('.rd-body').scrollTop = y; } };
   }
   return null;
@@ -1866,7 +1891,7 @@ view.addEventListener('click', ev => {
   if (act === 'ls-toc') return openLSToc();
   if (act === 'ls-mode') { db.ls.mode = b.dataset.v; save(); keepScroll = true; return render(); }
   if (act === 'gs-open') { const g = gsToday(); return g && openGs(g.w, g.d); }
-  if (act === 'gs-week') { const g = gsToday(); return g && openGsWeek(g.w); }
+  if (act === 'gs-week') { const g = gsToday(); return g && openGsWeek(g.k); }
   if (act === 'bk-open') return openBook(b.dataset.v);
   if (act === 'bk-toc') return openToc(b.dataset.v);
   if (act.startsWith('mr-')) {
