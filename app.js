@@ -1718,28 +1718,36 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   if (!SR) return;
   const MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const sel = 'textarea, input[type=text]:not([inputmode=numeric])';
-  let rec = null, field = null, btn = null;
-  function stop() { if (rec) { try { rec.stop(); } catch (e) {} } }
+  // Android Chrome 連續模式會把同一句送兩次，所以改成一次只聽一句、聽完自動再開
+  let rec = null, field = null, btn = null, on = false, last = '', lastT = 0;
+  function stop() { on = false; if (rec) { try { rec.abort(); } catch (e) {} } if (btn) { btn.classList.remove('on'); btn.dataset.tip = ''; } rec = null; field = null; btn = null; }
   function put(el, text) {
+    text = text.trim(); if (!text) return;
+    if (text === last && Date.now() - lastT < 4000) return;   // 保險：同一句不重複打
+    last = text; lastT = Date.now();
     const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a;
     el.value = el.value.slice(0, a) + text + el.value.slice(b);
     const p = a + text.length; try { el.setSelectionRange(p, p); } catch (e) {}
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  function start(el, b) {
-    if (rec) { const same = field === el; stop(); if (same) return; }
-    rec = new SR(); field = el; btn = b;
-    rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = true;
-    rec.onresult = ev => {
-      let fin = '', mid = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) (ev.results[i].isFinal ? (fin += ev.results[i][0].transcript) : (mid += ev.results[i][0].transcript));
-      if (fin) put(field, fin);
-      btn.dataset.tip = mid;
+  function listen() {
+    const r = new SR(); rec = r;
+    r.lang = 'zh-TW'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
+    let got = false;
+    r.onresult = ev => {
+      if (r !== rec) return;
+      const res = ev.results[ev.results.length - 1];
+      if (res.isFinal) { if (!got) { got = true; put(field, res[0].transcript); } btn.dataset.tip = ''; }
+      else btn.dataset.tip = res[0].transcript;
     };
-    rec.onerror = ev => { if (ev.error === 'not-allowed') toast('請允許使用麥克風'); else if (ev.error !== 'no-speech' && ev.error !== 'aborted') toast('語音輸入失敗'); };
-    rec.onend = () => { if (btn) { btn.classList.remove('on'); btn.dataset.tip = ''; } rec = null; field = null; btn = null; };
-    b.classList.add('on');
-    try { rec.start(); } catch (e) { b.classList.remove('on'); rec = null; }
+    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('請允許使用麥克風'); stop(); } };
+    r.onend = () => { if (r !== rec) return; if (on && field && document.contains(field)) { try { listen(); } catch (e) { stop(); } } else stop(); };
+    r.start();
+  }
+  function start(el, b) {
+    if (on) { const same = field === el; stop(); if (same) return; }
+    on = true; field = el; btn = b; b.classList.add('on');
+    try { listen(); } catch (e) { stop(); }
   }
   function add() {
     document.querySelectorAll(sel).forEach(el => {
