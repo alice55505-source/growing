@@ -9,6 +9,7 @@ const SVG = {
   notebook: '<svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M9.5 3v18M12.5 8h4M12.5 11.5h4"/></svg>',
   land: '<svg viewBox="0 0 24 24"><path d="M3 19c3-5 6-7 9-7s6 2 9 7M12 12V5M12 7c0-2 1.5-3 3.5-3-.2 2-1.5 3-3.5 3zM12 9c0-1.6-1.2-2.6-3-2.7.1 1.7 1.3 2.6 3 2.7z"/></svg>',
   speak: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
 const LOGS = [
@@ -109,6 +110,7 @@ function render() {
   const v = document.getElementById('view');
   v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : notebookView();
   if (document.getElementById('mrBody')) loadMR();
+  if (document.getElementById('landVerse')) loadLandVerse();
   if (!keepScroll) window.scrollTo(0, 0);
   keepScroll = false;
 }
@@ -529,32 +531,80 @@ function logForm(l, e, weekStart) {
 }
 
 /* 美地 */
+let landDay = null;      // 選取的日期 ymd
+let landWeek = 0;        // 與本週相差幾週
+let landEdit = null;     // 編輯中的 id
+const hhmm = t => (t || '').replace(':', '');
+function nowHHMM() { const n = new Date(); return pad(n.getHours()) + pad(n.getMinutes()); }
+function normTime(v) {
+  const d = String(v || '').replace(/\D/g, '').padStart(4, '0').slice(-4);
+  const h = Math.min(23, +d.slice(0, 2)), m = Math.min(59, +d.slice(2));
+  return pad(h) + ':' + pad(m);
+}
 function landView() {
-  const list = sortDesc(db.land).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-  const now = new Date();
-  const form = e => `<form data-form="land" ${e ? `data-id="${e.id}"` : ''}>
-    <div class="row">
-      <div><label class="f">日期</label><input type="date" name="date" value="${e ? e.date : today()}" required></div>
-      <div><label class="f">時間</label><input type="time" name="time" value="${e ? e.time : pad(now.getHours()) + ':' + pad(now.getMinutes())}" required></div>
-    </div>
-    ${nbField('word', '當下摸著', e ? e.word : '', 4)}
-    ${formBtns(!!e)}
-  </form>`;
+  if (!landDay) landDay = today();
+  const mon = mondayOf(new Date()); mon.setDate(mon.getDate() + landWeek * 7);
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setDate(d.getDate() + i); return d; });
+  if (!days.some(d => ymd(d) === landDay)) landDay = ymd(days[landWeek === 0 ? (new Date().getDay() + 6) % 7 : 0]);
+  const sel = parseYmd(landDay);
+  const list = db.land.filter(e => e.date === landDay).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   return `
-  <section class="card">
-    <div class="task-h">
-      <span class="task-ic">${SVG.land}</span>
-      <div class="task-t">美地<div class="task-sub">共 ${list.length} 筆</div></div>
-      ${adding === 'land' ? '' : '<button class="chip" data-act="nb-add" data-key="land">＋ 記錄</button>'}
+  <section class="card land-week">
+    <div class="lw-head">
+      <button class="step sm" data-act="lw-prev" aria-label="上一週">‹</button>
+      <span>${mon.getMonth() + 1}/${mon.getDate()} – ${days[6].getMonth() + 1}/${days[6].getDate()}</span>
+      <button class="step sm" data-act="lw-next" aria-label="下一週" ${landWeek >= 0 ? 'disabled' : ''}>›</button>
     </div>
-    ${adding === 'land' ? `<div class="nb-form">${form(null)}</div>` : ''}
-    ${list.map(e => isEditing('land', e.id) ? `<div class="nb-form">${form(e)}</div>` : `
-      <div class="entry">
-        <div class="meta"><span>${fmtDate(e.date)} ${esc(e.time)}</span>${actsHtml('land', e.id)}</div>
-        <div class="word res">${esc(e.word)}</div>
-      </div>`).join('')}
-    ${!list.length && adding !== 'land' ? '<div class="muted small pad0">還沒有紀錄</div>' : ''}
+    <div class="lw-days">
+      ${days.map(d => {
+        const k = ymd(d), n = db.land.filter(e => e.date === k).length;
+        return `<button data-act="lw-day" data-v="${k}" class="${k === landDay ? 'on' : ''} ${k === today() ? 'is-today' : ''}">
+          <small>${'日一二三四五六'[d.getDay()]}</small><b>${n || '·'}</b></button>`;
+      }).join('')}
+    </div>
+    <div class="lw-verse" id="landVerse">
+      <span class="lv-ic">${SVG.land}</span><span class="muted small">${dayName(sel.getDay())}經文</span>
+      <span class="lv-ref">…</span><span class="lv-n">${list.length} 則</span>
+    </div>
+  </section>
+  ${list.map(e => landEdit === e.id ? `
+    <section class="card land-item">
+      <form data-form="landq" data-id="${e.id}" class="land-q">
+        <div class="lq-time"><input type="text" name="time" value="${hhmm(e.time)}" inputmode="numeric" maxlength="4"><span class="muted small">時間點</span></div>
+        <textarea name="word" rows="4" required>${esc(e.word)}</textarea>
+        <div class="btns"><button class="btn ghost" type="button" data-act="land-cancel">取消</button><button class="btn" type="submit">儲存</button></div>
+      </form>
+    </section>` : `
+    <section class="card land-item" data-act-card="land-edit" data-id="${e.id}">
+      <div class="li-top"><span class="tbadge">${hhmm(e.time)}</span><button class="trash" data-act="del" data-key="land" data-id="${e.id}" aria-label="刪除">${SVG.trash}</button></div>
+      <div class="li-text">${esc(e.word)}</div>
+    </section>`).join('')}
+  <section class="card">
+    <form data-form="landq" class="land-q">
+      <div class="lq-time"><input type="text" name="time" value="${nowHHMM()}" inputmode="numeric" maxlength="4" aria-label="時間點"><span class="muted small">時間點（例：0650）</span></div>
+      <div class="lq-row">
+        <textarea name="word" rows="1" placeholder="寫下此刻對主話的享受與禱告…" required></textarea>
+        <button class="btn" type="submit">記一則</button>
+      </div>
+    </form>
   </section>`;
+}
+// 載入當天晨興經文（第一段經文）
+async function loadLandVerse() {
+  const box = document.getElementById('landVerse');
+  if (!box) return;
+  const date = parseYmd(landDay), at = mrAt(date);
+  const ref = box.querySelector('.lv-ref');
+  if (at.day === 0) { ref.textContent = '主日'; return; }
+  try {
+    const data = await getMR(at.week, at.day);
+    const v = blocks(data.zh, 'zh').find(b => b.kind === 'verse');
+    if (!v || !document.body.contains(box)) return;
+    const m = v.p.match(/^([^『]+?)\s*『/);
+    ref.textContent = m ? m[1].trim() : '';
+    box.insertAdjacentHTML('beforeend', `<button class="chip lv-add" data-act="land-take">收入</button>`);
+    box.dataset.verse = v.p;
+  } catch (e) { ref.textContent = ''; }
 }
 
 /* 申言稿 */
@@ -645,7 +695,7 @@ function togglePill(key) {
 
 /* ================= 事件 ================= */
 function go(tab) {
-  current = tab; editing = null; adding = null; mrOff = 0; nbWeek = 0;
+  current = tab; editing = null; adding = null; mrOff = 0; nbWeek = 0; landWeek = 0; landDay = null; landEdit = null;
   localStorage.setItem(STORE + '-tab', current);
   render();
 }
@@ -674,6 +724,13 @@ view.addEventListener('submit', ev => {
     return;
   }
   const type = form.dataset.form;
+  if (type === 'landq') {
+    const word = (f.word || '').trim();
+    if (!word) return;
+    if (form.dataset.id) { Object.assign(db.land.find(x => x.id === form.dataset.id), { time: normTime(f.time), word }); toast('已儲存'); }
+    else { db.land.push({ id: uid(), date: landDay, time: normTime(f.time), word }); toast('已記下'); }
+    landEdit = null; save(); keepScroll = true; return render();
+  }
   const key = type === 'log' ? form.dataset.key : type;
   const id = form.dataset.id;
   const t = v => (v || '').trim();
@@ -699,8 +756,18 @@ view.addEventListener('click', ev => {
   const fb = ev.target.closest('button[data-filter]');
   if (fb) { prayerFilter = fb.dataset.filter; keepScroll = true; return render(); }
   const b = ev.target.closest('button[data-act]');
+  const card = ev.target.closest('[data-act-card]');
+  if (!b && card) { landEdit = card.dataset.id; keepScroll = true; return render(); }
   if (!b) return;
   const { act, id, key } = b.dataset;
+  if (act === 'lw-day') { landDay = b.dataset.v; landEdit = null; keepScroll = true; return render(); }
+  if (act === 'lw-prev' || act === 'lw-next') { landWeek = Math.min(0, landWeek + (act === 'lw-next' ? 1 : -1)); landDay = null; landEdit = null; keepScroll = true; return render(); }
+  if (act === 'land-cancel') { landEdit = null; keepScroll = true; return render(); }
+  if (act === 'land-take') {
+    const v = document.getElementById('landVerse').dataset.verse;
+    db.land.push({ id: uid(), date: landDay, time: normTime(nowHHMM()), word: '從晨興收入：' + v });
+    save(); toast('已收入美地'); keepScroll = true; return render();
+  }
   if (act === 'mr-prev' || act === 'mr-next' || act === 'mr-today') {
     mrOff = act === 'mr-today' ? 0 : mrOff + (act === 'mr-next' ? 1 : -1);
     keepScroll = true; return render();

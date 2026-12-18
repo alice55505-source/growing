@@ -265,3 +265,30 @@ dialog.sheet[open]{animation:up .28s ease}
 .bp-stats>div{padding:12px 10px;gap:8px;min-width:0}
 .bp-stats .muted.small{white-space:nowrap;font-size:12px}
 .bp-t{white-space:nowrap}
+
+/* 美地 */
+.lw-head{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted);letter-spacing:.1em}
+.lw-days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:12px 0 4px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.lw-days button{border:0;background:none;border-radius:16px;padding:6px 0;font-family:var(--sans);cursor:pointer;color:var(--ink);display:flex;flex-direction:column;align-items:center}
+.lw-days small{font-size:12px;color:var(--muted)}
+.lw-days b{font-size:18px;font-weight:500;line-height:1.5}
+.lw-days button.is-today small{color:var(--primary);font-weight:700}
+.lw-days button.on{background:var(--primary);color:#fff}
+.lw-days button.on small{color:rgba(255,255,255,.8)}
+.lw-verse{display:flex;align-items:center;gap:8px;padding-top:12px}
+.lv-ic{color:var(--primary);display:grid}
+.lv-ic svg{width:20px;height:20px}
+.lv-ref{font-size:17px;font-weight:500;letter-spacing:.04em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-n{color:var(--primary);font-size:14px;white-space:nowrap}
+.lv-add{padding:3px 12px;font-size:13px}
+.land-item{cursor:pointer}
+.li-top{display:flex;justify-content:space-between;align-items:center}
+.tbadge{background:var(--primary-soft);color:var(--primary);font-weight:700;font-size:16px;letter-spacing:.06em;padding:3px 14px;border-radius:99px;font-variant-numeric:tabular-nums}
+.trash{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;display:grid}
+.li-text{margin-top:10px;font-size:16.5px;line-height:1.95;white-space:pre-wrap}
+.land-q .lq-time{display:flex;align-items:center;gap:12px}
+.land-q .lq-time input{width:110px;flex:none;text-align:center;font-size:20px;letter-spacing:.08em;font-variant-numeric:tabular-nums;background:#f3f6f9}
+.lq-row{display:flex;gap:10px;margin-top:12px;align-items:stretch}
+.lq-row textarea{margin:0;min-height:52px;flex:1}
+.lq-row .btn{flex:none;padding:0 20px;letter-spacing:.15em;border-radius:18px}
+.land-q>textarea{margin-top:12px}
