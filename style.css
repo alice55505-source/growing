@@ -548,3 +548,7 @@ h1 .nm{color:var(--primary);font-weight:600;margin-right:1px}
 .fav-row .fav{margin:-3px -4px -3px 4px}
 .word .fav-row+.fav-row{margin-top:6px}
 .hl-item[data-hk]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.pc-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pc-form input{width:calc(50% - 4px);box-sizing:border-box}
+.pc-form .btns{width:100%}
+.pc.pc-ed{color:var(--muted);border-style:dashed}

@@ -1,3 +1,4 @@
+const PCATS_DEF = ['自己', '家人', '朋友', '聖徒', '小羊', '召會', '全台'];
 /* ================= 設定 ================= */
 const SVG = {
   today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
@@ -30,8 +31,9 @@ if (!TABS.some(t => t.key === current)) current = 'today';
 let editing = null;            // { key, id }
 let prayerFilter = 'wait';
 // 代禱分類：週一自己…主日全台，每天輪一類
-const PCATS = ['自己', '家人', '朋友', '聖徒', '小羊', '召會', '全台'];
-const dayCat = (d = new Date()) => PCATS[(d.getDay() + 6) % 7];
+const pcats = () => (db.pcats && db.pcats.length ? db.pcats : PCATS_DEF);   // 代禱分類，可自己編輯
+const dayCat = (d = new Date()) => pcats()[((d.getDay() + 6) % 7) % pcats().length];   // 週一起輪流
+let pcEdit = false;    // 正在編輯分類
 let prCat = null;      // 代禱頁目前看的分類（null＝全部）
 let tdCat = null;      // 今日卡片暫時切換的分類
 let prEdit = null;     // 編輯中的代禱事項 id
@@ -53,7 +55,8 @@ function withDefaults(d) {
   delete d.mr.day;
   for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.prayDone || typeof d.prayDone !== 'object') d.prayDone = {};   // { 日期: [分類] }
-  (d.prayer || []).forEach(x => { if (!x.cat) x.cat = '自己'; });
+  if (!Array.isArray(d.pcats) || !d.pcats.length) d.pcats = PCATS_DEF.slice();
+  (d.prayer || []).forEach(x => { if (!x.cat) x.cat = d.pcats[0]; });
   if (!d.hl || typeof d.hl !== 'object') d.hl = {};
   if (!d.rnote || typeof d.rnote !== 'object') d.rnote = {};
   if (!d.fav || typeof d.fav !== 'object') d.fav = {};
@@ -192,7 +195,7 @@ function prayCard() {
       <div class="task-t">代禱${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">今天：${dayCat()}${n ? `・已代禱 ${n} 項` : ''}</div></div>
       <button class="status" data-act="toggle" data-key="pray" aria-label="打卡">${on ? SVG.check : ''}</button>
     </div>
-    <div class="pc-row">${PCATS.map(x => `<button class="pc ${x === c ? 'on' : ''} ${x === dayCat() ? 'today' : ''}" data-act="td-cat" data-v="${x}">${x}</button>`).join('')}</div>
+    <div class="pc-row">${pcats().map(x => `<button class="pc ${x === c ? 'on' : ''} ${x === dayCat() ? 'today' : ''}" data-act="td-cat" data-v="${x}">${x}</button>`).join('')}</div>
     <div class="td-pr">${list.map(x => `<div class="td-pr-i ${prayedToday(x) ? 'ok' : ''}">${prHeart(x)}<span>${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>`).join('') || `<div class="muted small">「${c}」還沒有代禱事項，到代禱頁加入</div>`}</div>
   </section>`;
 }
@@ -1637,7 +1640,7 @@ function prayerView() {
   const item = x => prEdit === x.id ? `
     <form class="pr-item pr-edit" data-form="predit" data-id="${x.id}">
       <div class="pr-main">
-        <div class="pc-row sm">${PCATS.map(c => `<label class="pc"><input type="radio" name="cat" value="${c}" ${c === x.cat ? 'checked' : ''} hidden>${c}</label>`).join('')}</div>
+        <div class="pc-row sm">${pcats().map(c => `<label class="pc"><input type="radio" name="cat" value="${c}" ${c === x.cat ? 'checked' : ''} hidden>${c}</label>`).join('')}</div>
         <textarea name="content" rows="2" required>${esc(text(x))}</textarea>
         <div class="btns"><button class="btn ghost" type="button" data-act="pr-edit-x">取消</button><button class="btn" type="submit">儲存</button></div>
       </div>
@@ -1657,7 +1660,16 @@ function prayerView() {
   const addCat = prCat || dayCat();
   return `
   <h2 class="page-t">代禱</h2>
-  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${PCATS.map(c => `<button class="pc ${c === prCat ? 'on' : ''}" data-act="pr-cat" data-v="${c}">${c}<small>${db.prayer.filter(x => x.cat === c).length || ''}</small></button>`).join('')}</div>
+  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${pcats().map(c => `<button class="pc ${c === prCat ? 'on' : ''}" data-act="pr-cat" data-v="${esc(c)}">${esc(c)}<small>${db.prayer.filter(x => x.cat === c).length || ''}</small></button>`).join('')}<button class="pc pc-ed" data-act="pc-edit" aria-label="編輯分類">✎ 編輯</button></div>
+  ${pcEdit ? `
+  <section class="card">
+    <div class="lbl">編輯分類<span class="muted small">　清空就是刪除，週一起每天輪一個</span></div>
+    <form data-form="pcats" class="pc-form">
+      ${pcats().map((c, i) => `<input type="text" name="c${i}" value="${esc(c)}" maxlength="8" data-nomic>`).join('')}
+      <input type="text" name="cnew" placeholder="＋ 新增分類" maxlength="8" data-nomic>
+      <div class="btns"><button class="btn ghost" type="button" data-act="pc-reset">恢復預設</button><button class="btn ghost" type="button" data-act="pc-edit">取消</button><button class="btn" type="submit">儲存</button></div>
+    </form>
+  </section>` : ''}
   <section class="card">
     <form data-form="prayq" class="lq-row">
       <input type="hidden" name="cat" value="${addCat}">
@@ -1726,12 +1738,22 @@ view.addEventListener('submit', ev => {
   const type = form.dataset.form;
   if (type === 'predit') {
     const x = db.prayer.find(p => p.id === form.dataset.id), content = (f.content || '').trim();
-    if (x && content) { x.content = content; x.who = ''; if (PCATS.includes(f.cat)) x.cat = f.cat; save(); toast('已儲存'); }
+    if (x && content) { x.content = content; x.who = ''; if (pcats().includes(f.cat)) x.cat = f.cat; save(); toast('已儲存'); }
     prEdit = null; keepScroll = true; return render();
+  }
+  if (type === 'pcats') {
+    // 改名：該分類的事項跟著改；刪除：事項移到第一個分類
+    const old = pcats().slice(), next = [], ren = {};
+    old.forEach((c, i) => { const v = (f['c' + i] || '').trim(); if (v && !next.includes(v)) { next.push(v); ren[c] = v; } });
+    const nv = (f.cnew || '').trim(); if (nv && !next.includes(nv)) next.push(nv);
+    if (!next.length) return toast('至少要一個分類');
+    db.prayer.forEach(x => { x.cat = ren[x.cat] || next[0]; });
+    db.pcats = next; if (prCat && !next.includes(prCat)) prCat = ren[prCat] || null;
+    tdCat = null; pcEdit = false; save(); toast('已儲存分類'); keepScroll = true; return render();
   }
   if (type === 'prayq') {
     const content = (f.content || '').trim(); if (!content) return;
-    db.prayer.push({ id: uid(), date: today(), who: '', content, result: '', answered: false, cat: PCATS.includes(f.cat) ? f.cat : dayCat() });
+    db.prayer.push({ id: uid(), date: today(), who: '', content, result: '', answered: false, cat: pcats().includes(f.cat) ? f.cat : dayCat() });
     save(); keepScroll = true; render();
     const t = document.querySelector('form[data-form=prayq] textarea'); if (t) t.focus();
     return;
@@ -1853,6 +1875,12 @@ view.addEventListener('click', ev => {
   if (act === 'toggle' && key === 'land') { const c = document.getElementById('landCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const t = c.querySelector('form.land-q:last-of-type textarea'); if (t) t.focus({ preventScroll: true }); } return; }
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
   if (act === 'td-cat') { tdCat = b.dataset.v === dayCat() ? null : b.dataset.v; keepScroll = true; return render(); }
+  if (act === 'pc-edit') { pcEdit = !pcEdit; keepScroll = true; return render(); }
+  if (act === 'pc-reset') {
+    if (!confirm('恢復成預設的七個分類？不在預設裡的事項會移到「自己」。')) return;
+    db.prayer.forEach(x => { if (!PCATS_DEF.includes(x.cat)) x.cat = PCATS_DEF[0]; });
+    db.pcats = PCATS_DEF.slice(); prCat = null; tdCat = null; pcEdit = false; save(); keepScroll = true; return render();
+  }
   if (act === 'pr-cat') { prCat = b.dataset.v || null; prEdit = null; keepScroll = true; return render(); }
   if (act === 'pr-edit-x') { prEdit = null; keepScroll = true; return render(); }
   if (act === 'pr-did') { const x = db.prayer.find(p => p.id === b.dataset.id); if (x) prayItem(x); keepScroll = true; return render(); }
@@ -1956,7 +1984,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return;
   const MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-  const sel = 'textarea, input[type=text]:not([inputmode=numeric])';
+  const sel = 'textarea, input[type=text]:not([inputmode=numeric]):not([data-nomic])';
   // Android Chrome 連續模式會把同一句送兩次，所以改成一次只聽一句、聽完自動再開
   let rec = null, field = null, btn = null, on = false, last = '', lastT = 0;
   function stop() { on = false; if (rec) { try { rec.abort(); } catch (e) {} } if (btn) { btn.classList.remove('on'); btn.dataset.tip = ''; } rec = null; field = null; btn = null; }
