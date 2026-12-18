@@ -411,3 +411,10 @@ select.ls-book{margin-bottom:12px}
 .pr-note{margin-top:6px}
 form[data-form=prayq].lq-row{margin-top:0}
 .pr-acts{flex:none;display:flex;align-items:center;gap:6px}
+/* 生命讀經 共追／自己讀 */
+.seg.ls-mode{margin-top:12px}
+.gs-sub{display:block;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.bk-row b:has(.gs-sub){white-space:normal}
+.gs-head{font-size:13px;color:var(--muted,#7a8794);text-align:center;margin:4px 0 12px;line-height:1.7}
+.rd-body h4.gs-sec{font-size:15px;color:#fff;background:var(--primary);display:inline-block;padding:3px 12px;border-radius:99px;margin:18px 0 8px}
+.gs-wk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 12px}

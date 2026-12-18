@@ -427,17 +427,91 @@ const lsName = b => BOOKS[b - 1][0];
 function lifeCard() {
   const e = todayEntry('lifestudy');
   const s = streak('lifestudy');
+  const co = db.ls.mode === 'co';
   const { b, m } = db.ls, t = db.ls.titles[`${b}_${m}`];
   const started = lsRead().length || db.ls.at != null;
+  let row;
+  if (co) {
+    const g = gsToday();
+    if (!g) { if (!gsLoading) loadGsWeeks(); row = `<div class="bk-row muted small">${gsErr ? esc(gsErr) : '載入共追進度…'}</div>`; }
+    else {
+      const k = `${g.w}-${g.d}`, title = (db.ls.coTitles || {})[k];
+      row = `<div class="bk-row"><b>第${g.w}週・${gsDay(g.d)}${title ? `<span class="muted small gs-sub">${esc(title)}</span>` : ''}</b><span class="bk-chips"><button class="chip ghost" data-act="gs-week">本週</button><button class="chip" data-act="gs-open">${coRead().includes(k) ? '再讀' : '讀今天'}</button></span></div>`;
+    }
+  } else row = `<div class="bk-row"><b>${t ? esc(t) : `第${zhNum(m)}篇`}</b><span class="bk-chips"><button class="chip ghost" data-act="ls-toc">目錄</button><button class="chip" data-act="ls-open">${started ? '繼續讀' : '開始讀'}</button></span></div>`;
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.lifestudy}</span>
-      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${esc(lsName(b))}生命讀經</div></div>
+      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${co ? '共追・' + (gsToday() ? esc(gsToday().t) : '') : esc(lsName(b)) + '生命讀經'}</div></div>
       <button class="status" data-act="toggle" data-key="lifestudy" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
-    <div class="bk-row"><b>${t ? esc(t) : `第${zhNum(m)}篇`}</b><span class="bk-chips"><button class="chip ghost" data-act="ls-toc">目錄</button><button class="chip" data-act="ls-open">${started ? '繼續讀' : '開始讀'}</button></span></div>
+    <div class="seg ls-mode"><button class="${co ? 'on' : ''}" data-act="ls-mode" data-v="co">共追</button><button class="${co ? '' : 'on'}" data-act="ls-mode" data-v="self">自己讀</button></div>
+    ${row}
   </section>`;
+}
+
+/* ---------- 生命讀經・共追（花東眾召會每日生命讀經追求） ---------- */
+const gsDay = d => '第' + '一二三四五六'[d - 1] + '日';
+const coRead = () => db.ls.coRead || (db.ls.coRead = []);
+let gsWeeks = null, gsLoading = false, gsErr = '';
+function loadGsWeeks(force) {
+  const c = JSON.parse(localStorage.getItem(STORE + '-gs') || 'null');
+  if (c && !force) { gsWeeks = c.weeks; if (Date.now() - c.t < 3 * 3600e3) return Promise.resolve(gsWeeks); }
+  gsLoading = true;
+  return fetch('api/gs').then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || '讀取失敗'); return d; }))
+    .then(d => { gsWeeks = d.weeks; gsErr = ''; try { localStorage.setItem(STORE + '-gs', JSON.stringify({ t: Date.now(), weeks: d.weeks })); } catch (e) {} })
+    .catch(e => { if (!gsWeeks) gsErr = navigator.onLine ? e.message : '離線中，無法載入共追進度'; })
+    .finally(() => { gsLoading = false; if (current === 'today' && !document.querySelector('dialog[open]')) { keepScroll = true; render(); } })
+    .then(() => gsWeeks);
+}
+// 今天：從「2026/12/14 那週＝第138週（以弗所書32～33篇）」起，每過一週＋1；週一~週六 → 第一~六日，主日 → 第六日
+const coAnchor = () => db.ls.coAnchor || { mon: '2026-12-14', w: 138 };
+function gsToday() {
+  if (!gsWeeks) { const c = JSON.parse(localStorage.getItem(STORE + '-gs') || 'null'); if (c) gsWeeks = c.weeks; }
+  if (!gsWeeks) return null;
+  const A = coAnchor(), n = A.w + Math.round((mondayOf(new Date()) - parseYmd(A.mon)) / (7 * 864e5));
+  const w = gsWeek(n) || gsWeeks[gsWeeks.length - 1];
+  const wd = new Date().getDay();
+  return { ...w, d: wd === 0 ? 6 : wd };
+}
+const gsWeek = n => gsWeeks && gsWeeks.find(x => x.w === n);
+async function gsDays(w) {
+  if (w.days.length) return w.days;
+  const d = await getJSON('api/gs?w=' + encodeURIComponent(w.u), 'gsw' + w.w);
+  w.days = d.days; return d.days;
+}
+async function openGsWeek(n) {
+  ts = { kind: 'gs', view: 'toc', tw: n, data: null };
+  const dlg = document.getElementById('textSheet');
+  if (!dlg.open) dlg.showModal();
+  dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">共追進度</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
+  try {
+    if (!gsWeeks) await loadGsWeeks();
+    const w = gsWeek(n) || gsToday(); ts.tw = w.w;
+    ts.data = { days: await gsDays(w) };
+  } catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; return; }
+  renderText();
+}
+async function openGs(w, d) {
+  const dlg = document.getElementById('textSheet');
+  dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"></div>`;
+  if (!dlg.open) dlg.showModal();
+  let day;
+  try { if (!gsWeeks) await loadGsWeeks(); const wk = gsWeek(w); day = wk && (await gsDays(wk)).find(x => x.d === d); }
+  catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; return; }
+  if (!day) return openGsWeek(w);
+  ts = { kind: 'gs', arg: { w, d, u: day.u } };
+  getJSON('api/gs?u=' + encodeURIComponent(day.u), `gs${w}-${d}`).then(x => {
+    const tt = db.ls.coTitles || (db.ls.coTitles = {});
+    if (tt[`${w}-${d}`] !== x.title) { tt[`${w}-${d}`] = x.title; save(); }
+    ts.data = x; renderText();
+  }).catch(e => { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; });
+}
+function gsCheckin(w, d, title) {
+  const progress = `共追 第${w}週${gsDay(d)} ${title || ''}`.trim();
+  const e = todayEntry('lifestudy');
+  if (e) e.progress = progress; else { db.lifestudy.push({ id: uid(), date: today(), progress, word: '' }); toast('打卡完成'); }
 }
 async function getJSON(url, cacheKey) {
   const c = JSON.parse(localStorage.getItem(STORE + '-txt') || '{}');
@@ -486,7 +560,29 @@ function renderText() {
   const d = ts.data;
   let title, sub, body, done;
   const marks = (db.hl[tsKey()] || {}).items || {};
-  if (ts.kind === 'bible') {
+  if (ts.kind === 'gs' && ts.view === 'toc') {
+    const w = gsWeek(ts.tw);
+    title = w.t; sub = `共追・第${w.w}週`;
+    const g0 = gsToday(), isNow = g0 && g0.w === w.w;
+    body = `<div class="gs-wk">${gsWeek(w.w - 1) ? `<button class="btn ghost sm" data-ts="gsw" data-v="${w.w - 1}">‹ 上週</button>` : '<span></span>'}
+        ${isNow ? '<span class="muted small">這是本週</span>' : `<button class="btn ghost sm" data-ts="gsnow" data-v="${w.w}">設成本週</button>`}
+        ${gsWeek(w.w + 1) ? `<button class="btn ghost sm" data-ts="gsw" data-v="${w.w + 1}">下週 ›</button>` : '<span></span>'}</div>
+      <div class="toc">${d.days.map(x => { const k = `${w.w}-${x.d}`, dn = coRead().includes(k), t = (db.ls.coTitles || {})[k], g = gsToday(), cur = g && g.w === w.w && g.d === x.d;
+        return `<button class="toc-i ${dn ? 'done' : ''} ${cur ? 'cur' : ''}" data-ts="gsd" data-v="${x.d}"><span class="ls-ck">${dn ? SVG.check : ''}</span><span class="toc-n">${gsDay(x.d)}</span><span class="toc-t">${t ? esc(t) : ''}</span>${cur ? '<span class="bk-flag">今天</span>' : ''}</button>`; }).join('')}</div>`;
+    done = null;
+  } else if (ts.kind === 'gs') {
+    const { w, d: dd } = ts.arg, k = `${w}-${dd}`, wk = gsWeek(w), N = wk.days.length || 6;
+    title = d.title || `第${w}週${gsDay(dd)}`; sub = `共追・第${w}週・${gsDay(dd)}`;
+    body = (d.head.length ? `<div class="gs-head">${d.head.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '')
+      + d.blocks.map((x, i) => x.h ? `<h4 class="${x.lv === 1 ? 'gs-sec' : 'bk-h'}" id="bp-${i}">${esc(x.h)}</h4>`
+        : `<div class="para bk-p ${/^當日讀經/.test(x.p) ? 'meta' : ''}" id="bp-${i}" data-pid="p${i}"><span class="tx">${hlText(x.p, hlList(marks['p' + i]), 'p' + i)}</span></div>`).join('')
+      + `<div class="bk-nav">
+          ${dd > 1 ? `<button class="btn ghost" data-ts="gsd" data-v="${dd - 1}">‹ 前一日</button>` : '<span></span>'}
+          <button class="btn ghost" data-ts="gsweek">本週</button>
+          <button class="btn" data-ts="gsnext">${coRead().includes(k) ? (dd < N ? '下一日 ›' : '已讀完 ✓') : dd < N ? '讀完・下一日 ›' : '讀完了'}</button>
+        </div>`;
+    done = null;
+  } else if (ts.kind === 'bible') {
     title = chName(ts.arg); sub = '聖經恢復本';
     body = `<div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
       if (typeof x === 'string') { const h = hlText(x, L, 'v' + vi, base); base += x.length; return h; }
@@ -533,14 +629,14 @@ function renderText() {
     done = null;
   }
   // 綱目：這篇的小標題（點了跳過去）＋全書目錄
-  const hasOl = ts.view !== 'toc' && (ts.kind === 'book' || ts.kind === 'ls');
+  const hasOl = ts.view !== 'toc' && (ts.kind === 'book' || ts.kind === 'ls' || ts.kind === 'gs');
   let ol = '';
   if (hasOl && ts.ol) {
     const heads = ts.kind === 'book' ? d.paras.map((p, i) => isHead(p) ? [i, unHead(p)] : null).filter(Boolean)
       : d.blocks.map((x, i) => x.h ? [i, x.h, x.lv] : null).filter(Boolean);
-    const multi = ts.kind === 'ls' || bookFix(shelf().find(x => x.id === ts.arg)).toc.length > 1;
+    const multi = ts.kind === 'ls' || ts.kind === 'gs' || bookFix(shelf().find(x => x.id === ts.arg)).toc.length > 1;
     ol = `<div class="ol-pop">${heads.map(([i, h, lv]) => `<button class="ol-i lv${lv || 1}" data-ts="jump" data-v="${i}">${esc(h)}</button>`).join('') || '<div class="muted small">這篇沒有小標題</div>'}
-      ${multi ? `<button class="btn ghost ol-toc" data-ts="${ts.kind === 'ls' ? 'lstoc' : 'toc'}">全書目錄</button>` : ''}</div>`;
+      ${multi ? `<button class="btn ghost ol-toc" data-ts="${ts.kind === 'gs' ? 'gsweek' : ts.kind === 'ls' ? 'lstoc' : 'toc'}">${ts.kind === 'gs' ? '本週目錄' : '全書目錄'}</button>` : ''}</div>`;
   }
   dlg.innerHTML = `
   <div class="rd-head"><div class="grab"></div>
@@ -568,6 +664,17 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     return;
   }
   if (b.dataset.ts === 'lstoc') return openLSToc(ts.data && ts.data.b);
+  if (b.dataset.ts === 'gsweek') return openGsWeek(ts.arg ? ts.arg.w : ts.tw);
+  if (b.dataset.ts === 'gsw') return openGsWeek(+b.dataset.v);
+  if (b.dataset.ts === 'gsnow') { db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), w: +b.dataset.v }; save(); toast('已設成本週'); return renderText(); }
+  if (b.dataset.ts === 'gsd') return openGs(ts.arg ? ts.arg.w : ts.tw, +b.dataset.v);
+  if (b.dataset.ts === 'gsnext') {
+    const { w, d } = ts.arg, k = `${w}-${d}`, N = gsWeek(w).days.length || 6;
+    if (!coRead().includes(k)) coRead().push(k);
+    gsCheckin(w, d, ts.data.title); save();
+    if (d < N) return openGs(w, d + 1);
+    toast('本週讀完了'); return renderText();
+  }
   if (b.dataset.ts === 'ol') { ts.ol = !ts.ol; const y = dlg.querySelector('.rd-body').scrollTop; renderText(); dlg.querySelector('.rd-body').scrollTop = y; return; }
   if (b.dataset.ts === 'jump') {
     const i = b.dataset.v; ts.ol = false; const y = dlg.querySelector('.rd-body').scrollTop; renderText();
@@ -801,15 +908,15 @@ function tsKey() {
   const d = ts && ts.data;
   if (!d) return '';
   if (ts.view === 'toc') return '';
-  return ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : bookHlKey(ts.arg, ts.ci);
+  return ts.kind === 'gs' ? `gs|${ts.arg.w}|${ts.arg.d}` : ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : bookHlKey(ts.arg, ts.ci);
 }
 function hlCtx() {
   const R = document.getElementById('reader'), T = document.getElementById('textSheet');
   if (R.open && rd.data) return { dlg: R, key: hlKey(rd.data), meta: { kind: 'mr', label: `晨興・${rd.data.day === 0 ? '綱目' : dayName(rd.data.day)}`, date: rd.date, week: rd.data.week, day: rd.data.day }, redraw: renderReader };
   if (T.open && ts && ts.data && ts.view !== 'toc') {
     const d = ts.data;
-    const label = ts.kind === 'bible' ? chName(ts.arg) : ts.kind === 'ls' ? `${d.book} ${d.title}` : (bk => bk.toc.length > 1 ? `${bk.title}・${bk.toc[ts.ci].t}` : bk.title)(bookFix(shelf().find(x => x.id === ts.arg)));
-    return { dlg: T, key: tsKey(), meta: { kind: ts.kind, label, date: today() }, redraw: () => { const y = T.querySelector('.rd-body').scrollTop; renderText(); T.querySelector('.rd-body').scrollTop = y; } };
+    const label = ts.kind === 'gs' ? `共追 第${ts.arg.w}週${gsDay(ts.arg.d)}・${d.title}` : ts.kind === 'bible' ? chName(ts.arg) : ts.kind === 'ls' ? `${d.book} ${d.title}` : (bk => bk.toc.length > 1 ? `${bk.title}・${bk.toc[ts.ci].t}` : bk.title)(bookFix(shelf().find(x => x.id === ts.arg)));
+    return { dlg: T, key: tsKey(), meta: { kind: ts.kind === 'gs' ? 'ls' : ts.kind, label, date: today() }, redraw: () => { const y = T.querySelector('.rd-body').scrollTop; renderText(); T.querySelector('.rd-body').scrollTop = y; } };
   }
   return null;
 }
@@ -1284,24 +1391,30 @@ const PROPH = [
   ['burden', '啟示與負擔', 3], ['exp', '經歷與應用', 3],
 ];
 function prophecyView() {
-  const list = sortDesc(db.prophecy);
+  // 一週只有一篇：本週那篇直接可寫，以前的往下列
+  const mon = ymd(mondayOf(new Date())), sun = ymd(new Date(mondayOf(new Date()).getTime() + 6 * 864e5));
+  const cur = db.prophecy.find(e => e.date >= mon && e.date <= sun);
+  const past = sortDesc(db.prophecy.filter(e => e !== cur));
   const form = e => `<form data-form="prophecy" ${e ? `data-id="${e.id}"` : ''}>
-    <label class="f">日期</label><input type="date" name="date" value="${e ? e.date : today()}" required>
+    <input type="hidden" name="date" value="${e ? e.date : today()}">
     ${PROPH.map(([k, n, r]) => k === 'topic'
       ? `<label class="f">${n}</label><input type="text" name="topic" value="${esc(e ? e.topic : '')}" required>`
       : nbField(k, n, e ? e[k] : '', r)).join('')}
-    ${formBtns(!!e)}
+    <div class="btns">${e ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}<button class="btn" type="submit">儲存</button></div>
   </form>`;
+  const show = e => `${PROPH.slice(1).map(([k, n]) => e[k] ? `<div class="lbl">${n}</div><div class="word">${esc(e[k])}</div>` : '').join('')}`;
   return `
-  ${adding === 'prophecy' ? `<section class="card"><div class="card-t">新增申言稿</div>${form(null)}</section>`
-    : `<button class="btn add-big" data-act="nb-add" data-key="prophecy">＋ 寫申言稿</button>`}
-  ${list.map(e => isEditing('prophecy', e.id) ? `<section class="card">${form(e)}</section>` : `
+  <section class="card">
+    <div class="card-t">本週申言稿 <span class="muted small">${fmtDate(mon)} – ${fmtDate(sun)}</span></div>
+    ${!cur ? form(null) : isEditing('prophecy', cur.id) ? form(cur)
+      : `<div class="proph-t">${esc(cur.topic)}</div>${show(cur)}<div class="proph-acts">${actsHtml('prophecy', cur.id)}</div>`}
+  </section>
+  ${past.map(e => isEditing('prophecy', e.id) ? `<section class="card">${form(e)}</section>` : `
     <details class="card proph">
-      <summary><span class="muted small">${fmtDate(e.date)}</span><div class="proph-t">${esc(e.topic)}</div></summary>
-      ${PROPH.slice(1).map(([k, n]) => e[k] ? `<div class="lbl">${n}</div><div class="word">${esc(e[k])}</div>` : '').join('')}
+      <summary><span class="muted small">${fmtDate(e.date)} 那週</span><div class="proph-t">${esc(e.topic)}</div></summary>
+      ${show(e)}
       <div class="proph-acts">${actsHtml('prophecy', e.id)}</div>
-    </details>`).join('')}
-  ${!list.length && adding !== 'prophecy' ? '<div class="muted small center pad">還沒有申言稿</div>' : ''}`;
+    </details>`).join('')}`;
 }
 
 /* ---------- 代禱 ---------- */
@@ -1419,7 +1532,7 @@ view.addEventListener('submit', ev => {
     toast('已儲存');
   } else {
     db[key].push({ id: uid(), ...rec });
-    toast(type === 'log' && current === 'today' ? '打卡完成' : '已新增');
+    toast(type === 'log' && current === 'today' ? '打卡完成' : type === 'prophecy' ? '已儲存' : '已新增');
   }
   adding = null;
   editing = null; save(); keepScroll = true; render();
@@ -1459,6 +1572,9 @@ view.addEventListener('click', ev => {
   if (act === 'ch-open') return openText('bible', +b.dataset.v);
   if (act === 'ls-open') return openLS(db.ls.b, db.ls.m);
   if (act === 'ls-toc') return openLSToc();
+  if (act === 'ls-mode') { db.ls.mode = b.dataset.v; save(); keepScroll = true; return render(); }
+  if (act === 'gs-open') { const g = gsToday(); return g && openGs(g.w, g.d); }
+  if (act === 'gs-week') { const g = gsToday(); return g && openGsWeek(g.w); }
   if (act === 'bk-open') return openBook(b.dataset.v);
   if (act === 'bk-toc') return openToc(b.dataset.v);
   if (act.startsWith('mr-')) {
