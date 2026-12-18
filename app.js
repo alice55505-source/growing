@@ -11,7 +11,7 @@ const SVG = {
 const LOGS = [
   { key: 'morning',   name: '晨興',     ph: '' },
   { key: 'bible',     name: '讀經',     ph: '例：創世記 1-3 章', url: 'https://recoveryversion.com.tw/', urlName: '恢復本聖經' },
-  { key: 'lifestudy', name: '生命讀經', ph: '例：創世記生命讀經 第 5 篇' },
+  { key: 'lifestudy', name: '生命讀經', ph: '例：創世記生命讀經 第 5 篇', url: 'https://line.twgbr.org/life-study/', urlName: '生命讀經網站' },
   { key: 'books',     name: '書報',     ph: '例：○○○ 第 2 章' },
 ];
 const TABS = [{ key: 'today', name: '今日' }, ...LOGS, { key: 'prayer', name: '代禱' }];
@@ -158,7 +158,7 @@ function taskCard(l) {
     <div class="task-h">
       <span class="task-ic">${SVG[l.key]}</span>
       <div class="task-t">${l.name}${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${sub}</div></div>
-      ${l.url ? `<a class="chip" href="${l.url}" target="_blank" rel="noopener">讀經 ›</a>` : ''}
+      ${l.url ? `<a class="chip" href="${l.url}" target="_blank" rel="noopener">閱讀 ›</a>` : ''}
       <span class="status">${e ? SVG.check : ''}</span>
     </div>
     ${isMR && !e ? mrReader() : ''}
