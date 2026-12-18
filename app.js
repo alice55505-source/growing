@@ -2042,38 +2042,38 @@ document.getElementById('nameForm').addEventListener('submit', e => {
 /* ---------- 使用說明：在畫面上框出位置和按鈕，一步一步講 ---------- */
 // [分頁, 要框的元素, 標題, 說明]；找不到的元素（例如沒用共追）自動跳過
 const TOUR = [
-  ['today', '.pills', '今日打卡', '今天要做的項目。完成會變色，也可以直接點來打卡。'],
-  ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。'],
-  ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。'],
-  ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。'],
-  ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。'],
-  ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。'],
-  ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。'],
-  ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。'],
-  ['today', '.ls-mode', '生命讀經：選讀法', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。'],
-  ['today', '.co-set', '共追：先設定進度', '點「設定共追進度」，選書卷、輸入本週從第幾篇開始，按儲存。共追兩篇分 6 天（一篇 3 天），之後每週自動往下兩篇。'],
-  ['today', '[data-act=gs-open]', '共追：閱讀', '「本週」看這週 6 天的目錄；「讀今天」打開今天的內容，讀完按「讀完・下一日」就打卡。'],
-  ['today:self', '[data-act=ls-toc]', '自己讀：選篇', '從目錄選卷、選篇。'],
-  ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '打開上次讀到的那篇，自動跳到上次讀到的段落。'],
-  ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次按「繼續讀」直接跳回這裡。書報也一樣。'],
-  ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀；一樣點段落按「📍 讀到這裡」記住讀到哪。'],
-  ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。'],
-  ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。右邊的麥克風可以用講的。'],
-  ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項（以下是示範內容）。'],
-  ['prayer', '.pc-ed', '編輯分類', '分類可以改名、刪除、新增。'],
-  ['prayer', '.pr-item.ok .pr-ht || .pr-item .pr-ht', '禱告一次按一下', '每為這項禱告一次就按一下愛心，數字是總次數；今天禱告過會變實心。按錯了長按減一次。'],
-  ['prayer', '.pr-item .pr-t', '修改事項', '點事項文字可以修改內容、換分類。'],
-  ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。'],
-  ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。'],
-  ['notebook', '.hl-item', '劃記', '這週在閱讀頁劃的句子都會在這裡。長按一句可以刪除那筆劃記。'],
-  ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。'],
-  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著，一句一句列出來，也可以各自按愛心。'],
-  ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。'],
-  ['notebook:year', '.yr-tmpl > summary', '思考範本', '點開有 7 題範本，一題一題回答，幫助整理這一年。'],
-  ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。'],
-  ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、資料備份都在這裡。資料只在這支手機，記得備份。說明也可以從這裡再看。'],
+  ['today', '.pills', '今日打卡', '今天要做的項目。完成會變色，也可以直接點來打卡。', '今日打卡'],
+  ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
+  ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
+  ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
+  ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
+  ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
+  ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
+  ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
+  ['today', '.ls-mode', '生命讀經：選讀法', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。', '生命讀經'],
+  ['today', '.co-set', '共追：先設定進度', '點「設定共追進度」，選書卷、輸入本週從第幾篇開始，按儲存。共追兩篇分 6 天（一篇 3 天），之後每週自動往下兩篇。', '生命讀經'],
+  ['today', '[data-act=gs-open]', '共追：閱讀', '「本週」看這週 6 天的目錄；「讀今天」打開今天的內容，讀完按「讀完・下一日」就打卡。', '生命讀經'],
+  ['today:self', '[data-act=ls-toc]', '自己讀：選篇', '從目錄選卷、選篇。', '生命讀經'],
+  ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
+  ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次按「繼續讀」直接跳回這裡。書報也一樣。', '生命讀經'],
+  ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀；一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報'],
+  ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
+  ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。右邊的麥克風可以用講的。', '代禱'],
+  ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項（以下是示範內容）。', '代禱'],
+  ['prayer', '.pc-ed', '編輯分類', '分類可以改名、刪除、新增。', '代禱'],
+  ['prayer', '.pr-item.ok .pr-ht || .pr-item .pr-ht', '禱告一次按一下', '每為這項禱告一次就按一下愛心，數字是總次數；今天禱告過會變實心。按錯了長按減一次。', '代禱'],
+  ['prayer', '.pr-item .pr-t', '修改事項', '點事項文字可以修改內容、換分類。', '代禱'],
+  ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
+  ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
+  ['notebook', '.hl-item', '劃記', '這週在閱讀頁劃的句子都會在這裡。長按一句可以刪除那筆劃記。', '簿本'],
+  ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
+  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著，一句一句列出來，也可以各自按愛心。', '簿本'],
+  ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。', '簿本'],
+  ['notebook:year', '.yr-tmpl > summary', '思考範本', '點開有 7 題範本，一題一題回答，幫助整理這一年。', '簿本'],
+  ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。', '簿本'],
+  ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、資料備份都在這裡。資料只在這支手機，記得備份。說明也可以從這裡再看。', '設定'],
 ];
-let tourAt = -1, tourEl = null, tourOpened = null;
+let tourAt = -1, tourEl = null, tourOpened = null, tourLo = 0, tourHi = TOUR.length - 1;   // 這次要跑的範圍（分類）
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -2114,7 +2114,7 @@ async function tourGo(i, dir = 1) {
     const rdDlg = document.getElementById('reader'), txDlg = document.getElementById('textSheet');
     demoOn();
     if (tourOpened) { tourOpened.open = false; tourOpened = null; }
-    while (i >= 0 && i < TOUR.length) {
+    while (i >= tourLo && i <= tourHi) {
       const [tab, sel] = TOUR[i];
       const [tb, sec] = tab.split(':');
       let el = null;
@@ -2141,14 +2141,15 @@ async function tourGo(i, dir = 1) {
       if (el) { tourAt = i; tourEl = el; if (el.tagName === 'DETAILS' && !el.open) { el.open = true; tourOpened = el; } break; }
       i += dir;
     }
-    if (i < 0 || i >= TOUR.length) return tourEnd();
+    if (i < tourLo || i > tourHi) return tourEnd();
     const o = tourBox(), host = rdDlg.open ? rdDlg : txDlg.open ? txDlg : document.body;
     if (o.parentNode !== host) host.appendChild(o);   // 閱讀頁是最上層的對話框，導覽要放進去才看得到
     o.classList.add('on');
     const [, , t, txt] = TOUR[tourAt];
-    o.querySelector('.tr-tip').innerHTML = `<div class="tr-n">${tourAt + 1} / ${TOUR.length}</div><b>${t}</b><p>${esc(txt)}</p>
-      <div class="tr-acts"><button class="tr-skip" data-tr="end">略過</button>
-      ${tourAt ? '<button class="btn ghost sm" data-tr="prev">上一步</button>' : ''}<button class="btn sm" data-tr="${tourAt === TOUR.length - 1 ? 'end' : 'next'}">${tourAt === TOUR.length - 1 ? '開始使用' : '下一步'}</button></div>`;
+    const last = tourAt === tourHi, all = tourLo === 0 && tourHi === TOUR.length - 1;
+    o.querySelector('.tr-tip').innerHTML = `<div class="tr-n">${all ? '' : TOUR[tourAt][4] + '・'}${tourAt - tourLo + 1} / ${tourHi - tourLo + 1}</div><b>${t}</b><p>${esc(txt)}</p>
+      <div class="tr-acts"><button class="tr-skip" data-tr="end">${all ? '略過' : '結束'}</button>
+      ${tourAt > tourLo ? '<button class="btn ghost sm" data-tr="prev">上一步</button>' : ''}<button class="btn sm" data-tr="${last ? 'end' : 'next'}">${last ? (all ? '開始使用' : '完成') : '下一步'}</button></div>`;
     tourEl.scrollIntoView({ block: 'center', behavior: 'instant' });
     tourPlace(); [120, 350, 700].forEach(ms => setTimeout(tourPlace, ms));   // 閱讀頁滑上來的動畫結束後再對一次位置
   } finally { tourBusy = false; }
@@ -2172,8 +2173,18 @@ function tourEnd() {
   demoOff(); nbSec = 'week';
   tourAt = -1; tourEl = null; db.guided = 3; save(); go('today'); window.scrollTo(0, 0);
 }
-const showGuide = () => setTimeout(() => tourGo(0, 1), 300);
-document.getElementById('guideBtn').addEventListener('click', () => { document.getElementById('menu').close(); showGuide(); });
+// g：只看某一類（例如「代禱」）；不給就從頭全部
+const showGuide = g => {
+  const idx = TOUR.map((x, i) => [x[4], i]).filter(([n]) => !g || n === g).map(([, i]) => i);
+  tourLo = idx[0]; tourHi = idx[idx.length - 1];
+  setTimeout(() => tourGo(tourLo, 1), 300);
+};
+const TOUR_GROUPS = [...new Set(TOUR.map(x => x[4]))];
+document.getElementById('guideRow').innerHTML = `<button class="chip" data-guide="">從頭全部</button>` + TOUR_GROUPS.map(g => `<button class="chip ghost" data-guide="${g}">${g}</button>`).join('');
+document.getElementById('guideRow').addEventListener('click', e => {
+  const b = e.target.closest('[data-guide]'); if (!b) return;
+  document.getElementById('menu').close(); showGuide(b.dataset.guide || undefined);
+});
 if ((db.name || '').trim() && (db.guided || 0) < 3) showGuide();
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
