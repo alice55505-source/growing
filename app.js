@@ -10,7 +10,7 @@ const SVG = {
 };
 const LOGS = [
   { key: 'morning',   name: '晨興',     ph: '' },
-  { key: 'bible',     name: '讀經',     ph: '例：創世記 1-3 章' },
+  { key: 'bible',     name: '讀經',     ph: '例：創世記 1-3 章', url: 'https://recoveryversion.com.tw/', urlName: '恢復本聖經' },
   { key: 'lifestudy', name: '生命讀經', ph: '例：創世記生命讀經 第 5 篇' },
   { key: 'books',     name: '書報',     ph: '例：○○○ 第 2 章' },
 ];
@@ -158,6 +158,7 @@ function taskCard(l) {
     <div class="task-h">
       <span class="task-ic">${SVG[l.key]}</span>
       <div class="task-t">${l.name}${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${sub}</div></div>
+      ${l.url ? `<a class="chip" href="${l.url}" target="_blank" rel="noopener">讀經 ›</a>` : ''}
       <span class="status">${e ? SVG.check : ''}</span>
     </div>
     ${isMR && !e ? mrReader() : ''}
@@ -235,7 +236,7 @@ function detailView(key) {
   const monthDays = new Set(list.filter(e => e.date.startsWith(month)).map(e => e.date)).size;
   const ed = editing && editing.key === key ? list.find(x => x.id === editing.id) : null;
   return `
-  <h2 class="page-t">${l.name}</h2>
+  <h2 class="page-t">${l.name}${l.url ? `<a class="chip page-link" href="${l.url}" target="_blank" rel="noopener">${l.urlName} ›</a>` : ''}</h2>
   <section class="stats">
     <div><b>${s}</b><span>連續天數</span></div>
     <div><b>${monthDays}</b><span>本月天數</span></div>

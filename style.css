@@ -159,3 +159,6 @@ dialog .btn,dialog label.btn{display:block;text-align:center;margin-top:12px;wid
 .toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;
   padding:8px 22px;border-radius:99px;font-size:14px;letter-spacing:.12em;z-index:20;opacity:0;transition:opacity .25s}
 .toast.show{opacity:.92}
+a.chip{text-decoration:none;line-height:1.6}
+.page-t{display:flex;align-items:center;justify-content:space-between}
+.page-link{font-size:13px;letter-spacing:.08em}
