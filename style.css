@@ -593,3 +593,9 @@ dialog.guide{width:min(92vw,380px)}
 #shrDlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
 #shrDlg .shr-x { width: 100%; margin-top: 8px; }
 #shrDlg .btns .btn { flex: 1; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+/* 標題列不要擠：連續天數不斷行；鈴鐺時間放在圖示下面 */
+.streak{display:inline-block;white-space:nowrap}
+.task-h .bell{flex-direction:column;gap:0;padding:4px 2px;margin:0;line-height:1;min-width:30px}
+.task-h .bell b{font-size:10px;font-weight:600;margin-top:2px;letter-spacing:0}
+.task-h .bell+.bell{margin-right:2px}
+.task-h:has(.bell){gap:8px}
