@@ -828,6 +828,7 @@ function caretAt(x, y) {
 }
 let drag = null;
 function dragRange(e) {
+  if (!drag.a[0].isConnected) return null;
   const b = caretAt(e.clientX, e.clientY); if (!b) return null;
   const r = document.createRange(), [an, ao] = drag.a;
   r.setStart(an, ao); r.setEnd(an, ao);
@@ -838,32 +839,46 @@ function previewRange(r) {
   if (!window.CSS || !CSS.highlights) return;
   if (r) CSS.highlights.set('pen-preview', new Highlight(r)); else CSS.highlights.delete('pen-preview');
 }
+// 手機用 touch 事件（橫向劃＝劃記，直向＝捲動）；電腦用滑鼠拖曳
+function dragStart(D, x, y, target) {
+  if (!pm || !target.closest('[data-pid] > .tx') || target.closest('.hl,sup,.bk-mark')) return false;
+  const a = caretAt(x, y); if (!a) return false;
+  drag = { D, a, x, y, on: false, off: false };
+  return true;
+}
+function dragMove(x, y) {
+  if (!drag || drag.off) return false;
+  if (!drag.on) {
+    const dx = Math.abs(x - drag.x), dy = Math.abs(y - drag.y);
+    if (dx < 6 && dy < 6) return false;
+    if (dy > dx) { drag.off = true; return false; }   // 直向 → 交給捲動
+    drag.on = true; hideBar();
+  }
+  drag.r = dragRange({ clientX: x, clientY: y }); previewRange(drag.r);
+  return true;
+}
+function dragEnd(ok) {
+  if (!drag) return;
+  const d = drag; drag = null; previewRange(null);
+  if (ok && d.on && d.r && !d.r.collapsed) {
+    const x = rangeParts(d.r);
+    if (x) { addHL(x.parts); const c = hlCtx(); if (c) c.redraw(); }
+    d.D.dataset.dragged = '1'; setTimeout(() => delete d.D.dataset.dragged, 400);
+  }
+}
 ['reader', 'textSheet'].forEach(id => {
   const D = document.getElementById(id);
-  D.addEventListener('pointerdown', e => {
-    if (!pm || e.button > 0 || !e.target.closest('[data-pid] > .tx') || e.target.closest('.hl,sup,.bk-mark')) return;
-    const a = caretAt(e.clientX, e.clientY); if (!a) return;
-    drag = { a, x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
-  });
-  D.addEventListener('pointermove', e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    if (!drag.on) {
-      if (Math.abs(e.clientX - drag.x) < 8) return;
-      drag.on = true; hideBar();
-      try { D.setPointerCapture(e.pointerId); } catch (x) {}
-    }
-    drag.r = dragRange(e); previewRange(drag.r);
-  });
-  const end = e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const d = drag; drag = null; previewRange(null);
-    if (e.type === 'pointerup' && d.on && d.r && !d.r.collapsed) {
-      const x = rangeParts(d.r);
-      if (x) { addHL(x.parts); const c = hlCtx(); if (c) c.redraw(); }
-      D.dataset.dragged = '1'; setTimeout(() => delete D.dataset.dragged, 50);
-    }
-  };
-  D.addEventListener('pointerup', end); D.addEventListener('pointercancel', end);
+  D.addEventListener('touchstart', e => { if (e.touches.length === 1) dragStart(D, e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true });
+  D.addEventListener('touchmove', e => {
+    if (!drag) return;
+    if (dragMove(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  D.addEventListener('touchend', () => dragEnd(true));
+  D.addEventListener('touchcancel', () => dragEnd(false));
+  D.addEventListener('contextmenu', e => { if (pm && e.target.closest('[data-pid] > .tx')) e.preventDefault(); });
+  D.addEventListener('mousedown', e => { if (e.button === 0 && !('ontouchstart' in window) && dragStart(D, e.clientX, e.clientY, e.target)) e.preventDefault(); });
+  D.addEventListener('mousemove', e => { if (drag && !('ontouchstart' in window)) dragMove(e.clientX, e.clientY); });
+  D.addEventListener('mouseup', () => { if (!('ontouchstart' in window)) dragEnd(true); });
 });
 let barTouch = false;
 document.addEventListener('selectionchange', () => {
