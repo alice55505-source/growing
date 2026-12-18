@@ -2036,18 +2036,23 @@ document.getElementById('nameForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = e.target.querySelector('input').value.trim(); if (!v) return;
   db.name = v; save(); showName(); document.getElementById('nameDlg').close();
-  if (!db.guided) showGuide();
+  if ((db.guided || 0) < 2) showGuide();
 });
 /* ---------- 使用說明：在畫面上框出位置和按鈕，一步一步講 ---------- */
 // [分頁, 要框的元素, 標題, 說明]；找不到的元素（例如沒用共追）自動跳過
 const TOUR = [
-  ['today', '.pills', '今日打卡', '今天要做的項目。完成會變綠色，也可以直接點來打卡。'],
-  ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興', '每天的晨興在這裡。按「閱讀全文」讀全文；裡面打開「劃記」，選字就能劃線，讀完寫摸著。'],
-  ['today', 'section.task:has(#mrBody) .mr-set > summary', '晨興進度', '週次每週自動往下，要改從這裡設定。'],
-  ['today', '.bp-stats', '讀經', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。'],
-  ['today', '.ls-mode', '生命讀經', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。'],
-  ['today', '[data-act=gs-open]', '讀今天', '打開今天的共追內容，讀完按「讀完・下一日」就打卡。'],
-  ['today', '.co-set > summary', '設定共追進度', '選書卷和本週從哪一篇開始。'],
+  ['today', '.pills', '今日打卡', '今天要做的項目。完成會變色，也可以直接點來打卡。'],
+  ['today', 'section.task:has(#mrBody) .mr-set > summary', '晨興：先設定進度', '第一次先點這裡，選系列和這週是第幾週，按儲存。之後每週自動往下。'],
+  ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。'],
+  ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。'],
+  ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。'],
+  ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。'],
+  ['today', 'section.task:has(.bp-stats) .mr-set > summary', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。'],
+  ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。'],
+  ['today', '.ls-mode', '生命讀經：選讀法', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。'],
+  ['today', '.co-set > summary', '生命讀經：先設定進度', '共追：選書卷和本週從哪一篇開始，按儲存，之後每週往下兩篇。'],
+  ['today', '[data-act=ls-toc]', '生命讀經：選篇', '自己讀：從目錄選卷、選篇。'],
+  ['today', '[data-act=gs-open] || [data-act=ls-open]', '生命讀經：閱讀', '打開今天的內容；共追讀完按「讀完・下一日」就打卡。閱讀頁一樣可以劃記、寫摸著。'],
   ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀、記得讀到哪。'],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。'],
   ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項。'],
@@ -2067,26 +2072,42 @@ function tourBox() {
       const a = b.dataset.tr;
       if (a === 'next') tourGo(tourAt + 1, 1); else if (a === 'prev') tourGo(tourAt - 1, -1); else tourEnd();
     });
-    addEventListener('resize', tourPlace); addEventListener('scroll', tourPlace, { passive: true });
+    addEventListener('resize', tourPlace); addEventListener('scroll', tourPlace, { passive: true, capture: true });
   }
   return o;
 }
-function tourGo(i, dir = 1) {
-  while (i >= 0 && i < TOUR.length) {
-    const [tab, sel] = TOUR[i];
-    if (current !== tab) go(tab);
-    const el = sel.split(' || ').map(x => document.querySelector(x)).find(x => x && x.getClientRects().length);
-    if (el && el.getClientRects().length) { tourAt = i; tourEl = el; break; }
-    i += dir;
-  }
-  if (i < 0 || i >= TOUR.length) return tourEnd();
-  const o = tourBox(); o.classList.add('on');
-  const [, , t, txt] = TOUR[tourAt];
-  o.querySelector('.tr-tip').innerHTML = `<div class="tr-n">${tourAt + 1} / ${TOUR.length}</div><b>${t}</b><p>${esc(txt)}</p>
-    <div class="tr-acts"><button class="tr-skip" data-tr="end">略過</button>
-    ${tourAt ? '<button class="btn ghost sm" data-tr="prev">上一步</button>' : ''}<button class="btn sm" data-tr="${tourAt === TOUR.length - 1 ? 'end' : 'next'}">${tourAt === TOUR.length - 1 ? '開始使用' : '下一步'}</button></div>`;
-  tourEl.scrollIntoView({ block: 'center', behavior: 'instant' });
-  tourPlace();
+const findSel = sel => sel.split(' || ').map(x => document.querySelector(x)).find(x => x && x.getClientRects().length);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let tourBusy = false;
+async function tourGo(i, dir = 1) {
+  if (tourBusy) return; tourBusy = true;
+  try {
+    const rdDlg = document.getElementById('reader');
+    while (i >= 0 && i < TOUR.length) {
+      const [tab, sel] = TOUR[i];
+      if (tab === 'reader') {
+        if (!rdDlg.open) { if (current !== 'today') go('today'); const m = document.getElementById('mrMore'); if (m && !m.hidden) { tourBox().classList.remove('on'); m.click(); } }
+        let el = null; for (let t = 0; t < 30 && !(el = rdDlg.open && findSel(sel)); t++) await sleep(150);   // 等閱讀頁載入
+        if (el) { tourAt = i; tourEl = el; break; }
+      } else {
+        if (rdDlg.open) rdDlg.close();
+        if (current !== tab) go(tab);
+        const el = findSel(sel);
+        if (el) { tourAt = i; tourEl = el; break; }
+      }
+      i += dir;
+    }
+    if (i < 0 || i >= TOUR.length) return tourEnd();
+    const o = tourBox(), host = rdDlg.open ? rdDlg : document.body;
+    if (o.parentNode !== host) host.appendChild(o);   // 閱讀頁是最上層的對話框，導覽要放進去才看得到
+    o.classList.add('on');
+    const [, , t, txt] = TOUR[tourAt];
+    o.querySelector('.tr-tip').innerHTML = `<div class="tr-n">${tourAt + 1} / ${TOUR.length}</div><b>${t}</b><p>${esc(txt)}</p>
+      <div class="tr-acts"><button class="tr-skip" data-tr="end">略過</button>
+      ${tourAt ? '<button class="btn ghost sm" data-tr="prev">上一步</button>' : ''}<button class="btn sm" data-tr="${tourAt === TOUR.length - 1 ? 'end' : 'next'}">${tourAt === TOUR.length - 1 ? '開始使用' : '下一步'}</button></div>`;
+    tourEl.scrollIntoView({ block: 'center', behavior: 'instant' });
+    tourPlace(); [120, 350, 700].forEach(ms => setTimeout(tourPlace, ms));   // 閱讀頁滑上來的動畫結束後再對一次位置
+  } finally { tourBusy = false; }
 }
 function tourPlace() {
   const o = document.getElementById('tour'); if (!o || !o.classList.contains('on') || !tourEl) return;
@@ -2097,11 +2118,12 @@ function tourPlace() {
 }
 function tourEnd() {
   const o = document.getElementById('tour'); if (o) o.classList.remove('on');
-  tourAt = -1; tourEl = null; db.guided = 1; save(); go('today'); window.scrollTo(0, 0);
+  const r = document.getElementById('reader'); if (r.open) r.close();
+  tourAt = -1; tourEl = null; db.guided = 2; save(); go('today'); window.scrollTo(0, 0);
 }
 const showGuide = () => setTimeout(() => tourGo(0, 1), 300);
 document.getElementById('guideBtn').addEventListener('click', () => { document.getElementById('menu').close(); showGuide(); });
-if ((db.name || '').trim() && !db.guided) showGuide();
+if ((db.name || '').trim() && (db.guided || 0) < 2) showGuide();
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
