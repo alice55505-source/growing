@@ -47,6 +47,7 @@ function withDefaults(d) {
   delete d.mr.day;
   for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.hl || typeof d.hl !== 'object') d.hl = {};
+  if (!d.rnote || typeof d.rnote !== 'object') d.rnote = {};
   if (!d.bp || !d.bp.ot || !d.bp.ot.start) {
     // 舊格式（依讀到哪一章）→ 換算成開始日期
     const t = new Date(), back = n => { const x = new Date(t); x.setDate(x.getDate() - n); return ymd(x); };
@@ -434,33 +435,38 @@ function renderText() {
   const dlg = document.getElementById('textSheet');
   const d = ts.data;
   let title, sub, body, done;
+  const marks = (db.hl[tsKey()] || {}).items || {};
   if (ts.kind === 'bible') {
     title = chName(ts.arg); sub = '聖經恢復本';
-    body = `<div class="verses">${d.verses.map((v, vi) => `<p><sup class="vn">${v.v}</sup>${(v.p || [v.t]).map((x, xi) =>
-      typeof x === 'string' ? esc(x) : `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`).join('')}</p><div class="note-box" id="nb-${vi}" hidden></div>`).join('')}</div>`;
+    body = `<div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
+      if (typeof x === 'string') { const h = hlText(x, L, 'v' + vi, base); base += x.length; return h; }
+      return `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`; }).join('')}</span></p><div class="note-box" id="nb-${vi}" hidden></div>`; }).join('')}</div>`;
     done = db.bp.read.includes(ts.arg);
   } else if (ts.kind === 'book') {
     const bk = shelf().find(x => x.id === ts.arg);
     title = bk.title; sub = bk.at == null ? `共 ${bk.n} 段・點段落記錄讀到哪` : `讀到第 ${bk.at + 1} / ${bk.n} 段・點段落記錄讀到哪`;
-    body = d.paras.map((p, i) => `<div class="para bk-p ${i === bk.at ? 'at' : ''}" id="bp-${i}" data-ts="bp" data-v="${i}">${i === bk.at ? '<span class="bk-flag">讀到這裡</span>' : ''}${esc(p)}</div>`).join('')
+    body = d.paras.map((p, i) => `<div class="para bk-p ${i === bk.at ? 'at' : ''}" id="bp-${i}" data-ts="bp" data-v="${i}">${i === bk.at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(p, hlList(marks['b' + i]), 'b' + i)}</span></div>`).join('')
       + `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`;
     done = null;
   } else {
     title = d.title; sub = `${d.book} · ${d.m} / ${d.total}`;
-    body = d.blocks.map(x => x.h ? `<h4 class="lv${x.lv}">${esc(x.h)}</h4>` : `<div class="para ${/^讀經[:：]/.test(x.p) ? 'meta' : ''}">${esc(x.p)}</div>`).join('');
+    body = d.blocks.map((x, i) => x.h ? `<h4 class="lv${x.lv}">${esc(x.h)}</h4>` : `<div class="para ${/^讀經[:：]/.test(x.p) ? 'meta' : ''}" data-pid="p${i}"><span class="tx">${hlText(x.p, hlList(marks['p' + i]), 'p' + i)}</span></div>`).join('');
     done = lsRead().includes(`${d.b}_${d.m}`);
   }
   dlg.innerHTML = `
   <div class="rd-head"><div class="grab"></div>
     <div class="rd-row"><div><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><button class="x" data-ts="close" aria-label="關閉">✕</button></div>
   </div>
-  <div class="rd-body">${body}
+  <div class="rd-body">${penHtml()}${body}
+    ${noteHtml()}
     ${done === null ? '' : `<button class="btn done-btn ${done ? 'ghost' : ''}" data-ts="done">${done ? '已讀完 ✓' : '讀完了'}</button>`}
   </div>`;
+  barScroll(dlg);
 }
 document.getElementById('textSheet').addEventListener('click', ev => {
   const dlg = ev.currentTarget;
   if (ev.target === dlg) return dlg.close();
+  if (sharedClick(ev)) return;
   const b = ev.target.closest('[data-ts]');
   if (!b) return;
   if (b.dataset.ts === 'close') return dlg.close();
@@ -505,7 +511,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     dlg.close();
   }
 });
-document.getElementById('textSheet').addEventListener('close', () => { keepScroll = true; render(); });
+document.getElementById('textSheet').addEventListener('close', () => { hideBar(); keepScroll = true; render(); });
 
 /* ---------- 晨興聖言閱讀 ---------- */
 const PEN_COLORS = ['#f2c94c', '#6fbf73', '#5aa9e6', '#e88aa0', '#f0a04b', '#a98bd6'];
@@ -571,8 +577,9 @@ function withOutline(bs, lines, day) {
 const hlKey = data => `${data.series}|${data.week}|${data.day}`;
 // 劃記：每段存成區間陣列 [{from,to,c,s,a,t}]；舊版整段劃記 {c,s,a,t} 視為整段
 const hlList = v => Array.isArray(v) ? v : v ? [{ from: 0, to: 1e9, ...v }] : [];
-function hlText(text, list, pid) {
-  if (!list.length) return esc(text);
+function hlText(text, all, pid, base = 0) {
+  const list = all.map(r => ({ ...r, from: r.from - base, to: r.to - base }));
+  if (!list.some(r => r.to > 0 && r.from < text.length)) return esc(text);
   const cut = new Set([0, text.length]);
   list.forEach(r => { cut.add(Math.max(0, Math.min(text.length, r.from))); cut.add(Math.max(0, Math.min(text.length, r.to))); });
   const pts = [...cut].sort((a, b) => a - b);
@@ -580,7 +587,7 @@ function hlText(text, list, pid) {
   for (let k = 0; k < pts.length - 1; k++) {
     const a = pts[k], b = pts[k + 1], seg = esc(text.slice(a, b));
     let ri = -1; list.forEach((r, i) => { if (r.from <= a && r.to >= b) ri = i; });
-    out += ri < 0 ? seg : `<span class="hl" data-r="${pid}|${ri}" style="${hlStyle(list[ri])}">${seg}</span>`;
+    out += ri < 0 ? seg : `<span class="hl" data-r="${pid}|${ri}" style="${hlStyle(all[ri])}">${seg}</span>`;
   }
   return out;
 }
@@ -639,8 +646,8 @@ async function loadMR() {
 function openReader() {
   if (!rd.data) return;
   const dlg = document.getElementById('reader');
-  renderReader();
   dlg.showModal();
+  renderReader();
   dlg.querySelector('.rd-body').scrollTop = 0;
 }
 function renderReader() {
@@ -661,33 +668,65 @@ function renderReader() {
     </div>
   </div>
   <div class="rd-body">
-    <div class="pen card">
-      <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-rd="hl">✎ 筆的樣式 <span style="${hlStyle(pen)}">　範例　</span> ${rd.hl ? '▴' : '▾'}</button>
-      <div class="muted small">選取文字後按「劃記」；點已劃的文字可移除 · 已存 ${n} 處</div>
-      ${rd.hl ? `
-      <div class="pen-colors">${PEN_COLORS.map((c, i) => `<button data-rd="c" data-v="${i}" style="background:${c}" class="${pen.c === i ? 'on' : ''}" aria-label="顏色"></button>`).join('')}</div>
-      <div class="seg pen-styles">${PEN_STYLES.map(([k, t]) => `<button data-rd="s" data-v="${k}" class="${pen.s === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-      <div class="pen-alpha"><span class="muted small">濃度</span>${PEN_ALPHA.map(a => `<button data-rd="a" data-v="${a}" class="${pen.a === a ? 'on' : ''}">${Math.round(a * 100)}%</button>`).join('')}
-        ${n ? '<button class="x sm" data-rd="clear" aria-label="清除全部重點">✕</button>' : ''}</div>` : ''}
-    </div>
+    ${penHtml()}
     ${blocksHtml(data, rd.lang)}
+    ${noteHtml()}
   </div>`;
   dlg.querySelector('.rd-body').scrollTop = scroll;
-  dlg.querySelector('.rd-body').addEventListener('scroll', () => {
-    if (!selBar) return;
-    if (selBar.kind === 'del') {
-      const h = dlg.querySelector(`.hl[data-r="${selBar.ref}"]`);
-      return h ? showBar(h.getBoundingClientRect(), dlg.querySelector('.sel-bar').innerHTML, selBar) : hideBar();
-    }
-    const x = selParts();
-    if (x) showBar(x.rect, `<button class="mk" data-rd="mark">劃記</button>`, { kind: 'mark', parts: x.parts }); else hideBar();
-  }, { passive: true });
+  barScroll(dlg);
 }
 
+/* ---------- 劃記與筆記（晨興、經文、生命讀經、書報共用） ---------- */
+function tsKey() {
+  const d = ts && ts.data;
+  if (!d) return '';
+  return ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : `book|${ts.arg}`;
+}
+function hlCtx() {
+  const R = document.getElementById('reader'), T = document.getElementById('textSheet');
+  if (R.open && rd.data) return { dlg: R, key: hlKey(rd.data), meta: { kind: 'mr', label: `晨興・${rd.data.day === 0 ? '綱目' : dayName(rd.data.day)}`, date: rd.date, week: rd.data.week, day: rd.data.day }, redraw: renderReader };
+  if (T.open && ts && ts.data) {
+    const d = ts.data;
+    const label = ts.kind === 'bible' ? chName(ts.arg) : ts.kind === 'ls' ? `${d.book} ${d.title}` : (shelf().find(x => x.id === ts.arg) || {}).title || '書報';
+    return { dlg: T, key: tsKey(), meta: { kind: ts.kind, label, date: today() }, redraw: () => { const y = T.querySelector('.rd-body').scrollTop; renderText(); T.querySelector('.rd-body').scrollTop = y; } };
+  }
+  return null;
+}
+const hlCount = key => Object.values((db.hl[key] || {}).items || {}).flatMap(hlList).length;
+function penHtml() {
+  const c = hlCtx(), n = c ? hlCount(c.key) : 0;
+  return `<div class="pen card">
+      <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-pen="toggle">✎ 筆的樣式 <span style="${hlStyle(pen)}">　範例　</span> ${rd.hl ? '▴' : '▾'}</button>
+      <div class="muted small">選取文字後按「劃記」；點已劃的文字可移除 · 已存 ${n} 處</div>
+      ${rd.hl ? `
+      <div class="pen-colors">${PEN_COLORS.map((c, i) => `<button data-pen="c" data-v="${i}" style="background:${c}" class="${pen.c === i ? 'on' : ''}" aria-label="顏色"></button>`).join('')}</div>
+      <div class="seg pen-styles">${PEN_STYLES.map(([k, t]) => `<button data-pen="s" data-v="${k}" class="${pen.s === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="pen-alpha"><span class="muted small">濃度</span>${PEN_ALPHA.map(a => `<button data-pen="a" data-v="${a}" class="${pen.a === a ? 'on' : ''}">${Math.round(a * 100)}%</button>`).join('')}
+        ${n ? '<button class="x sm" data-pen="clear" aria-label="清除全部重點">✕</button>' : ''}</div>` : ''}
+    </div>`;
+}
+// 讀的時候寫的筆記／摸著，存在 db.rnote[key]
+function noteHtml() {
+  const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
+  return `<div class="card rnote">
+      <label class="f">筆記</label><textarea data-rn="note" rows="3" placeholder="讀的時候想記下的">${esc(r.note || '')}</textarea>
+      <label class="f">摸著</label><textarea data-rn="word" rows="2" placeholder="摸著的話">${esc(r.word || '')}</textarea>
+      <div class="muted small rn-st">${r.note || r.word ? '已儲存' : '打字會自動儲存'}</div>
+    </div>`;
+}
+document.addEventListener('input', ev => {
+  const t = ev.target.closest('[data-rn]'); if (!t) return;
+  const c = hlCtx(); if (!c) return;
+  const r = db.rnote[c.key] || (db.rnote[c.key] = { ...c.meta });
+  r.date = c.meta.date; r[t.dataset.rn] = t.value;
+  if (!(r.note || '').trim() && !(r.word || '').trim()) delete db.rnote[c.key];
+  save();
+  const st = t.closest('.rnote').querySelector('.rn-st'); if (st) st.textContent = '已儲存';
+});
 function addHL(parts) {
-  const data = rd.data, k = hlKey(data);
-  const rec = db.hl[k] || (db.hl[k] = { date: rd.date, week: data.week, day: data.day, items: {} });
-  rec.date = rd.date;
+  const c = hlCtx(); if (!c) return;
+  const rec = db.hl[c.key] || (db.hl[c.key] = { ...c.meta, items: {} });
+  Object.assign(rec, c.meta);
   parts.forEach(({ pid, from, to, t }) => {
     const list = hlList(rec.items[pid]);
     list.push({ from, to, c: pen.c, s: pen.s, a: pen.a, t });
@@ -696,26 +735,38 @@ function addHL(parts) {
   save();
 }
 function removeHL(ref) {
-  const [pid, ri] = ref.split('|'), k = hlKey(rd.data), rec = db.hl[k];
+  const c = hlCtx(); if (!c) return;
+  const [pid, ri] = ref.split('|'), rec = db.hl[c.key];
   if (!rec) return;
   const list = hlList(rec.items[pid]); list.splice(+ri, 1);
   if (list.length) rec.items[pid] = list; else delete rec.items[pid];
-  if (!Object.keys(rec.items).length) delete db.hl[k];
+  if (!Object.keys(rec.items).length) delete db.hl[c.key];
   save();
+}
+// 只算正文文字（不算經節號、註解記號、書籤標籤）
+const txSkip = n => n.parentElement.closest('sup,.bk-flag,.bk-mark');
+function txNodes(tx) { const w = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT), a = []; let n; while ((n = w.nextNode())) if (!txSkip(n)) a.push(n); return a; }
+function txOff(tx, node, o) {
+  const pt = document.createRange(); pt.setStart(node, o);
+  let t = 0;
+  for (const n of txNodes(tx)) {
+    if (n === node) return t + o;
+    if (pt.comparePoint(n, n.length) < 0) t += n.length; else break;
+  }
+  return t;
 }
 // 目前選取範圍 → 各段的 {pid, from, to, t}
 function selParts() {
-  const sel = getSelection();
-  if (!sel.rangeCount || sel.isCollapsed) return null;
-  const r = sel.getRangeAt(0), body = document.querySelector('#reader .rd-body');
+  const sel = getSelection(), c = hlCtx();
+  if (!c || !sel.rangeCount || sel.isCollapsed) return null;
+  const r = sel.getRangeAt(0), body = c.dlg.querySelector('.rd-body');
   if (!body || !body.contains(r.commonAncestorContainer)) return null;
-  const off = (tx, node, o) => { const x = document.createRange(); x.setStart(tx, 0); x.setEnd(node, o); return x.toString().length; };
   const parts = [];
-  body.querySelectorAll('.para[data-pid] .tx').forEach(tx => {
+  body.querySelectorAll('[data-pid] > .tx').forEach(tx => {
     if (!r.intersectsNode(tx)) return;
-    const text = tx.textContent;
-    const from = tx.contains(r.startContainer) ? off(tx, r.startContainer, r.startOffset) : 0;
-    const to = tx.contains(r.endContainer) ? off(tx, r.endContainer, r.endOffset) : text.length;
+    const text = txNodes(tx).map(n => n.data).join('');
+    const from = tx.contains(r.startContainer) ? txOff(tx, r.startContainer, r.startOffset) : 0;
+    const to = tx.contains(r.endContainer) ? txOff(tx, r.endContainer, r.endOffset) : text.length;
     const t = text.slice(from, to);
     if (t.trim()) parts.push({ pid: tx.parentNode.dataset.pid, from, to, t });
   });
@@ -723,7 +774,8 @@ function selParts() {
 }
 let selBar = null;   // { kind:'mark', parts } 或 { kind:'del', ref }
 function showBar(rect, html, state) {
-  const dlg = document.getElementById('reader'), box = dlg.getBoundingClientRect();
+  const c = hlCtx(); if (!c) return;
+  const dlg = c.dlg, box = dlg.getBoundingClientRect();
   let bar = dlg.querySelector('.sel-bar');
   if (!bar) { bar = document.createElement('div'); bar.className = 'sel-bar'; dlg.appendChild(bar); }
   bar.innerHTML = html;
@@ -732,47 +784,74 @@ function showBar(rect, html, state) {
   bar.style.top = Math.max(60, rect.top - box.top - 10) + 'px';
   selBar = state;
 }
-function hideBar() { const b = document.querySelector('#reader .sel-bar'); if (b) b.remove(); selBar = null; }
+function hideBar() { document.querySelectorAll('.sel-bar').forEach(b => b.remove()); selBar = null; }
+const MARK_BTN = `<button class="mk" data-hl="mark">劃記</button>`;
+function barScroll(dlg) {
+  dlg.querySelector('.rd-body').addEventListener('scroll', () => {
+    if (!selBar) return;
+    if (selBar.kind === 'del') {
+      const h = dlg.querySelector(`.hl[data-r="${selBar.ref}"]`);
+      return h ? showBar(h.getBoundingClientRect(), dlg.querySelector('.sel-bar').innerHTML, selBar) : hideBar();
+    }
+    const x = selParts();
+    if (x) showBar(x.rect, MARK_BTN, { kind: 'mark', parts: x.parts }); else hideBar();
+  }, { passive: true });
+}
 let barTouch = false;
 document.addEventListener('selectionchange', () => {
-  const dlg = document.getElementById('reader');
-  if (!dlg.open || barTouch) return;
+  if (!hlCtx() || barTouch) return;
   const s = selParts();
-  if (s) showBar(s.rect, `<button class="mk" data-rd="mark">劃記</button>`, { kind: 'mark', parts: s.parts });
+  if (s) showBar(s.rect, MARK_BTN, { kind: 'mark', parts: s.parts });
   else if (selBar && selBar.kind === 'mark') setTimeout(() => { if (!barTouch && !selParts()) hideBar(); }, 250);
 });
-['pointerdown', 'touchstart', 'mousedown'].forEach(t => document.getElementById('reader').addEventListener(t, ev => {
+['reader', 'textSheet'].forEach(id => ['pointerdown', 'touchstart', 'mousedown'].forEach(t => document.getElementById(id).addEventListener(t, ev => {
   if (ev.target.closest('.sel-bar')) { barTouch = true; if (t === 'mousedown') ev.preventDefault(); }
-}, { passive: false }));
+}, { passive: false })));
+// 劃記按鈕、筆設定、點已劃文字：回傳 true 表示已處理
+function sharedClick(ev) {
+  const c = hlCtx(); if (!c) return false;
+  const hb = ev.target.closest('[data-hl]');
+  if (hb) {
+    barTouch = false;
+    if (hb.dataset.hl === 'mark' && selBar && selBar.parts) addHL(selBar.parts);
+    if (hb.dataset.hl === 'unmark' && selBar && selBar.ref) removeHL(selBar.ref);
+    getSelection().removeAllRanges(); hideBar();
+    c.redraw(); return true;
+  }
+  const pb = ev.target.closest('[data-pen]');
+  if (pb) {
+    const { pen: act, v } = pb.dataset;
+    if (act === 'toggle') rd.hl = !rd.hl;
+    if (act === 'c') pen.c = +v;
+    if (act === 's') pen.s = v;
+    if (act === 'a') pen.a = +v;
+    if (act === 'clear' && confirm('清除這篇所有重點？')) { delete db.hl[c.key]; save(); }
+    localStorage.setItem(STORE + '-pen', JSON.stringify(pen));
+    c.redraw(); return true;
+  }
+  barTouch = false;
+  if (ev.target.closest('textarea')) return true;
+  const h = ev.target.closest('[data-pid] .hl');
+  if (h && getSelection().isCollapsed) {
+    showBar(h.getBoundingClientRect(), `<button class="mk" data-hl="unmark">移除劃記</button>`, { kind: 'del', ref: h.dataset.r });
+    return true;
+  }
+  if (!getSelection().isCollapsed) return true;   // 正在選字，不要觸發段落點擊
+  hideBar();
+  return false;
+}
 
 document.getElementById('reader').addEventListener('click', ev => {
   const dlg = ev.currentTarget;
   if (ev.target === dlg) return dlg.close();      // 點背景關閉
+  if (sharedClick(ev)) return;
   const b = ev.target.closest('[data-rd]');
   if (b) {
     const { rd: act, v } = b.dataset;
     if (act === 'close') return dlg.close();
-    if (act === 'mark' || act === 'unmark') {
-      barTouch = false;
-      if (act === 'mark' && selBar && selBar.parts) addHL(selBar.parts);
-      if (act === 'unmark' && selBar && selBar.ref) removeHL(selBar.ref);
-      getSelection().removeAllRanges(); hideBar();
-      return renderReader();
-    }
     if (act === 'lang') rd.lang = v;
-    if (act === 'hl') rd.hl = !rd.hl;
-    if (act === 'c') pen.c = +v;
-    if (act === 's') pen.s = v;
-    if (act === 'a') pen.a = +v;
-    if (act === 'clear' && confirm('清除這篇所有重點？')) { delete db.hl[hlKey(rd.data)]; save(); }
-    localStorage.setItem(STORE + '-pen', JSON.stringify(pen));
     return renderReader();
   }
-  barTouch = false;
-  const h = ev.target.closest('.para .hl');
-  if (h && getSelection().isCollapsed) {
-    showBar(h.getBoundingClientRect(), `<button class="mk" data-rd="unmark">移除劃記</button>`, { kind: 'del', ref: h.dataset.r });
-  } else if (getSelection().isCollapsed) hideBar();
 });
 document.getElementById('reader').addEventListener('close', () => { hideBar(); keepScroll = true; render(); });
 
@@ -853,36 +932,48 @@ function weekNotes() {
     <button class="step sm" data-act="nb-next" aria-label="下一週" ${nbWeek >= 0 ? 'disabled' : ''}>›</button>
   </div>
   ${LOGS.map(l => {
-    const list = db[l.key].filter(e => e.date >= from && e.date <= to).sort((a, b) => a.date.localeCompare(b.date));
-    const isAdd = adding === l.key;
+    const kind = { morning: 'mr', bible: 'bible', lifestudy: 'ls', books: 'book' }[l.key];
+    const items = readNotes(kind, from, to);
+    const old = db[l.key].filter(e => e.date >= from && e.date <= to && (e.mark || e.note || e.word)).sort((a, b) => a.date.localeCompare(b.date));
     return `
     <section class="card">
       <div class="task-h">
         <span class="task-ic">${SVG[l.key]}</span>
-        <div class="task-t">${l.name}<div class="task-sub">${list.length} 天</div></div>
-        ${isAdd ? '' : `<button class="chip" data-act="nb-add" data-key="${l.key}">＋ 新增</button>`}
+        <div class="task-t">${l.name}<div class="task-sub">${items.length ? `${items.length} 篇有劃記或筆記` : '讀的時候劃記、寫筆記，會出現在這裡'}</div></div>
       </div>
-      ${isAdd ? `<div class="nb-form">${logForm(l, null, from)}</div>` : ''}
-      ${list.map(e => isEditing(l.key, e.id) ? `<div class="nb-form">${logForm(l, e)}</div>` : `
+      ${items.map(x => `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(e.date)}</span>${actsHtml(l.key, e.id)}</div>
-          <div class="prog">${esc(e.progress) || '（未填進度）'}</div>
+          <div class="meta"><span>${fmtDate(x.date)} · ${esc(x.label)}</span></div>
+          ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.map(h => `<div class="hl-item" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span style="${hlStyle(h)}">${esc(h.t)}</span></div>`).join('')}` : ''}
+          ${x.note ? `<div class="lbl">筆記</div><div class="word">${esc(x.note)}</div>` : ''}
+          ${x.word ? `<div class="lbl">摸著</div><div class="word res">${esc(x.word)}</div>` : ''}
+        </div>`).join('')}
+      ${old.map(e => `
+        <div class="entry">
+          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
           ${e.mark ? `<div class="lbl">劃記</div><div class="word mark">${esc(e.mark)}</div>` : ''}
           ${e.note ? `<div class="lbl">筆記</div><div class="word">${esc(e.note)}</div>` : ''}
           ${e.word ? `<div class="lbl">摸著</div><div class="word res">${esc(e.word)}</div>` : ''}
         </div>`).join('')}
-      ${l.key === 'morning' ? weekHL(from, to) : ''}
-      ${!list.length && !isAdd ? '<div class="muted small pad0">這週還沒有紀錄</div>' : ''}
     </section>`;
   }).join('')}`;
 }
 
-function weekHL(from, to) {
-  const recs = Object.values(db.hl).filter(r => r.date >= from && r.date <= to).sort((a, b) => a.date.localeCompare(b.date));
-  if (!recs.length) return '';
-  return `<div class="hl-list"><div class="lbl">晨興聖言劃記</div>${recs.map(r => `
-    <div class="hl-day">${fmtDate(r.date)} · ${r.day === 0 ? '綱目' : dayName(r.day)}</div>
-    ${Object.values(r.items).flatMap(hlList).map(h => `<div class="hl-item" style="border-color:${PEN_COLORS[h.c]}"><span style="${hlStyle(h)}">${esc(h.t)}</span></div>`).join('')}`).join('')}</div>`;
+// 某類讀物在這週的劃記＋筆記，依篇整理
+function readNotes(kind, from, to) {
+  const map = {};
+  const get = (k, r) => map[k] || (map[k] = { date: r.date, label: r.label || `晨興・${r.day === 0 ? '綱目' : dayName(r.day)}`, hls: [], note: '', word: '' });
+  for (const [k, r] of Object.entries(db.hl)) {
+    if ((r.kind || 'mr') !== kind || r.date < from || r.date > to) continue;
+    const x = get(k, r);
+    x.hls = Object.entries(r.items).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).flatMap(([, v]) => hlList(v).slice().sort((a, b) => a.from - b.from));
+  }
+  for (const [k, r] of Object.entries(db.rnote)) {
+    if ((r.kind || 'mr') !== kind || r.date < from || r.date > to) continue;
+    const x = get(k, r); x.note = r.note || ''; x.word = r.word || '';
+    if (r.date > x.date) x.date = r.date;
+  }
+  return Object.values(map).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function logForm(l, e, weekStart) {

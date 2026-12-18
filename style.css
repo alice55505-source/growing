@@ -348,3 +348,7 @@ dialog.sheet[open]{animation:up .28s ease}
 .bk-flag{display:inline-block;font-size:12px;font-weight:600;color:#fff;background:var(--green);border-radius:999px;padding:1px 10px;margin-right:8px;vertical-align:2px}
 .bk-mark{display:block;margin:10px 0 0 auto;border:0;border-radius:999px;background:var(--primary);color:#fff;font:600 14px var(--sans);padding:8px 16px;cursor:pointer}
 .bk-foot{display:flex;justify-content:space-between;align-items:center;margin:18px 0 8px}
+.rnote{margin:16px 0 8px}
+.rnote textarea{margin-bottom:6px}
+.rnote .rn-st{text-align:right}
+.verses .hl{border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;cursor:pointer}
