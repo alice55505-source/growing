@@ -511,7 +511,7 @@ function lifeCard() {
       const sq = gsSeq(), a = msgAt(uwStart(g.k));
       row = `<div class="bk-row"><b>${gsDay(g.n)}${title ? `<span class="muted small gs-sub">${esc(title)}</span>` : ''}</b><span class="bk-chips"><button class="chip ghost" data-act="gs-week">本週</button><button class="chip" data-act="gs-open">${coRead().includes(k) ? '再讀' : '讀今天'}</button></span></div>` + `<details class="fold-in mr-set co-set"><summary>設定共追進度</summary>
         <form id="coForm">
-          <p class="muted small">共追：兩篇分 6 天（一篇 3 天，主日補讀）</p>
+          <p class="muted small">共追：兩篇分 6 天（一篇 3 天）</p>
           <label class="f">本週從哪一篇開始</label>
           <div class="row">
             <div><select name="book">${sq.order.map(x => `<option ${x === a.book ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
