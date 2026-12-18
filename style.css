@@ -538,3 +538,8 @@ h1 .nm{color:var(--primary);font-weight:600;margin-right:1px}
 .chn-lbl{flex:none;font-size:12px;color:var(--muted);letter-spacing:.08em;margin-right:2px}
 .chn-bk{flex:none;min-width:0;font-size:15px;font-weight:600;margin:0 2px 0 4px}
 .chn{flex:none;min-width:38px;height:38px;font-size:15px;padding:0 6px}
+.bp-stats>.bp-go{background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.bp-go:active{background:var(--primary-soft)}
+.bp-go .muted.small{white-space:nowrap}
+.bp-stats>.bp-go{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:20px;padding:12px 10px;min-width:0;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.bp-go>div:last-child{min-width:0}

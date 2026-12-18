@@ -454,19 +454,8 @@ function bibleCard() {
     </div>
     <div class="bp-stats">
       ${ts.map(t => { const n = db.bp.read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
-      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍' : `下一章 ${BK_SHORT[bookNo(CHAPTERS[t.next][0]) - 1]} ${CHAPTERS[t.next][1]}`}</div></div></div>`; }).join('')}
+      <button class="bp-go" ${t.finished ? 'disabled' : `data-act="ch-open" data-v="${t.next}"`}>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}${t.finished ? '' : ' ›'}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍' : `下一章 ${BK_SHORT[bookNo(CHAPTERS[t.next][0]) - 1]} ${CHAPTERS[t.next][1]}`}</div></div></button>`; }).join('')}
     </div>
-    ${ts.map(t => {
-      // 只顯示章數：按一下打開來讀，長按直接勾讀完／取消
-      const cs = [];
-      for (let i = t.start; i <= t.end; i++) {
-        const [bk, c] = CHAPTERS[i];
-        if (i === t.start || CHAPTERS[i - 1][0] !== bk) cs.push(`<span class="chn-bk">${BK_SHORT[bookNo(bk) - 1]}</span>`);
-        cs.push(`<button class="chn ${read.has(i) ? 'read' : ''}" data-act="ch-open" data-ch="${i}" data-v="${i}">${c}</button>`);
-      }
-      return cs.length ? `<div class="chn-row"><span class="chn-lbl">${t.name}</span>${cs.join('')}</div>` : `<div class="muted small">${t.name}已讀完一遍，可在「設定進度」重新指定</div>`;
-    }).join('')}
-    <p class="muted small chn-tip">按章數打開來讀，長按直接勾讀完</p>
     <details class="fold-in mr-set">
       <summary>設定進度</summary>
       ${ts.map(t => { const [cb, cc] = CHAPTERS[Math.min(t.start, t.to - 1)]; const bs = t.k === 'ot' ? [0, 39] : [39, 66]; return `
