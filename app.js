@@ -138,7 +138,7 @@ function render() {
 }
 
 /* ---------- 今日 ---------- */
-const PILLS = () => LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) }));
+const PILLS = () => [...LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) })), { key: 'land', name: '美地', on: db.land.some(e => e.date === today()) }];
 
 function todayView() {
   const pills = PILLS();
@@ -153,7 +153,39 @@ function todayView() {
     </div>
     <div class="count">${done}/${pills.length}</div>
   </section>
-  ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : l.key === 'books' ? bookCard() : taskCard(l)).join('')}`;
+  ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : l.key === 'books' ? bookCard() : taskCard(l)).join('')}
+  ${landCard()}`;
+}
+
+// 美地：今天記了至少一則就算打卡
+function landCard() {
+  const list = db.land.filter(e => e.date === today()).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const s = streak('land');
+  return `
+  <section class="card task ${list.length ? 'is-done' : ''}" id="landCard">
+    <div class="task-h">
+      <span class="task-ic">${SVG.land}</span>
+      <div class="task-t">美地${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${list.length ? `今天 ${list.length} 則` : '尚未打卡'}</div></div>
+      <span class="status" aria-hidden="true">${list.length ? SVG.check : ''}</span>
+    </div>
+    ${list.map(e => landEdit === e.id ? `
+      <form data-form="landq" data-id="${e.id}" class="land-q td-land">
+        <div class="lq-time"><input type="text" name="time" value="${hhmm(e.time)}" inputmode="numeric" maxlength="4"><span class="muted small">時間點</span></div>
+        <textarea name="word" rows="4" required>${esc(e.word)}</textarea>
+        <div class="btns"><button class="btn ghost" type="button" data-act="land-cancel">取消</button><button class="btn" type="submit">儲存</button></div>
+      </form>` : `
+      <div class="td-land-i" data-act-card="land-edit" data-id="${e.id}">
+        <div class="li-top"><span class="tbadge">${hhmm(e.time)}</span><button class="trash" data-act="del" data-key="land" data-id="${e.id}" aria-label="刪除">${SVG.trash}</button></div>
+        <div class="li-text">${esc(e.word)}</div>
+      </div>`).join('')}
+    <form data-form="landq" class="land-q td-land">
+      <div class="lq-time"><input type="text" name="time" value="${nowHHMM()}" inputmode="numeric" maxlength="4" aria-label="時間點"><span class="muted small">時間點（例：0650）</span></div>
+      <div class="lq-row">
+        <textarea name="word" rows="1" placeholder="寫下此刻對主話的享受與禱告…" required></textarea>
+        <button class="btn" type="submit">記一則</button>
+      </div>
+    </form>
+  </section>`;
 }
 
 function taskCard(l) {
@@ -1572,7 +1604,7 @@ view.addEventListener('submit', ev => {
     const word = (f.word || '').trim();
     if (!word) return;
     if (form.dataset.id) { Object.assign(db.land.find(x => x.id === form.dataset.id), { time: normTime(f.time), word }); toast('已儲存'); }
-    else { db.land.push({ id: uid(), date: landDay, time: normTime(f.time), word }); toast('已記下'); }
+    else { db.land.push({ id: uid(), date: current === 'today' ? today() : landDay, time: normTime(f.time), word }); toast('已記下'); }
     landEdit = null; save(); keepScroll = true; return render();
   }
   const key = type === 'log' ? form.dataset.key : type;
@@ -1638,6 +1670,7 @@ view.addEventListener('click', ev => {
     if (act === 'mr-outline') mrOpt.outline = true;
     keepScroll = true; return render();
   }
+  if (act === 'toggle' && key === 'land') { const c = document.getElementById('landCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const t = c.querySelector('form.land-q:last-of-type textarea'); if (t) t.focus({ preventScroll: true }); } return; }
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
   if (act === 'pr-ok') {
     const x = db.prayer.find(p => p.id === b.dataset.id);
@@ -1718,9 +1751,9 @@ document.getElementById('importFile').onchange = async ev => {
 
 // 從桌面捷徑「記美地」打開：直接到 簿本 › 美地，游標放在輸入框
 if (new URLSearchParams(location.search).get('go') === 'land') {
-  current = 'notebook'; nbSec = 'land';
+  current = 'today';
   history.replaceState(null, '', location.pathname);
-  setTimeout(() => { const t = document.querySelector('form[data-form=landq] textarea'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); } }, 300);
+  setTimeout(() => { const t = document.querySelector('#landCard form.land-q:last-of-type textarea'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); } }, 300);
 }
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
