@@ -39,20 +39,24 @@ nav button.done::after{content:"";position:absolute;top:6px;right:calc(50% - 15p
 .card-t{font-size:16px;font-weight:500;letter-spacing:.12em;margin-bottom:6px}
 .page-t{font-size:24px;font-weight:500;letter-spacing:.15em;margin:10px 4px 14px}
 
-/* hero */
-.hero{display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(135deg,#5a7ea2,#486a8a);color:#fff}
-.hero-t{font-size:20px;font-weight:500;letter-spacing:.15em}
-.hero-s{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.hero-s span{font-size:12px;padding:1px 10px;border-radius:99px;background:rgba(255,255,255,.15);color:rgba(255,255,255,.75);letter-spacing:.08em}
-.hero-s span.ok{background:#fff;color:var(--primary)}
-.ring{position:relative;width:72px;height:72px;flex:none}
-.ring svg{width:72px;height:72px;transform:rotate(-90deg)}
-.ring circle{fill:none;stroke-width:6}
-.ring .bg{stroke:rgba(255,255,255,.2)}
-.ring .fg{stroke:#fff;stroke-linecap:round;transition:stroke-dashoffset .6s}
-.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;font-weight:500}
-.ring small{font-size:12px;opacity:.7;margin-left:1px}
-.ring b{display:flex;align-items:center;justify-content:center}
+/* hero 今日 */
+.hero{position:relative;overflow:hidden;padding:24px 22px 22px;background:linear-gradient(160deg,#ffffff 0,#f5f8fb 100%)}
+.hero::before{content:"";position:absolute;right:-30px;top:-20px;width:300px;height:300px;background:url(icons/leaves.svg) no-repeat right top/contain;opacity:.85;pointer-events:none}
+.hero>*{position:relative}
+.hero-top{display:flex;align-items:baseline;justify-content:space-between}
+.hero h2{font-size:32px;font-weight:700;letter-spacing:.08em;color:#1f2b37}
+.script-date{font-family:"Caveat",cursive;font-size:26px;color:#3f556b;margin-right:4px}
+.pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;padding-right:40px}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:rgba(255,255,255,.85);color:#55636f;
+  font-family:var(--sans);font-size:15px;letter-spacing:.1em;padding:7px 16px 7px 8px;border-radius:99px;cursor:pointer;transition:all .2s;
+  -webkit-tap-highlight-color:transparent}
+.pill i{width:24px;height:24px;border-radius:50%;border:1.5px solid #d5dde5;display:grid;place-items:center;transition:all .2s}
+.pill i svg{width:14px;height:14px;stroke-width:2.6;opacity:0}
+.pill.on{background:#3f6587;border-color:#3f6587;color:#fff;box-shadow:0 6px 14px -8px rgba(63,101,135,.9)}
+.pill.on i{background:rgba(255,255,255,.28);border-color:transparent}
+.pill.on i svg{opacity:1}
+.pill:active{transform:scale(.96)}
+.count{position:absolute;right:22px;bottom:18px;font-size:17px;color:#5d6d7c;letter-spacing:.1em}
 
 /* task */
 .task-h{display:flex;align-items:center;gap:12px}
@@ -62,7 +66,7 @@ nav button.done::after{content:"";position:absolute;top:6px;right:calc(50% - 15p
 .task-sub{font-size:12.5px;color:var(--muted);font-weight:400;letter-spacing:.04em;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .streak{font-size:11px;font-weight:400;color:var(--green);background:var(--green-soft);padding:1px 8px;border-radius:99px;margin-left:8px;letter-spacing:.05em;vertical-align:2px}
 .status{width:30px;height:30px;border-radius:50%;border:1.5px dashed #cfd9e3;display:grid;place-items:center;flex:none}
-.task.is-done .status{border:0;background:var(--green);color:#fff}
+.task.is-done .status,.status.ok{border:0;background:var(--green);color:#fff}
 .status svg{width:18px;height:18px;stroke-width:2.4}
 .task form,.done-box{margin-top:14px}
 .done-box{background:#f6f9fb;border-radius:16px;padding:12px 14px;position:relative}

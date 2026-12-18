@@ -35,6 +35,7 @@ function load() {
 }
 function withDefaults(d) {
   d.mr = Object.assign({ series: '', week: 1, day: 1 }, d.mr);
+  if (!Array.isArray(d.prayLog)) d.prayLog = [];
   return d;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
@@ -94,22 +95,22 @@ function render() {
 }
 
 /* ---------- 今日 ---------- */
+const PILLS = () => [...LOGS.map(l => ({ key: l.key, name: l.name, on: !!todayEntry(l.key) })),
+  { key: 'pray', name: '代禱', on: db.prayLog.includes(today()) }];
+
 function todayView() {
-  const done = LOGS.filter(l => todayEntry(l.key)).length;
-  const pct = done / LOGS.length;
-  const C = 2 * Math.PI * 26;
+  const pills = PILLS();
+  const done = pills.filter(p => p.on).length;
+  const d = new Date();
+  const en = `${d.toLocaleString('en-US', { month: 'short' })} ${d.getDate()} · ${d.toLocaleString('en-US', { weekday: 'short' })}`;
   const waiting = sortDesc(db.prayer).filter(p => !p.answered);
   return `
   <section class="card hero">
-    <div>
-      <div class="hero-t">${done === LOGS.length ? '今天都完成了' : '今日功課'}</div>
-      <div class="hero-s">${LOGS.map(l => `<span class="${todayEntry(l.key) ? 'ok' : ''}">${l.name}</span>`).join('')}</div>
+    <div class="hero-top"><h2>今日</h2><span class="script-date">${en}</span></div>
+    <div class="pills">
+      ${pills.map(p => `<button class="pill ${p.on ? 'on' : ''}" data-act="toggle" data-key="${p.key}"><i>${SVG.check}</i>${p.name}</button>`).join('')}
     </div>
-    <div class="ring">
-      <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" class="bg"/><circle cx="32" cy="32" r="26" class="fg"
-        stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/></svg>
-      <b>${done}<small>/${LOGS.length}</small></b>
-    </div>
+    <div class="count">${done}/${pills.length}</div>
   </section>
   ${LOGS.map(taskCard).join('')}
   <section class="card task">
@@ -117,6 +118,7 @@ function todayView() {
       <span class="task-ic">${SVG.prayer}</span>
       <div class="task-t">為人禱告<div class="task-sub">代禱中 ${waiting.length} 位</div></div>
       <button class="chip" data-tab-go="prayer">＋ 新增</button>
+      <span class="status ${db.prayLog.includes(today()) ? 'ok' : ''}">${db.prayLog.includes(today()) ? SVG.check : ''}</span>
     </div>
     ${waiting.length ? `<div class="names">${waiting.slice(0, 12).map(p => `<button class="name" data-tab-go="prayer">${esc(p.who)}</button>`).join('')}</div>`
       : '<div class="muted small">目前沒有代禱中的人</div>'}
@@ -134,8 +136,8 @@ function taskCard(l) {
   let body;
   if (e && !isEdit) {
     body = `<div class="done-box">
-      <div class="prog">${esc(e.progress)}</div>
-      ${e.word ? `<div class="word">${esc(e.word)}</div>` : ''}
+      <div class="prog">${esc(e.progress) || '（未填進度）'}</div>
+      ${e.word ? `<div class="word">${esc(e.word)}</div>` : '<div class="muted small">可按「修改」補上摸著的話</div>'}
       <button class="link-btn" data-act="edit" data-key="${l.key}" data-id="${e.id}">修改</button>
     </div>`;
   } else {
@@ -143,7 +145,7 @@ function taskCard(l) {
     body = `<form data-form="log" data-key="${l.key}" ${isEdit ? `data-id="${e.id}"` : ''}>
       <input type="hidden" name="date" value="${isEdit ? e.date : today()}">
       ${isMR && !isEdit ? `<input type="hidden" name="progress" value="${esc(pv)}">`
-        : `<input type="text" name="progress" value="${esc(pv)}" placeholder="${l.ph || '進度'}" required>`}
+        : `<input type="text" name="progress" value="${esc(pv)}" placeholder="${l.ph || '進度'}">`}
       <textarea name="word" rows="2" placeholder="摸著的話（可留空）">${esc(isEdit ? e.word : '')}</textarea>
       <div class="btns">
         ${isEdit ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}
@@ -251,7 +253,7 @@ function detailView(key) {
       <div class="entry">
         <div class="meta"><span>${fmtDate(x.date)}</span>
           <span class="acts"><button data-act="edit" data-key="${key}" data-id="${x.id}">編輯</button><button class="del" data-act="del" data-key="${key}" data-id="${x.id}">刪除</button></span></div>
-        <div class="prog">${esc(x.progress)}</div>
+        <div class="prog">${esc(x.progress) || '（未填進度）'}</div>
         ${x.word ? `<div class="word">${esc(x.word)}</div>` : ''}
       </div>`).join('') : '<div class="muted small center pad">還沒有紀錄</div>'}
   </section>`;
@@ -262,7 +264,7 @@ function entryForm(l, e) {
     <label class="f">日期</label>
     <input type="date" name="date" value="${e ? e.date : today()}" required>
     <label class="f">進度</label>
-    <input type="text" name="progress" value="${esc(e ? e.progress : l.key === 'morning' ? mrText() : '')}" placeholder="${l.ph || '進度'}" required>
+    <input type="text" name="progress" value="${esc(e ? e.progress : l.key === 'morning' ? mrText() : '')}" placeholder="${l.ph || '進度'}">
     <label class="f">摸著的話</label>
     <textarea name="word" rows="3">${esc(e ? e.word : '')}</textarea>
     <div class="btns">
@@ -340,6 +342,27 @@ function prayerView() {
   </section>`;
 }
 
+/* 一鍵打卡 */
+function togglePill(key) {
+  const t = today();
+  if (key === 'pray') {
+    db.prayLog = db.prayLog.includes(t) ? db.prayLog.filter(x => x !== t) : [...db.prayLog, t];
+    save(); return;
+  }
+  const e = todayEntry(key);
+  if (e) {
+    if (e.word && !confirm('今天的打卡有寫摸著的話，取消打卡會一併刪除，確定？')) return;
+    db[key] = db[key].filter(x => x.id !== e.id);
+    if (key === 'morning') { mrStep(-1); if (mrText() !== e.progress) mrStep(1); }
+  } else {
+    const progress = key === 'morning' ? mrText() : '';
+    db[key].push({ id: uid(), date: t, progress, word: '' });
+    if (key === 'morning') mrStep(1);
+    toast('打卡完成');
+  }
+  save();
+}
+
 /* ================= 事件 ================= */
 function go(tab) {
   current = tab; editing = null;
@@ -395,6 +418,7 @@ view.addEventListener('click', ev => {
     if (act === 'mr-expand') mrOpt.expand = !mrOpt.expand;
     keepScroll = true; return render();
   }
+  if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
   if (act === 'edit') { editing = { key, id }; keepScroll = current === 'today'; render(); }
   if (act === 'cancel') { editing = null; keepScroll = true; render(); }
   if (act === 'del' && confirm('確定刪除這筆紀錄？')) {
