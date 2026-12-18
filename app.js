@@ -1489,5 +1489,11 @@ document.getElementById('importFile').onchange = async ev => {
   ev.target.value = '';
 };
 
+// 從桌面捷徑「記美地」打開：直接到 簿本 › 美地，游標放在輸入框
+if (new URLSearchParams(location.search).get('go') === 'land') {
+  current = 'notebook'; nbSec = 'land';
+  history.replaceState(null, '', location.pathname);
+  setTimeout(() => { const t = document.querySelector('form[data-form=landq] textarea'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); } }, 300);
+}
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
