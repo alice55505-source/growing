@@ -1497,13 +1497,13 @@ function weekNotes() {
 function noteEntry(x, l, lab) { return `
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span></div>
-          ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}` : ''}
+          ${x.hls.length ? `<details class="hl-fold"><summary class="lbl">劃記 ${x.hls.length} 處</summary>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}</details>` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favWhole('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
         </div>`; }
 function oldEntry(e, l) { return `
         <div class="entry">
           <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
-          ${e.mark ? `<div class="lbl">劃記</div><div class="word mark">${favLines('em|' + e.id, e.mark, { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
+          ${e.mark ? `<details class="hl-fold"><summary class="lbl">劃記</summary><div class="word mark">${favLines('em|' + e.id, e.mark, { date: e.date, cat: l.name, label: e.progress || '' })}</div></details>` : ''}
           ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${favWhole('ew|' + e.id, touchText(e), { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
         </div>`; }
 // 全部紀錄：照書／書卷／系列分組，收合起來；上面可搜尋
@@ -2143,9 +2143,9 @@ const TOUR = [
   ['prayer', '.pr-item .pr-t', '修改事項', '點事項文字可以修改內容、換分類。', '代禱'],
   ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
   ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
-  ['notebook', '.hl-item', '劃記', '這週在閱讀頁劃的句子都會在這裡。長按一句可以刪除那筆劃記。', '簿本'],
+  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句可以刪除那筆劃記。', '簿本'],
   ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
-  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著，一句一句列出來，也可以各自按愛心。', '簿本'],
+  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算。', '簿本'],
   ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。', '簿本'],
   ['notebook:year', '.yr-tmpl > summary', '思考範本', '點開有 7 題範本，一題一題回答，幫助整理這一年。', '簿本'],
   ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。', '簿本'],
@@ -2213,6 +2213,7 @@ async function tourGo(i, dir = 1) {
         if (tb === 'today') { const md = sec === 'self' ? 'self' : 'co'; if (db.ls.mode !== md) { db.ls.mode = md; if (current === 'today') render(); } }
         if (/gs-open|co-set/.test(sel) && !gsWeeks) { await loadGsWeeks(); render(); }
         if (tb === 'notebook') { const ns = sec || 'week'; if (nbSec !== ns) { nbSec = ns; nbWeek = 0; if (current === 'notebook') render(); } }
+        if (tb === 'notebook') { const f = document.querySelector('.hl-fold'); if (f) f.open = true; }   // 示範時把劃記展開
         if (current !== tb) go(tb);
         el = findSel(sel);
       }

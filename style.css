@@ -630,3 +630,8 @@ dialog.guide{width:min(92vw,380px)}
 .proph-yr>summary::-webkit-details-marker{display:none}
 .proph-yr>summary::after{content:'›';margin-left:auto;color:var(--muted)}
 .proph-yr[open]>summary::after{content:'⌄'}
+/* 簿本：劃記收合、摸著照常 */
+.hl-fold>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:4px}
+.hl-fold>summary::-webkit-details-marker{display:none}
+.hl-fold>summary::after{content:'›';font-size:14px}
+.hl-fold[open]>summary::after{content:'⌄'}
