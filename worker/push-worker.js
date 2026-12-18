@@ -6,7 +6,11 @@ const NAMES = { morning: '晨興', bible: '讀經', lifestudy: '生命讀經', b
 const WINDOW_MIN = 15;   // 排程延遲時，到點後 15 分鐘內還會補發
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(run(env)); },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(run(env));
+    // 每小時順便讀一次生命讀經問答，讓網站把這週的題目存進歷史（就算沒人打開 App）
+    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() === 7) ctx.waitUntil(fetch((env.SUBJECT || 'https://growing-40n.pages.dev') + '/api/gs?qa=1').catch(() => {}));
+  },
   async fetch() { return new Response('ok'); },
 };
 
