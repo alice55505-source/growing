@@ -2179,7 +2179,7 @@ const showGuide = g => {
   tourLo = idx[0]; tourHi = idx[idx.length - 1];
   setTimeout(() => tourGo(tourLo, 1), 300);
 };
-const TOUR_GROUPS = [...new Set(TOUR.map(x => x[4]))];
+const TOUR_GROUPS = [...new Set(TOUR.map(x => x[4]))].filter(g => g !== '設定');   // 已經在設定裡，不用再列
 document.getElementById('guideRow').innerHTML = `<button class="chip" data-guide="">從頭全部</button>` + TOUR_GROUPS.map(g => `<button class="chip ghost" data-guide="${g}">${g}</button>`).join('');
 document.getElementById('guideRow').addEventListener('click', e => {
   const b = e.target.closest('[data-guide]'); if (!b) return;
