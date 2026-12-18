@@ -175,30 +175,24 @@ function prayStreak() {
   return n;
 }
 const prayedToday = x => (x.pd || []).includes(today());
-function prayItem(x) {   // 這項今天禱告過了（再按一次取消）
+function prayItem(x) {   // 這項今天禱告過了（再按一次取消）；有任何一項禱告過就算今天代禱打卡
   const t = today(); x.pd = x.pd || [];
-  if (x.pd.includes(t)) {
-    x.pd = x.pd.filter(d => d !== t);
-    const left = db.prayer.some(p => p.cat === x.cat && prayedToday(p));
-    if (!left && db.prayDone[t]) db.prayDone[t] = db.prayDone[t].filter(c => c !== x.cat);
-    if (!db.prayer.some(prayedToday) && !(db.prayDone[t] || []).length) db.prayLog = db.prayLog.filter(d => d !== t);
-    save();
-  } else { x.pd.push(t); prayedCat(x.cat); }
+  if (x.pd.includes(t)) { x.pd = x.pd.filter(d => d !== t); if (!db.prayer.some(prayedToday)) db.prayLog = db.prayLog.filter(d => d !== t); }
+  else { x.pd.push(t); if (!db.prayLog.includes(t)) db.prayLog.push(t); }
+  save();
 }
-function prayedCat(c) { const t = today(); if (!db.prayLog.includes(t)) db.prayLog.push(t); const L = db.prayDone[t] || (db.prayDone[t] = []); if (!L.includes(c)) L.push(c); save(); }
 function prayCard() {
-  const c = tdCat || dayCat(), done = db.prayDone[today()] || [], on = db.prayLog.includes(today()), s = prayStreak();
+  const c = tdCat || dayCat(), on = db.prayLog.includes(today()), s = prayStreak(), n = db.prayer.filter(prayedToday).length;
   const list = sortDesc(db.prayer).filter(x => x.cat === c);
   return `
   <section class="card task ${on ? 'is-done' : ''}" id="prayCard">
     <div class="task-h">
       <span class="task-ic">${SVG.prayer}</span>
-      <div class="task-t">代禱${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">今天為「${dayCat()}」禱告${done.length ? `・已禱告：${done.join('、')}` : ''}</div></div>
+      <div class="task-t">代禱${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">今天：${dayCat()}${n ? `・已代禱 ${n} 項` : ''}</div></div>
       <button class="status" data-act="toggle" data-key="pray" aria-label="打卡">${on ? SVG.check : ''}</button>
     </div>
-    <div class="pc-row">${PCATS.map(x => `<button class="pc ${x === c ? 'on' : ''} ${done.includes(x) ? 'done' : ''} ${x === dayCat() ? 'today' : ''}" data-act="td-cat" data-v="${x}">${x}</button>`).join('')}</div>
+    <div class="pc-row">${PCATS.map(x => `<button class="pc ${x === c ? 'on' : ''} ${x === dayCat() ? 'today' : ''}" data-act="td-cat" data-v="${x}">${x}</button>`).join('')}</div>
     <div class="td-pr">${list.map(x => `<div class="td-pr-i ${prayedToday(x) ? 'ok' : ''}"><button class="pr-ck" data-act="pr-did" data-id="${x.id}" aria-label="這項禱告了">${prayedToday(x) ? SVG.check : ''}</button><span>${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>`).join('') || `<div class="muted small">「${c}」還沒有代禱事項，到代禱頁加入</div>`}</div>
-    <button class="btn ${done.includes(c) ? 'ghost' : ''} pc-done" data-act="pray-cat" data-v="${c}">${done.includes(c) ? `已為「${c}」禱告 ✓` : `為「${c}」禱告了`}</button>
   </section>`;
 }
 
@@ -1633,7 +1627,6 @@ function prophecyView() {
 // 代禱：只有禱告事項；應允了按一下；偶爾記一下摸著
 let prayNote = null;   // 正在寫摸著的那一項
 function prayerView() {
-  const done = db.prayDone[today()] || [];
   const all = sortDesc(db.prayer).filter(x => !prCat || x.cat === prCat);
   const wait = all;
   const text = x => [x.who, x.content].filter(Boolean).join('：');
@@ -1660,7 +1653,7 @@ function prayerView() {
   const addCat = prCat || dayCat();
   return `
   <h2 class="page-t">代禱</h2>
-  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${PCATS.map(c => `<button class="pc ${c === prCat ? 'on' : ''} ${done.includes(c) ? 'done' : ''}" data-act="pr-cat" data-v="${c}">${c}<small>${db.prayer.filter(x => x.cat === c).length || ''}</small></button>`).join('')}</div>
+  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${PCATS.map(c => `<button class="pc ${c === prCat ? 'on' : ''}" data-act="pr-cat" data-v="${c}">${c}<small>${db.prayer.filter(x => x.cat === c).length || ''}</small></button>`).join('')}</div>
   <section class="card">
     <form data-form="prayq" class="lq-row">
       <input type="hidden" name="cat" value="${addCat}">
@@ -1668,7 +1661,6 @@ function prayerView() {
       <button class="btn" type="submit">加入</button>
     </form>
   </section>
-  ${prCat ? `<button class="btn ${done.includes(prCat) ? 'ghost' : ''} pc-done wide" data-act="pray-cat" data-v="${prCat}">${done.includes(prCat) ? `今天已為「${prCat}」禱告 ✓` : `現在為「${prCat}」禱告了`}</button>` : ''}
   <section class="card">
     <div class="lbl">禱告事項 ${wait.length}<span class="muted small">　點事項可以修改</span></div>
     ${wait.map(item).join('') || '<div class="muted small pad0">目前沒有代禱事項</div>'}
@@ -1835,10 +1827,6 @@ view.addEventListener('click', ev => {
   if (act === 'toggle' && key === 'land') { const c = document.getElementById('landCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const t = c.querySelector('form.land-q:last-of-type textarea'); if (t) t.focus({ preventScroll: true }); } return; }
   if (act === 'toggle') { togglePill(key); keepScroll = true; return render(); }
   if (act === 'td-cat') { tdCat = b.dataset.v === dayCat() ? null : b.dataset.v; keepScroll = true; return render(); }
-  if (act === 'pray-cat') { const c = b.dataset.v, L = db.prayDone[today()] || [];
-    if (L.includes(c)) { db.prayDone[today()] = L.filter(x => x !== c); db.prayer.filter(p => p.cat === c).forEach(p => { p.pd = (p.pd || []).filter(d => d !== today()); }); if (!db.prayDone[today()].length) db.prayLog = db.prayLog.filter(x => x !== today()); save(); }
-    else { prayedCat(c); db.prayer.filter(p => p.cat === c && !prayedToday(p)).forEach(p => (p.pd = p.pd || []).push(today())); save(); toast('打卡完成'); }
-    keepScroll = true; return render(); }
   if (act === 'pr-cat') { prCat = b.dataset.v || null; prEdit = null; keepScroll = true; return render(); }
   if (act === 'pr-edit-x') { prEdit = null; keepScroll = true; return render(); }
   if (act === 'pr-did') { const x = db.prayer.find(p => p.id === b.dataset.id); if (x) { const was = prayedToday(x); prayItem(x); if (!was) toast('已代禱'); } keepScroll = true; return render(); }
