@@ -233,17 +233,12 @@ function bookCard() {
 }
 // 今日卡片直接顯示正在讀的那章：從上次讀到的地方往下幾段
 function bookPreview(b) {
-  const N = b.toc.length, ci = b.ci, paras = chParas(b.id, ci);
-  const i0 = b.at == null ? 0 : b.at;
-  const marks = (db.hl[bookHlKey(b.id, ci)] || {}).items || {};
-  const pct = Math.round(b.done.length / N * 100);
+  const N = b.toc.length, started = b.done.length || b.at != null || b.ci;
   return `<div class="bk-now">
-    <div class="bk-now-h"><b>${esc(b.title)}</b><span class="muted small">${N > 1 ? `第 ${ci + 1} / ${N} 篇・${esc(b.toc[ci].t)}` : ''}${b.at != null ? `${N > 1 ? '・' : ''}讀到第 ${b.at + 1} 段` : ''}</span></div>
-    ${N > 1 ? `<span class="bk-bar"><i style="width:${pct}%"></i></span>` : ''}
-    ${paras ? `<div class="mr-body">${paras.slice(i0, i0 + 3).map((p, k) => isHead(p) && !(k === 0 && b.at != null) ? `<h4 class="bk-h">${esc(unHead(p))}</h4>` : `<div class="para">${k === 0 && b.at != null ? '<span class="bk-flag">讀到這裡</span>' : ''}${hlText(unHead(p), hlList(marks['b' + (i0 + k)]), 'b' + (i0 + k))}</div>`).join('')}</div>` : ''}
+    <div class="bk-now-h"><b>${esc(b.title)}</b></div>
     <div class="bk-btns">
       ${N > 1 ? `<button class="btn ghost" data-act="bk-toc" data-v="${b.id}">目錄</button>` : ''}
-      <button class="btn ghost more" data-act="bk-open" data-v="${b.id}">${paras ? '繼續讀' : b.done.length || b.at != null ? '繼續讀' : '開始讀'} ›</button>
+      <button class="btn ghost more" data-act="bk-open" data-v="${b.id}">${started ? '繼續讀' : '開始讀'} ›</button>
     </div>
   </div>`;
 }
