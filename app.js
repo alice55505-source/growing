@@ -578,7 +578,15 @@ function renderText() {
       return x.r.map(([t, c]) => { const h = hlText(t, L, 'p' + i, base); base += t.length; return c === 'r' ? `<span class="gs-r">${h}</span>` : h; }).join(''); };
     const one = (x, i) => x.h ? `<h4 class="${x.lv === 1 ? 'gs-sec' : 'bk-h'}" id="bp-${i}">${x.r ? x.r.map(([t, c]) => c === 'r' ? `<span class="gs-r">${esc(t)}</span>` : esc(t)).join('') : esc(x.h)}</h4>`
       : `<div class="para bk-p ${/^當日讀經/.test(x.p) ? 'meta' : ''}" id="bp-${i}" data-pid="p${i}"><span class="tx">${runs(x, i)}</span></div>`;
-    const html = d.blocks.map(one).join('');
+    // 當日綱目（禱讀前的藍字）收進同一個米色框
+    const f = d.blocks.findIndex(x => x.h && x.lv === 1), top = f < 0 ? d.blocks.length : f;
+    let html = '', box = '';
+    d.blocks.forEach((x, i) => {
+      if (i < top && x.blue && !x.h) { box += `<div class="gs-ol-i" id="bp-${i}" data-pid="p${i}"><span class="tx">${runs(x, i)}</span></div>`; return; }
+      if (box) { html += `<div class="gs-ol">${box}</div>`; box = ''; }
+      html += one(x, i);
+    });
+    if (box) html += `<div class="gs-ol">${box}</div>`;
     body = (d.head.length ? `<div class="gs-head">${d.head.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '') + html
       + `<div class="bk-nav">
           ${dd > 1 ? `<button class="btn ghost" data-ts="gsd" data-v="${dd - 1}">‹ 前一日</button>` : '<span></span>'}
