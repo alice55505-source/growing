@@ -48,6 +48,8 @@ function withDefaults(d) {
   for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.hl || typeof d.hl !== 'object') d.hl = {};
   if (!d.rnote || typeof d.rnote !== 'object') d.rnote = {};
+  if (!d.fav || typeof d.fav !== 'object') d.fav = {};
+  if (!d.yr || typeof d.yr !== 'object') d.yr = {};
   if (!d.bp || !d.bp.ot || !d.bp.ot.start) {
     // 舊格式（依讀到哪一章）→ 換算成開始日期
     const t = new Date(), back = n => { const x = new Date(t); x.setDate(x.getDate() - n); return ymd(x); };
@@ -1034,6 +1036,8 @@ function noteHtml() {
     </div>`;
 }
 document.addEventListener('input', ev => {
+  const yr = ev.target.closest('[data-yr]');
+  if (yr) { const r = db.yr[yr.dataset.yr] || (db.yr[yr.dataset.yr] = { a: [] }); if (yr.dataset.i === 't') r.text = yr.value; else { r.a = r.a || []; r.a[+yr.dataset.i] = yr.value; } save(); const st = document.querySelector('.yr-st'); if (st) st.textContent = '已儲存'; return; }
   const qa = ev.target.closest('[data-qa]');
   if (qa) { const A = db.qaAns || (db.qaAns = {}); if (qa.value.trim()) A[qa.dataset.qa] = qa.value; else delete A[qa.dataset.qa]; save(); const st = qa.closest('.qa').querySelector('.qa-st'); if (st) st.textContent = '已儲存'; return; }
   const pn = ev.target.closest('[data-pr-note]');
@@ -1291,11 +1295,11 @@ function mrBar() {
 
 /* ---------- 簿本 ---------- */
 function notebookView() {
-  const secs = [['week', '本週摸著'], ['prophecy', '申言稿']];
+  const secs = [['week', '本週摸著'], ['prophecy', '申言稿'], ['year', '年終數算']];
   return `
   <h2 class="page-t">簿本</h2>
   <div class="seg big">${secs.map(([k, n]) => `<button data-act="nb-sec" data-key="${k}" class="${nbSec === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-  ${nbSec === 'prophecy' ? prophecyView() : weekNotes()}`;
+  ${nbSec === 'prophecy' ? prophecyView() : nbSec === 'year' ? yearView() : weekNotes()}`;
 }
 
 function nbField(name, label, val, rows = 2, ph = '') {
@@ -1323,6 +1327,7 @@ function weekNotes() {
   </div>
   ${LOGS.map(l => {
     const kind = { morning: 'mr', bible: 'bible', lifestudy: 'ls', books: 'book' }[l.key];
+    // 愛心：收進年終數算的靈感
     const items = readNotes(kind, from, to);
     const old = db[l.key].filter(e => e.date >= from && e.date <= to && (e.mark || e.note || e.word)).sort((a, b) => a.date.localeCompare(b.date));
     return `
@@ -1333,13 +1338,13 @@ function weekNotes() {
       </div>
       ${items.map(x => `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(x.date)} · ${esc(x.label)}</span></div>
+          <div class="meta"><span>${fmtDate(x.date)} · ${esc(x.label)}</span>${favBtn('r|' + x.k, { date: x.date, cat: l.name, label: x.label, text: [x.hls.map(h => h.t).join('\n'), x.word].filter(Boolean).join('\n—\n') })}</div>
           ${x.hls.length ? `<div class="lbl">劃記</div>${x.hls.map(h => `<div class="hl-item" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span style="${hlStyle(h)}">${esc(h.t)}</span></div>`).join('')}` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${esc(x.word)}</div>` : ''}
         </div>`).join('')}
       ${old.map(e => `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
+          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span>${favBtn('e|' + e.id, { date: e.date, cat: l.name, label: e.progress || '', text: [e.mark, touchText(e)].filter(Boolean).join('\n—\n') })}</div>
           ${e.mark ? `<div class="lbl">劃記</div><div class="word mark">${esc(e.mark)}</div>` : ''}
           ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${esc(touchText(e))}</div>` : ''}
         </div>`).join('')}
@@ -1348,6 +1353,56 @@ function weekNotes() {
   ${weekLand(from, to)}
   ${weekPray(from, to)}`;
 }
+/* ---------- 年終數算 ---------- */
+const favReg = {};   // 畫面上可按愛心的內容
+const HEART = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.3-8.7-8.6C2.1 8.3 4.1 5 7.3 5c2 0 3.4 1.1 4.7 2.8C13.3 6.1 14.7 5 16.7 5c3.2 0 5.2 3.3 4 6.4C19 15.7 12 20 12 20z"/></svg>';
+function favBtn(k, info) {
+  favReg[k] = info;
+  const on = !!db.fav[k];
+  return `<button class="fav ${on ? 'on' : ''}" data-act="fav" data-k="${esc(k)}" aria-label="${on ? '取消收集' : '收集到年終數算'}">${HEART}</button>`;
+}
+const YR_Q = [
+  '已過一年我參加過哪些活動或聚會，令我印象深刻？（至少兩個）',
+  '已過一年讀了很多東西、聽了很多東西，最讓我印象深刻的內容是什麼？為什麼？（至少兩個）（晨興聖言、生命讀經、信息、見證、聚會、詩歌）',
+  '已過一年我或是家人身上有發生什麼重要的大事嗎？在發生事情時或是在生活裡，我有沒有呼求主名或是向主禱告？我有沒有曾經想起在聚會中聽到的東西，成為我的幫助或提醒？這些事情後來怎麼了呢？我感覺怎麼樣呢？',
+  '在以上這個過程中我認識到主耶穌是怎樣的一位神？',
+  '已過一年我在什麼事情上有進步呢？',
+  '在屬靈生命的成長上，誰是讓我羨慕的人？我羨慕什麼？我對自己屬靈生命成長的期許是什麼？',
+  '為著已過一年，我想要感謝主耶穌、召會弟兄姊妹的事情是什麼？'];
+let yrYear = null;
+function yearView() {
+  const Y = yrYear || new Date().getFullYear();
+  const favs = Object.entries(db.fav).filter(([, v]) => (v.date || '').startsWith(String(Y))).sort((a, b) => a[1].date.localeCompare(b[1].date));
+  const r = db.yr[Y] || {};
+  const filled = (r.a || []).filter(x => (x || '').trim()).length;
+  return `
+  <div class="mr-bar wk">
+    <button class="step sm" data-act="yr-prev" aria-label="前一年">‹</button>
+    <div class="mr-bar-t"><small>年終數算</small>${Y} 年</div>
+    <button class="step sm" data-act="yr-next" aria-label="下一年" ${Y >= new Date().getFullYear() ? 'disabled' : ''}>›</button>
+  </div>
+  <section class="card">
+    <div class="task-h"><span class="task-ic">${HEART}</span>
+      <div class="task-t">靈感<div class="task-sub">${favs.length ? `收集了 ${favs.length} 則` : '在「本週摸著」按愛心，會收集到這裡'}</div></div></div>
+    ${favs.map(([k, v]) => `
+      <div class="entry">
+        <div class="meta"><span>${fmtDate(v.date)} · ${esc(v.cat)}${v.label ? ' · ' + esc(v.label) : ''}</span><button class="fav on" data-act="fav" data-k="${esc(k)}" aria-label="取消收集">${HEART}</button></div>
+        <div class="word res">${esc(v.text || '')}</div>
+      </div>`).join('')}
+  </section>
+  <section class="card">
+    <div class="task-h"><span class="task-ic">${SVG.prayer}</span>
+      <div class="task-t">蒙恩見證<div class="task-sub">照著範本一題一題想，再寫成見證</div></div></div>
+    <details class="yr-tmpl" ${filled ? '' : 'open'}>
+      <summary>思考範本 <span class="muted small">${filled}/${YR_Q.length} 題</span></summary>
+      ${YR_Q.map((q, i) => `<div class="yr-q">${i + 1}. ${esc(q)}</div><textarea data-yr="${Y}" data-i="${i}" rows="3" placeholder="寫下來…">${esc((r.a || [])[i] || '')}</textarea>`).join('')}
+    </details>
+    <label class="f">我的蒙恩見證</label>
+    <textarea data-yr="${Y}" data-i="t" rows="10" placeholder="把上面想到的整理成一篇見證…">${esc(r.text || '')}</textarea>
+    <div class="muted small yr-st">打字會自動儲存</div>
+  </section>`;
+}
+
 // 美地：這週記的每一則，照日期、時間排
 function weekLand(from, to) {
   const list = db.land.filter(e => e.date >= from && e.date <= to).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
@@ -1359,7 +1414,7 @@ function weekLand(from, to) {
       </div>
       ${list.map(e => `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(e.date)} · ${hhmm(e.time)}</span></div>
+          <div class="meta"><span>${fmtDate(e.date)} · ${hhmm(e.time)}</span>${favBtn('l|' + e.id, { date: e.date, cat: '美地', label: hhmm(e.time), text: e.word })}</div>
           <div class="word res">${esc(e.word)}</div>
         </div>`).join('')}
     </section>`;
@@ -1376,7 +1431,7 @@ function weekPray(from, to) {
       </div>
       ${list.map(x => `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(x.noteDate || x.okDate || x.date)} · ${esc([x.who, x.content].filter(Boolean).join('：'))}${x.answered ? '<span class="tag ok">已應允</span>' : ''}</span></div>
+          <div class="meta"><span>${fmtDate(x.noteDate || x.okDate || x.date)} · ${esc([x.who, x.content].filter(Boolean).join('：'))}${x.answered ? '<span class="tag ok">已應允</span>' : ''}</span>${favBtn('p|' + x.id, { date: x.noteDate || x.okDate || x.date, cat: '代禱', label: [x.who, x.content].filter(Boolean).join('：'), text: x.result })}</div>
           <div class="lbl">摸著</div><div class="word res">${esc(x.result)}</div>
         </div>`).join('')}
     </section>`;
@@ -1385,7 +1440,7 @@ function weekPray(from, to) {
 // 某類讀物在這週的劃記＋筆記，依篇整理
 function readNotes(kind, from, to) {
   const map = {};
-  const get = (k, r) => map[k] || (map[k] = { date: r.date, label: r.label || `晨興・${r.day === 0 ? '綱目' : dayName(r.day)}`, hls: [], note: '', word: '' });
+  const get = (k, r) => map[k] || (map[k] = { k, date: r.date, label: r.label || `晨興・${r.day === 0 ? '綱目' : dayName(r.day)}`, hls: [], note: '', word: '' });
   for (const [k, r] of Object.entries(db.hl)) {
     if ((r.kind || 'mr') !== kind || r.date < from || r.date > to) continue;
     const x = get(k, r);
@@ -1669,6 +1724,13 @@ view.addEventListener('click', ev => {
     mrOff = act === 'mr-today' ? 0 : mrOff + (act === 'mr-next' ? 1 : -1);
     keepScroll = true; return render();
   }
+  if (act === 'fav') {
+    const k = b.dataset.k;
+    if (db.fav[k]) delete db.fav[k];
+    else if (favReg[k]) { db.fav[k] = { ...favReg[k] }; toast('已收集到年終數算'); }
+    save(); keepScroll = true; return render();
+  }
+  if (act === 'yr-prev' || act === 'yr-next') { yrYear = (yrYear || new Date().getFullYear()) + (act === 'yr-next' ? 1 : -1); keepScroll = true; return render(); }
   if (act === 'nb-sec') { nbSec = key; adding = null; editing = null; return render(); }
   if (act === 'nb-prev' || act === 'nb-next') { nbWeek = Math.min(0, nbWeek + (act === 'nb-next' ? 1 : -1)); adding = null; editing = null; keepScroll = true; return render(); }
   if (act === 'nb-add') { adding = key; editing = null; keepScroll = true; return render(); }

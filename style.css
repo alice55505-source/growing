@@ -462,3 +462,15 @@ textarea.has-mic+.mic{bottom:10px;right:10px}
 .td-land-i{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:#f8fafc;cursor:pointer}
 .td-land-i .li-text{margin-top:6px}
 .td-land{margin-top:12px}
+/* 年終數算 */
+.fav{border:0;background:none;padding:4px;margin:-4px -4px -4px 8px;cursor:pointer;color:#c9d2db;flex:none;display:grid;place-items:center}
+.fav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+.fav.on{color:#e0607e}
+.fav.on svg{fill:currentColor}
+.yr-tmpl{margin-top:14px;border:1px solid var(--line);border-radius:16px;padding:10px 14px;background:#f8fafc}
+.yr-tmpl summary{cursor:pointer;font-weight:600;color:var(--primary);list-style:none;display:flex;justify-content:space-between;align-items:center}
+.yr-tmpl summary::-webkit-details-marker{display:none}
+.yr-tmpl summary::after{content:"▾";font-size:13px;margin-left:8px;transition:transform .2s}
+.yr-tmpl[open] summary::after{transform:rotate(180deg)}
+.yr-tmpl summary .muted{margin-left:auto}
+.yr-q{font-size:15px;line-height:1.75;margin:14px 0 6px;color:#2c3a48}
