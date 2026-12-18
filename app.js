@@ -604,21 +604,27 @@ function gsFind(x) {
   const pos = gsPos(j * 3 + x.p);
   return gsWeek(pos.w) ? pos : null;
 }
-// 原文一篇平均切三段：照字數，盡量切在標題前，不在標題後面切
+// 原文一篇切三段：切在標題前（大標題優先），分量上下浮動沒關係；離三分點太遠才改切在段落之間
 function coSplit(d, p) {
   const B = d.blocks, len = x => (x.p || x.h || '').length, tot = B.reduce((n, x) => n + len(x), 0) || 1;
+  const pos = [0]; B.forEach((x, i) => { pos[i + 1] = pos[i] + len(x) / tot; });
   const cuts = [0];
-  for (const t of [tot / 3, tot * 2 / 3]) {
-    let best = B.length, bs = Infinity, acc = 0;
-    for (let i = 1; i < B.length; i++) {
-      acc += len(B[i - 1]);
-      if (i <= cuts[cuts.length - 1]) continue;
-      let sc = Math.abs(acc - t);
-      if (B[i].h) sc -= tot * 0.05;
-      if (B[i - 1].h) sc += tot;
+  for (const t of [1 / 3, 2 / 3]) {
+    const prev = cuts[cuts.length - 1];
+    let best = -1, bs = Infinity;
+    for (let i = prev + 1; i < B.length; i++) {
+      if (!B[i].h || B[i - 1].h) continue;                       // 只切在標題前（連續標題切在第一個前面）
+      const dist = Math.abs(pos[i] - t); if (dist > 0.17) continue;
+      const sc = dist + (B[i].lv || 0) * 0.03;
       if (sc < bs) { bs = sc; best = i; }
     }
-    cuts.push(best);
+    if (best > 0) for (let j = best - 1; j > prev && pos[best] - pos[j] < 0.08; j--)   // 上面緊接著大一層的標題（如「壹」後面就是「一」）→ 從大標題切
+      if (B[j].h && (B[j].lv || 0) < (B[best].lv || 0)) { best = j; while (best - 1 > prev && B[best - 1].h) best--; break; }
+    if (best < 0) for (let i = prev + 1; i < B.length; i++) {      // 附近沒有標題：切在段落之間
+      if (B[i - 1].h) continue;
+      const sc = Math.abs(pos[i] - t); if (sc < bs) { bs = sc; best = i; }
+    }
+    cuts.push(best < 0 ? B.length : best);
   }
   cuts.push(B.length);
   return { ...d, title: d.title, blocks: B.slice(cuts[p], cuts[p + 1]), part: p };
