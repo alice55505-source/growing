@@ -2416,7 +2416,10 @@ function showInstall(manual) {
 }
 
 /* ---------- 分享提醒文字（邀大家上線） ---------- */
-function shareDraft(k) {
+const shareDate = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}（週${'日一二三四五六'[d.getDay()]}）`; };
+const DATE_RE = /\d{1,2}\/\d{1,2}（週[日一二三四五六]）/;
+function shareDraft(k) { return `📅 ${shareDate()}\n` + shareDraft0(k); }
+function shareDraft0(k) {
   const t = (db.rem || {})[k], at = t ? `⏰ ${t}\n` : '';
   if (k === 'morning') return `☀️ 晨興時間到了！\n今天：${mrText()}\n${at}大家一起上線晨興，同享主話 🙌`;
   if (k === 'bible') { const ch = TRACKS.map(([x]) => trackDay(x)).filter(x => !x.finished).map(x => `${x.name}：${chName(x.next)}`).join('、');
@@ -2460,7 +2463,7 @@ function openShare(k) {
   let d = document.getElementById('shrDlg');
   if (!d) { d = document.createElement('dialog'); d.id = 'shrDlg'; document.body.appendChild(d); }
   d.innerHTML = `<h3>分享${name}提醒</h3><p class="muted small">邀大家上線。文字可以改，改過會記住。</p>
-    <textarea id="shrTx" rows="7" data-nomic>${esc(S[k] || shareDraft(k))}</textarea>
+    <textarea id="shrTx" rows="7" data-nomic>${esc(S[k] ? S[k].replace(DATE_RE, shareDate()) : shareDraft(k))}</textarea>
     <label class="shr-lk" ${k === 'pray' ? 'hidden' : ''}><input type="checkbox" id="shrL" ${L[k] === 0 ? '' : 'checked'}> 附上今天的閱讀連結（不用進這個網頁也能讀）</label>
     <div class="muted small shr-u" id="shrU"></div>
     <div class="btns"><button class="btn ghost" type="button" id="shrRe">恢復預設</button><button class="btn ghost" type="button" id="shrCp">複製</button><button class="btn" type="button" id="shrGo">分享</button></div>

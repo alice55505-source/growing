@@ -32,17 +32,17 @@ async function run(env) {
     if (!due.length && !soon.length) continue;
     due.forEach(k => { sent[k] = cur.date; }); soon.forEach(k => { sent[k] = nx.date; });
     await env.DB.prepare('UPDATE subs SET sent = ? WHERE id = ?').bind(JSON.stringify(sent), r.id).run();
-    if (due.length) await notify(env, r.id, sub, due);
-    if (soon.length) later.push([r.id, sub, soon]);
+    if (due.length) await notify(env, r.id, sub, due, cur.wd);
+    if (soon.length) later.push([r.id, sub, soon, nx.wd]);
   }
   if (!later.length) return;
   await new Promise(res => setTimeout(res, Math.max(0, next.getTime() - Date.now())));
-  await Promise.all(later.map(([id, sub, ks]) => notify(env, id, sub, ks)));
+  await Promise.all(later.map(([id, sub, ks, wd]) => notify(env, id, sub, ks, wd)));
 }
 
-async function notify(env, id, sub, due) {
+async function notify(env, id, sub, due, wd) {
   const title = due.map(k => NAMES[k]).join('、') + ' 時間到了';
-  const body = due.length > 1 ? '今天還沒打卡，點這裡打開' : `今天的${NAMES[due[0]]}還沒打卡，點這裡打開`;
+  const body = (wd || '') + (due.length > 1 ? '今天還沒打卡，點這裡打開' : `今天的${NAMES[due[0]]}還沒打卡，點這裡打開`);
   const res = await sendPush(env, sub, JSON.stringify({ title, body, tag: 'rem-' + due.join('-'), url: './' }));
   if (res.status === 404 || res.status === 410) await env.DB.prepare('DELETE FROM subs WHERE id = ?').bind(id).run();   // 訂閱已失效
 }
@@ -52,7 +52,8 @@ function localNow(d, tz) {
   try { p = new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d); }
   catch (e) { return localNow(d, 'Asia/Taipei'); }
   const g = t => p.find(x => x.type === t).value;
-  return { date: `${g('year')}-${g('month')}-${g('day')}`, min: +g('hour') * 60 + +g('minute') };
+  const date = `${g('year')}-${g('month')}-${g('day')}`, w = new Date(date + 'T00:00:00Z').getUTCDay();
+  return { date, min: +g('hour') * 60 + +g('minute'), wd: `${+g('month')}/${+g('day')}（週${'日一二三四五六'[w]}）` };
 }
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
 
