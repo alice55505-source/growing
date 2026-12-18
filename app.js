@@ -175,12 +175,14 @@ function prayStreak() {
   return n;
 }
 const prayedToday = x => (x.pd || []).includes(today());
-function prayItem(x) {   // 這項今天禱告過了（再按一次取消）；有任何一項禱告過就算今天代禱打卡
+// 按一下愛心＝禱告一次（記下日期，可重複），愛心上顯示總次數；長按減一次
+function prayItem(x, undo) {
   const t = today(); x.pd = x.pd || [];
-  if (x.pd.includes(t)) { x.pd = x.pd.filter(d => d !== t); if (!db.prayer.some(prayedToday)) db.prayLog = db.prayLog.filter(d => d !== t); }
+  if (undo) { const i = x.pd.lastIndexOf(t); if (i < 0) return false; x.pd.splice(i, 1); if (!db.prayer.some(prayedToday)) db.prayLog = db.prayLog.filter(d => d !== t); }
   else { x.pd.push(t); if (!db.prayLog.includes(t)) db.prayLog.push(t); }
-  save();
+  save(); return true;
 }
+const prHeart = x => `<button class="pr-ht ${prayedToday(x) ? 'on' : ''}" data-act="pr-did" data-id="${x.id}" aria-label="禱告一次">${HEART}<b>${(x.pd || []).length || ''}</b></button>`;
 function prayCard() {
   const c = tdCat || dayCat(), on = db.prayLog.includes(today()), s = prayStreak(), n = db.prayer.filter(prayedToday).length;
   const list = sortDesc(db.prayer).filter(x => x.cat === c);
@@ -192,7 +194,7 @@ function prayCard() {
       <button class="status" data-act="toggle" data-key="pray" aria-label="打卡">${on ? SVG.check : ''}</button>
     </div>
     <div class="pc-row">${PCATS.map(x => `<button class="pc ${x === c ? 'on' : ''} ${x === dayCat() ? 'today' : ''}" data-act="td-cat" data-v="${x}">${x}</button>`).join('')}</div>
-    <div class="td-pr">${list.map(x => `<div class="td-pr-i ${prayedToday(x) ? 'ok' : ''}"><button class="pr-ck" data-act="pr-did" data-id="${x.id}" aria-label="這項禱告了">${prayedToday(x) ? SVG.check : ''}</button><span>${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>`).join('') || `<div class="muted small">「${c}」還沒有代禱事項，到代禱頁加入</div>`}</div>
+    <div class="td-pr">${list.map(x => `<div class="td-pr-i ${prayedToday(x) ? 'ok' : ''}">${prHeart(x)}<span>${esc([x.who, x.content].filter(Boolean).join('：'))}</span></div>`).join('') || `<div class="muted small">「${c}」還沒有代禱事項，到代禱頁加入</div>`}</div>
   </section>`;
 }
 
@@ -1639,7 +1641,7 @@ function prayerView() {
       </div>
     </form>` : `
     <div class="pr-item ${prayedToday(x) ? 'ok' : ''}">
-      <button class="pr-ck" data-act="pr-did" data-id="${x.id}" aria-label="這項禱告了">${prayedToday(x) ? SVG.check : ''}</button>
+      ${prHeart(x)}
       <div class="pr-main">
         <div class="pr-t" data-act="pr-edit" data-id="${x.id}">${prCat ? '' : `<span class="pr-cat">${esc(x.cat)}</span>`}${esc(text(x))}</div>
         ${prayNote === x.id ? `<textarea class="pr-note" data-pr-note="${x.id}" rows="2" placeholder="摸著的…">${esc(x.result || '')}</textarea>`
@@ -1758,6 +1760,12 @@ view.addEventListener('submit', ev => {
   editing = null; save(); keepScroll = true; render();
 });
 
+view.addEventListener('contextmenu', ev => {
+  const h = ev.target.closest('.pr-ht'); if (!h) return;
+  ev.preventDefault();
+  const x = db.prayer.find(p => p.id === h.dataset.id);
+  if (x && prayItem(x, true)) { toast('已減一次'); keepScroll = true; render(); }
+});
 view.addEventListener('toggle', ev => { if (ev.target.matches('[data-pr-fold]')) prayerFilter = ev.target.open ? 'ok' : 'wait'; }, true);
 view.addEventListener('click', ev => {
   const g = ev.target.closest('[data-tab-go]');
@@ -1829,7 +1837,7 @@ view.addEventListener('click', ev => {
   if (act === 'td-cat') { tdCat = b.dataset.v === dayCat() ? null : b.dataset.v; keepScroll = true; return render(); }
   if (act === 'pr-cat') { prCat = b.dataset.v || null; prEdit = null; keepScroll = true; return render(); }
   if (act === 'pr-edit-x') { prEdit = null; keepScroll = true; return render(); }
-  if (act === 'pr-did') { const x = db.prayer.find(p => p.id === b.dataset.id); if (x) { const was = prayedToday(x); prayItem(x); if (!was) toast('已代禱'); } keepScroll = true; return render(); }
+  if (act === 'pr-did') { const x = db.prayer.find(p => p.id === b.dataset.id); if (x) prayItem(x); keepScroll = true; return render(); }
   if (act === 'pr-ok') {
     const x = db.prayer.find(p => p.id === b.dataset.id);
     x.answered = !x.answered; x.okDate = x.answered ? today() : undefined;
