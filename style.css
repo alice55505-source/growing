@@ -309,3 +309,17 @@ dialog.sheet[open]{animation:up .28s ease}
 .rd-body h4.lv1,.rd-body h4.lv2{font-size:13.5px;letter-spacing:.05em;color:#5b7591}
 .rd-row>div{flex:1;min-width:0}
 .para.outline{background:#fbf8f1;border-color:#efe6d3;font-size:15.5px;line-height:1.9}
+.verses sup.vn{font-size:11px;color:var(--primary);font-weight:700;margin-right:4px;vertical-align:4px}
+.verses sup.fn,.verses sup.xr{font-size:11px;cursor:pointer;padding:0 1px;margin:0 -1px;vertical-align:6px;line-height:0}
+.verses sup.fn{color:#c0675e;font-weight:700}
+.verses sup.xr{color:#8a9bb0;font-style:italic}
+.note-box{margin:4px 0 10px;padding:10px 14px;border-radius:14px;font-size:14.5px;line-height:1.85;white-space:pre-wrap}
+.note-box b{display:block;font-size:12px;letter-spacing:.08em;margin-bottom:2px}
+.note-box.fn{background:#fdf1ef;color:#5d3b36}
+.note-box.fn b{color:#c0675e}
+.note-box.xr{background:#f1f4f8;color:#445566}
+.note-box.xr b{color:#7c8ea3}
+.bp-stats>div{overflow:hidden}
+.bp-stats>div>div:last-child{min-width:0}
+.bp-stats .muted.small{white-space:normal;line-height:1.5;font-size:12px}
+.ring2,.ring2 svg{width:48px;height:48px}

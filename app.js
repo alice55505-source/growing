@@ -228,7 +228,7 @@ function bibleCard() {
     </div>
     <div class="bp-stats">
       ${ts.map(t => { const n = db.bp.read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
-      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">第 ${t.day} 天 · ${n}/${t.len} 章</div></div></div>`; }).join('')}
+      <div>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">第 ${t.day} 天</div></div></div>`; }).join('')}
     </div>
     ${ts.map(t => {
       const rows = [];
@@ -333,7 +333,7 @@ function openText(kind, arg) {
   const dlg = document.getElementById('textSheet');
   dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"></div>`;
   dlg.showModal();
-  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}`, `b${arg}`) : getLS())
+  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}`, `bv2-${arg}`) : getLS())
     .then(d => { ts.data = d; renderText(); })
     .catch(e => { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; });
 }
@@ -343,7 +343,8 @@ function renderText() {
   let title, sub, body, done;
   if (ts.kind === 'bible') {
     title = chName(ts.arg); sub = '聖經恢復本';
-    body = `<div class="verses">${d.verses.map(v => `<p><sup>${v.v}</sup>${esc(v.t)}</p>`).join('')}</div>`;
+    body = `<div class="verses">${d.verses.map((v, vi) => `<p><sup class="vn">${v.v}</sup>${(v.p || [v.t]).map((x, xi) =>
+      typeof x === 'string' ? esc(x) : `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`).join('')}</p><div class="note-box" id="nb-${vi}" hidden></div>`).join('')}</div>`;
     done = db.bp.read.includes(ts.arg);
   } else {
     title = d.title; sub = `${d.book} · ${d.m} / ${d.total}`;
@@ -364,6 +365,16 @@ document.getElementById('textSheet').addEventListener('click', ev => {
   const b = ev.target.closest('[data-ts]');
   if (!b) return;
   if (b.dataset.ts === 'close') return dlg.close();
+  if (b.dataset.ts === 'note') {
+    const vi = +b.dataset.v, x = ts.data.verses[vi].p[+b.dataset.i];
+    const box = document.getElementById('nb-' + vi);
+    const tag = (x.n ? '註' : '串珠 ') + (x.n || x.x);
+    if (!box.hidden && box.dataset.tag === tag) { box.hidden = true; return; }
+    box.dataset.tag = tag; box.hidden = false;
+    box.className = 'note-box ' + (x.n ? 'fn' : 'xr');
+    box.innerHTML = `<b>${esc(CHAPTERS[ts.arg][1])}:${ts.data.verses[vi].v} ${esc(tag)}</b>${esc(x.c)}`;
+    return;
+  }
   if (b.dataset.ts === 'done' && ts.data) {
     if (ts.kind === 'bible') {
       if (!db.bp.read.includes(ts.arg)) readChapter(ts.arg, true);
