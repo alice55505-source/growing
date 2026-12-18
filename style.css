@@ -302,6 +302,16 @@ dialog.sheet[open]{animation:up .28s ease}
 .ls-open{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:14px;border:1.5px solid var(--line);background:#f8fafc;
   border-radius:16px;padding:13px 16px;font-family:var(--sans);font-size:16px;color:var(--ink);text-align:left;cursor:pointer;line-height:1.6}
 .ls-open span:last-child{color:var(--muted);font-size:20px}
+.ls-open + .ls-open{margin-top:8px}
+.ls-open span:nth-child(2){flex:1}
+.ls-ck{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;background:#fff}
+.ls-ck svg{width:14px;height:14px}
+.ls-open.read .ls-ck{background:var(--green);border-color:var(--green);color:#fff}
+.ls-open.read span:nth-child(2){color:var(--muted)}
+.sel-bar{position:fixed;z-index:50;transform:translate(-50%,-100%);display:flex;gap:6px;padding:6px;border-radius:999px;background:#2f3f52;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.sel-bar button{border:0;border-radius:999px;padding:8px 16px;font:600 15px var(--sans);color:#fff;background:transparent;cursor:pointer}
+.sel-bar button.mk{background:var(--primary)}
+.rd-body .para .hl{cursor:pointer}
 .verses{background:#fff;border-radius:20px;padding:16px 18px}
 .verses p{font-size:17px;line-height:2;margin:4px 0}
 .verses sup{font-size:11px;color:var(--primary);font-weight:700;margin-right:4px;vertical-align:4px}

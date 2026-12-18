@@ -118,7 +118,7 @@ function render() {
   v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : notebookView();
   if (document.getElementById('mrBody')) loadMR();
   if (document.getElementById('landVerse')) loadLandVerse();
-  if (document.getElementById('lsTitle')) loadLS();
+  if (document.getElementById('lsTitle0')) loadLS();
   if (!keepScroll) window.scrollTo(0, 0);
   keepScroll = false;
 }
@@ -279,19 +279,21 @@ function readChapter(i, force) {
 }
 
 /* ---------- 生命讀經 ---------- */
-function lsToday() { return db.ls.m + Math.max(0, daysBetween(db.ls.start, today())); }
+// 一週兩篇：開始日期所在那週讀第 m、m+1 篇，之後每週往後兩篇
+function lsWeekFirst() { return db.ls.m + 2 * Math.max(0, Math.floor(daysBetween(ymd(mondayOf(parseYmd(db.ls.start))), today()) / 7)); }
+const lsRead = () => db.ls.read || (db.ls.read = []);
 function lifeCard() {
   const e = todayEntry('lifestudy');
   const s = streak('lifestudy');
-  const m = lsToday();
+  const m = lsWeekFirst();
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.lifestudy}</span>
-      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub" id="lsSub">${esc(BOOKS[db.ls.b - 1][0])}生命讀經 · 第 ${m} 篇</div></div>
+      <div class="task-t">生命讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub" id="lsSub">${esc(BOOKS[db.ls.b - 1][0])}生命讀經 · 本週 第 ${m}、${m + 1} 篇</div></div>
       <button class="status" data-act="toggle" data-key="lifestudy" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
-    <button class="ls-open" data-act="ls-open"><span id="lsTitle">載入中…</span><span>›</span></button>
+    ${[0, 1].map(i => `<button class="ls-open" data-act="ls-open" data-v="${m + i}"><span class="ls-ck" id="lsCk${i}"></span><span id="lsTitle${i}">第 ${m + i} 篇 載入中…</span><span>›</span></button>`).join('')}
     <details class="fold-in mr-set">
       <summary>設定進度</summary>
       <form id="lsForm">
@@ -299,7 +301,7 @@ function lifeCard() {
           <div><label class="f">書卷</label><select name="b">${BOOKS.map(([b], i) => `<option value="${i + 1}" ${db.ls.b === i + 1 ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
           <div><label class="f">第幾篇</label><input type="number" name="m" min="1" max="200" value="${db.ls.m}" inputmode="numeric" required></div>
         </div>
-        <label class="f">開始日期（這天讀上面這篇，之後每天一篇）</label>
+        <label class="f">開始日期（這天所在的週讀上面這篇和下一篇，之後每週兩篇）</label>
         <input type="date" name="start" value="${db.ls.start}" required>
         <div class="btns"><button class="btn" type="submit">儲存</button></div>
       </form>
@@ -315,15 +317,18 @@ async function getJSON(url, cacheKey) {
   c2[cacheKey] = d; try { localStorage.setItem(STORE + '-txt', JSON.stringify(c2)); } catch (e) {}
   return d;
 }
-const getLS = () => getJSON(`api/ls?b=${db.ls.b}&m=${lsToday()}`, `ls${db.ls.b}_${lsToday()}`);
-async function loadLS() {
-  const el = document.getElementById('lsTitle');
-  try {
-    const d = await getLS();
-    if (!document.body.contains(el)) return;
-    el.textContent = d.title;
-    document.getElementById('lsSub').textContent = `${d.book} · ${d.m} / ${d.total}`;
-  } catch (e) { if (document.body.contains(el)) el.textContent = navigator.onLine ? e.message : '離線中，無法載入'; }
+const getLS = m => getJSON(`api/ls?b=${db.ls.b}&m=${m}`, `ls${db.ls.b}_${m}`);
+function loadLS() {
+  const m = lsWeekFirst();
+  [0, 1].forEach(async i => {
+    const el = document.getElementById('lsTitle' + i);
+    try {
+      const d = await getLS(m + i);
+      if (!document.body.contains(el)) return;
+      el.textContent = `${d.book} ${d.m}・${d.title}`;
+      if (lsRead().includes(`${d.b}_${d.m}`)) { el.parentNode.classList.add('read'); document.getElementById('lsCk' + i).innerHTML = SVG.check; }
+    } catch (e) { if (document.body.contains(el)) el.textContent = navigator.onLine ? e.message : '離線中，無法載入'; }
+  });
 }
 
 /* ---------- 經文／生命讀經 全文 ---------- */
@@ -333,7 +338,7 @@ function openText(kind, arg) {
   const dlg = document.getElementById('textSheet');
   dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"></div>`;
   dlg.showModal();
-  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}`, `bv2-${arg}`) : getLS())
+  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}`, `bv2-${arg}`) : getLS(arg))
     .then(d => { ts.data = d; renderText(); })
     .catch(e => { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; });
 }
@@ -349,7 +354,7 @@ function renderText() {
   } else {
     title = d.title; sub = `${d.book} · ${d.m} / ${d.total}`;
     body = d.blocks.map(x => x.h ? `<h4 class="lv${x.lv}">${esc(x.h)}</h4>` : `<div class="para ${/^讀經[:：]/.test(x.p) ? 'meta' : ''}">${esc(x.p)}</div>`).join('');
-    done = !!todayEntry('lifestudy');
+    done = lsRead().includes(`${d.b}_${d.m}`);
   }
   dlg.innerHTML = `
   <div class="rd-head"><div class="grab"></div>
@@ -378,9 +383,11 @@ document.getElementById('textSheet').addEventListener('click', ev => {
   if (b.dataset.ts === 'done' && ts.data) {
     if (ts.kind === 'bible') {
       if (!db.bp.read.includes(ts.arg)) readChapter(ts.arg, true);
-    } else if (!todayEntry('lifestudy')) {
-      db.lifestudy.push({ id: uid(), date: today(), progress: `${ts.data.book} ${ts.data.title}`, word: '' });
-      save(); toast('打卡完成');
+    } else {
+      const k = `${ts.data.b}_${ts.data.m}`;
+      if (!lsRead().includes(k)) lsRead().push(k);
+      if (!todayEntry('lifestudy')) { db.lifestudy.push({ id: uid(), date: today(), progress: `${ts.data.book} ${ts.data.title}`, word: '' }); toast('打卡完成'); }
+      save();
     }
     dlg.close();
   }
@@ -449,6 +456,21 @@ function withOutline(bs, lines, day) {
   return [...bs.slice(0, i), { h: '綱目' }, ...part, ...bs.slice(i)];
 }
 const hlKey = data => `${data.series}|${data.week}|${data.day}`;
+// 劃記：每段存成區間陣列 [{from,to,c,s,a,t}]；舊版整段劃記 {c,s,a,t} 視為整段
+const hlList = v => Array.isArray(v) ? v : v ? [{ from: 0, to: 1e9, ...v }] : [];
+function hlText(text, list, pid) {
+  if (!list.length) return esc(text);
+  const cut = new Set([0, text.length]);
+  list.forEach(r => { cut.add(Math.max(0, Math.min(text.length, r.from))); cut.add(Math.max(0, Math.min(text.length, r.to))); });
+  const pts = [...cut].sort((a, b) => a - b);
+  let out = '';
+  for (let k = 0; k < pts.length - 1; k++) {
+    const a = pts[k], b = pts[k + 1], seg = esc(text.slice(a, b));
+    let ri = -1; list.forEach((r, i) => { if (r.from <= a && r.to >= b) ri = i; });
+    out += ri < 0 ? seg : `<span class="hl" data-r="${pid}|${ri}" style="${hlStyle(list[ri])}">${seg}</span>`;
+  }
+  return out;
+}
 function blocksHtml(data, lang, limit) {
   const marks = (db.hl[hlKey(data)] || {}).items || {};
   const langs = lang === 'both' ? ['zh', 'en'] : [lang === 'en' && data.en && data.en.length ? 'en' : 'zh'];
@@ -459,7 +481,7 @@ function blocksHtml(data, lang, limit) {
     if (lang === 'both' && lg === 'en') html += '<div class="lang-sep">English</div>';
     if (limit) bs = bs.slice(0, limit);
     html += bs.map(b => b.h ? `<h4>${esc(b.h)}</h4>`
-      : `<div class="para ${b.kind}" data-pid="${b.id}"><span ${marks[b.id] ? `class="hl" style="${hlStyle(marks[b.id])}"` : ''}>${esc(b.p)}</span></div>`).join('');
+      : `<div class="para ${b.kind}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span></div>`).join('');
   }
   return html;
 }
@@ -513,7 +535,7 @@ function renderReader() {
   const data = rd.data;
   const dt = parseYmd(rd.date);
   const dayLabel = data.day === 0 ? '綱目' : dayName(data.day);
-  const n = Object.keys((db.hl[hlKey(data)] || {}).items || {}).length;
+  const n = Object.values((db.hl[hlKey(data)] || {}).items || {}).flatMap(hlList).length;
   const scroll = dlg.querySelector('.rd-body') ? dlg.querySelector('.rd-body').scrollTop : 0;
   dlg.innerHTML = `
   <div class="rd-head">
@@ -525,10 +547,10 @@ function renderReader() {
       <button class="x" data-rd="close" aria-label="關閉">✕</button>
     </div>
   </div>
-  <div class="rd-body ${rd.hl ? 'hl-mode' : ''}">
+  <div class="rd-body">
     <div class="pen card">
-      <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-rd="hl">✎ 畫重點模式 ${rd.hl ? '開啟（點段落劃記）' : '關閉'}</button>
-      <div class="muted small">已存 ${n} 處重點</div>
+      <button class="pen-toggle ${rd.hl ? 'on' : ''}" data-rd="hl">✎ 筆的樣式 <span style="${hlStyle(pen)}">　範例　</span> ${rd.hl ? '▴' : '▾'}</button>
+      <div class="muted small">選取文字後按「劃記」；點已劃的文字可移除 · 已存 ${n} 處</div>
       ${rd.hl ? `
       <div class="pen-colors">${PEN_COLORS.map((c, i) => `<button data-rd="c" data-v="${i}" style="background:${c}" class="${pen.c === i ? 'on' : ''}" aria-label="顏色"></button>`).join('')}</div>
       <div class="seg pen-styles">${PEN_STYLES.map(([k, t]) => `<button data-rd="s" data-v="${k}" class="${pen.s === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -538,18 +560,77 @@ function renderReader() {
     ${blocksHtml(data, rd.lang)}
   </div>`;
   dlg.querySelector('.rd-body').scrollTop = scroll;
+  dlg.querySelector('.rd-body').addEventListener('scroll', () => {
+    if (!selBar) return;
+    if (selBar.kind === 'del') {
+      const h = dlg.querySelector(`.hl[data-r="${selBar.ref}"]`);
+      return h ? showBar(h.getBoundingClientRect(), dlg.querySelector('.sel-bar').innerHTML, selBar) : hideBar();
+    }
+    const x = selParts();
+    if (x) showBar(x.rect, `<button class="mk" data-rd="mark">劃記</button>`, { kind: 'mark', parts: x.parts }); else hideBar();
+  }, { passive: true });
 }
 
-function toggleHL(pid, text) {
+function addHL(parts) {
   const data = rd.data, k = hlKey(data);
   const rec = db.hl[k] || (db.hl[k] = { date: rd.date, week: data.week, day: data.day, items: {} });
   rec.date = rd.date;
-  const cur = rec.items[pid];
-  if (cur && cur.c === pen.c && cur.s === pen.s && cur.a === pen.a) delete rec.items[pid];
-  else rec.items[pid] = { c: pen.c, s: pen.s, a: pen.a, t: text };
+  parts.forEach(({ pid, from, to, t }) => {
+    const list = hlList(rec.items[pid]);
+    list.push({ from, to, c: pen.c, s: pen.s, a: pen.a, t });
+    rec.items[pid] = list;
+  });
+  save();
+}
+function removeHL(ref) {
+  const [pid, ri] = ref.split('|'), k = hlKey(rd.data), rec = db.hl[k];
+  if (!rec) return;
+  const list = hlList(rec.items[pid]); list.splice(+ri, 1);
+  if (list.length) rec.items[pid] = list; else delete rec.items[pid];
   if (!Object.keys(rec.items).length) delete db.hl[k];
   save();
 }
+// 目前選取範圍 → 各段的 {pid, from, to, t}
+function selParts() {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) return null;
+  const r = sel.getRangeAt(0), body = document.querySelector('#reader .rd-body');
+  if (!body || !body.contains(r.commonAncestorContainer)) return null;
+  const off = (tx, node, o) => { const x = document.createRange(); x.setStart(tx, 0); x.setEnd(node, o); return x.toString().length; };
+  const parts = [];
+  body.querySelectorAll('.para[data-pid] .tx').forEach(tx => {
+    if (!r.intersectsNode(tx)) return;
+    const text = tx.textContent;
+    const from = tx.contains(r.startContainer) ? off(tx, r.startContainer, r.startOffset) : 0;
+    const to = tx.contains(r.endContainer) ? off(tx, r.endContainer, r.endOffset) : text.length;
+    const t = text.slice(from, to);
+    if (t.trim()) parts.push({ pid: tx.parentNode.dataset.pid, from, to, t });
+  });
+  return parts.length ? { parts, rect: r.getBoundingClientRect() } : null;
+}
+let selBar = null;   // { kind:'mark', parts } 或 { kind:'del', ref }
+function showBar(rect, html, state) {
+  const dlg = document.getElementById('reader'), box = dlg.getBoundingClientRect();
+  let bar = dlg.querySelector('.sel-bar');
+  if (!bar) { bar = document.createElement('div'); bar.className = 'sel-bar'; dlg.appendChild(bar); }
+  bar.innerHTML = html;
+  bar.style.position = 'absolute';
+  bar.style.left = Math.min(box.width - 70, Math.max(70, rect.left + rect.width / 2 - box.left)) + 'px';
+  bar.style.top = Math.max(60, rect.top - box.top - 10) + 'px';
+  selBar = state;
+}
+function hideBar() { const b = document.querySelector('#reader .sel-bar'); if (b) b.remove(); selBar = null; }
+let barTouch = false;
+document.addEventListener('selectionchange', () => {
+  const dlg = document.getElementById('reader');
+  if (!dlg.open || barTouch) return;
+  const s = selParts();
+  if (s) showBar(s.rect, `<button class="mk" data-rd="mark">劃記</button>`, { kind: 'mark', parts: s.parts });
+  else if (selBar && selBar.kind === 'mark') setTimeout(() => { if (!barTouch && !selParts()) hideBar(); }, 250);
+});
+['pointerdown', 'touchstart', 'mousedown'].forEach(t => document.getElementById('reader').addEventListener(t, ev => {
+  if (ev.target.closest('.sel-bar')) { barTouch = true; if (t === 'mousedown') ev.preventDefault(); }
+}, { passive: false }));
 
 document.getElementById('reader').addEventListener('click', ev => {
   const dlg = ev.currentTarget;
@@ -558,6 +639,13 @@ document.getElementById('reader').addEventListener('click', ev => {
   if (b) {
     const { rd: act, v } = b.dataset;
     if (act === 'close') return dlg.close();
+    if (act === 'mark' || act === 'unmark') {
+      barTouch = false;
+      if (act === 'mark' && selBar && selBar.parts) addHL(selBar.parts);
+      if (act === 'unmark' && selBar && selBar.ref) removeHL(selBar.ref);
+      getSelection().removeAllRanges(); hideBar();
+      return renderReader();
+    }
     if (act === 'lang') rd.lang = v;
     if (act === 'hl') rd.hl = !rd.hl;
     if (act === 'c') pen.c = +v;
@@ -567,10 +655,13 @@ document.getElementById('reader').addEventListener('click', ev => {
     localStorage.setItem(STORE + '-pen', JSON.stringify(pen));
     return renderReader();
   }
-  const p = ev.target.closest('.para');
-  if (p && rd.hl) { toggleHL(p.dataset.pid, p.textContent.trim()); renderReader(); }
+  barTouch = false;
+  const h = ev.target.closest('.para .hl');
+  if (h && getSelection().isCollapsed) {
+    showBar(h.getBoundingClientRect(), `<button class="mk" data-rd="unmark">移除劃記</button>`, { kind: 'del', ref: h.dataset.r });
+  } else if (getSelection().isCollapsed) hideBar();
 });
-document.getElementById('reader').addEventListener('close', () => { keepScroll = true; render(); });
+document.getElementById('reader').addEventListener('close', () => { hideBar(); keepScroll = true; render(); });
 
 async function loadSeriesList() {
   if (mrSeriesList) return;
@@ -678,7 +769,7 @@ function weekHL(from, to) {
   if (!recs.length) return '';
   return `<div class="hl-list"><div class="lbl">晨興聖言劃記</div>${recs.map(r => `
     <div class="hl-day">${fmtDate(r.date)} · ${r.day === 0 ? '綱目' : dayName(r.day)}</div>
-    ${Object.values(r.items).map(h => `<div class="hl-item" style="border-color:${PEN_COLORS[h.c]}"><span style="${hlStyle(h)}">${esc(h.t)}</span></div>`).join('')}`).join('')}</div>`;
+    ${Object.values(r.items).flatMap(hlList).map(h => `<div class="hl-item" style="border-color:${PEN_COLORS[h.c]}"><span style="${hlStyle(h)}">${esc(h.t)}</span></div>`).join('')}`).join('')}</div>`;
 }
 
 function logForm(l, e, weekStart) {
@@ -890,7 +981,7 @@ view.addEventListener('submit', ev => {
     save(); keepScroll = true; render(); toast('進度已更新'); return;
   }
   if (form.id === 'lsForm') {
-    db.ls = { b: +f.b, m: Math.max(1, parseInt(f.m) || 1), start: f.start };
+    db.ls = { b: +f.b, m: Math.max(1, parseInt(f.m) || 1), start: f.start, read: lsRead() };
     save(); keepScroll = true; render(); toast('進度已更新'); return;
   }
   if (form.id === 'mrForm') {
@@ -954,7 +1045,7 @@ view.addEventListener('click', ev => {
   if (act === 'rd-open') return openReader();
   if (act === 'ch') { readChapter(+b.dataset.v); keepScroll = true; return render(); }
   if (act === 'ch-open') return openText('bible', +b.dataset.v);
-  if (act === 'ls-open') return openText('ls');
+  if (act === 'ls-open') return openText('ls', +b.dataset.v);
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') mrOpt.outline = false;
     if (act === 'mr-outline') mrOpt.outline = true;
