@@ -65,8 +65,39 @@ async function weeks(ctx) {
 async function days(ctx, wu) {
   return cached(ctx, 'w' + wu, 86400, async () => ({ days: dayList(links(await get(wu)), wu) }));
 }
+// 字的顏色：紅 r、藍 b、其他 ''
+function colorOf(st) {
+  const m = (st || '').match(/(?:^|[;\s"])color:\s*#([0-9a-f]{6})/i);
+  if (!m) return null;
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
+  if (r >= 0xb0 && g < 0x70 && b < 0x70) return 'r';
+  if (b >= 0x90 && b > r + 50 && b > g + 20) return 'b';
+  return '';
+}
+// 一個 <p> → 好幾行，每行是 [[字, 顏色], …]
+function runsOf(inner) {
+  const lines = [[]], stack = [];
+  const re = /<span\b([^>]*)>|<\/span>|<br\s*\/?>|<[^>]+>|([^<]+)/g;
+  let m;
+  while ((m = re.exec(inner))) {
+    if (m[1] !== undefined) { const st = (m[1].match(/style="([^"]*)"/) || [])[1]; const c = colorOf(st); stack.push(c === null ? (stack.length ? stack[stack.length - 1] : '') : c); }
+    else if (m[0] === '</span>') stack.pop();
+    else if (/^<br/.test(m[0])) lines.push([]);
+    else if (m[2] !== undefined) {
+      const t = decode(m[2]); if (!t) continue;
+      const c = stack.length ? stack[stack.length - 1] : '', L = lines[lines.length - 1], last = L[L.length - 1];
+      if (last && last[1] === c) last[0] += t; else L.push([t, c]);
+    }
+  }
+  return lines.map(L => {
+    while (L.length && !L[0][0].trim()) L.shift();
+    while (L.length && !L[L.length - 1][0].trim()) L.pop();
+    if (L.length) { L[0][0] = L[0][0].replace(/^[\s\u00a0]+/, ''); L[L.length - 1][0] = L[L.length - 1][0].replace(/[\s\u3000\u00a0]+$/, ''); }
+    return L.filter(r => r[0]);
+  }).filter(L => L.length);
+}
 async function day(ctx, u) {
-  return cached(ctx, 'd' + u, 7 * 86400, async () => {
+  return cached(ctx, 'd2' + u, 7 * 86400, async () => {
     const html = await get(u);
     let s = html.indexOf('生命讀經</span></h1>');
     if (s < 0) s = html.search(/<div[^>]*role="main"/);
@@ -76,17 +107,19 @@ async function day(ctx, u) {
     const re = /<(p|h[1-6]|li)\b[^>]*>([\s\S]*?)<\/\1>/g;
     let m;
     while ((m = re.exec(body))) {
-      for (const t of text(m[2]).split('\n')) { const x = t.trim(); if (x && !/^Image by|Pixabay$/.test(x)) ps.push(x); }
+      for (const L of runsOf(m[2])) { const x = L.map(r => r[0]).join(''); if (x.trim() && !/^Image by|Pixabay$/.test(x)) ps.push({ x, L }); }
     }
-    const ti = ps.findIndex(x => /^第[一二三四五六七八九十百〇\d]+篇[\s\u3000]/.test(x));
-    const title = ti >= 0 ? ps[ti].replace(/\u3000+/g, ' ') : '';
-    const head = ps.slice(0, Math.max(ti, 0)).filter(x => !/^第\d+週\s*第/.test(x) || true);
+    const ti = ps.findIndex(({ x }) => /^第[一二三四五六七八九十百〇\d]+篇[\s\u3000]/.test(x));
+    const title = ti >= 0 ? ps[ti].x.replace(/\u3000+/g, ' ') : '';
+    const head = ps.slice(0, Math.max(ti, 0)).map(p => p.x);
     const blocks = [];
     let sec = '';
-    for (const x of ps.slice(ti + 1)) {
+    for (const { x, L } of ps.slice(ti + 1)) {
+      const cs = L.filter(r => r[0].trim()).map(r => r[1]), blue = cs.includes('b') && cs.every(c => c === 'b' || c === 'r') ? 1 : 0;
+      const r = cs.some(c => c) ? L : undefined;
       if (/^(禱讀|生命讀經|當日讀經|晨興餧養|信息選讀)[:：]$/.test(x)) { sec = x[0]; blocks.push({ h: x.replace(/[:：]$/, ''), lv: 1 }); continue; }
-      if (sec === '生' && x.length <= 24 && !/[。！？，；：」』）]$/.test(x)) { blocks.push({ h: x, lv: 2 }); continue; }
-      blocks.push({ p: x });
+      if (sec === '生' && x.length <= 24 && !/[。！？，；：]$|[。！？][」』）]$/.test(x)) { blocks.push({ h: x, lv: 2, blue, r }); continue; }
+      blocks.push({ p: x, blue, r });
     }
     if (!blocks.length) throw new Error('找不到內容');
     return { u, head, title, blocks };
