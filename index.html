@@ -8,13 +8,32 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ariel打卡">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+// 介面顏色、字體大小：先套用，避免閃一下
+window.THEMES = [
+  ['霧藍', '#4d6f90', '#e5edf5', '#eef3f8', '#f5f8fb'],
+  ['森綠', '#4f7a5f', '#e3efe6', '#eef4ef', '#f6f9f6'],
+  ['暖棕', '#8a6a4a', '#f1e8dc', '#f5f0e9', '#faf7f2'],
+  ['玫瑰', '#a0566b', '#f5e4e9', '#f6eef0', '#fbf7f8'],
+  ['紫灰', '#6a5f8f', '#ebe7f4', '#f1eff6', '#f8f7fb'],
+  ['墨灰', '#4a5560', '#e7eaed', '#eff1f3', '#f7f8f9']];
+window.FZ = [['小', .9], ['標準', 1], ['大', 1.12], ['特大', 1.25]];
+window.applyUI = function () {
+  var u = {}; try { u = JSON.parse(localStorage.getItem('ariel-checkin-v1-ui') || '{}'); } catch (e) {}
+  var t = THEMES[u.th || 0] || THEMES[0], r = document.documentElement.style;
+  r.setProperty('--primary', t[1]); r.setProperty('--primary-soft', t[2]); r.setProperty('--bg', t[3]); r.setProperty('--top', t[4]);
+  r.setProperty('--fz', (FZ[u.fz == null ? 1 : u.fz] || FZ[1])[1]);
+  var m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t[3];
+};
+applyUI();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=54">
+<link rel="stylesheet" href="style.css?v=55">
 </head>
 <body>
 <header>
@@ -23,7 +42,7 @@
     <h1><span class="script">Ariel</span> 全時間打卡</h1>
     <div id="today" class="today"></div>
   </div>
-  <button id="menuBtn" class="icon-btn" aria-label="備份"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <button id="menuBtn" class="icon-btn" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
 
 <main id="view"></main>
@@ -31,18 +50,22 @@
 <nav id="tabs"></nav>
 
 <dialog id="menu">
-  <h3>資料備份</h3>
-  <p class="muted small">資料存在這台手機裡。定期備份到自己的 Google 雲端，換手機或清資料時才救得回來。</p>
-  <p class="muted small" id="lastBackup"></p>
-  <button id="driveBtn" class="btn">備份到 Google 雲端</button>
-  <label class="btn ghost">從雲端還原<input id="importFile" type="file" accept=".json,application/json,text/plain,*/*" hidden></label>
-  <button id="exportBtn" class="btn ghost">下載備份檔到手機</button>
+  <h3>設定</h3>
+  <div class="set-sec"><div class="set-t">字體大小</div><div class="fz-seg" id="fzSeg"></div></div>
+  <div class="set-sec"><div class="set-t">介面顏色</div><div class="th-row" id="thRow"></div></div>
+  <div class="set-sec"><div class="set-t">資料備份</div>
+    <p class="muted small">資料存在這台手機裡。定期備份到自己的 Google 雲端，換手機或清資料時才救得回來。</p>
+    <p class="muted small" id="lastBackup"></p>
+    <button id="driveBtn" class="btn">備份到 Google 雲端</button>
+    <label class="btn ghost">從雲端還原<input id="importFile" type="file" accept=".json,application/json,text/plain,*/*" hidden></label>
+    <button id="exportBtn" class="btn ghost">下載備份檔到手機</button>
+  </div>
   <button class="btn ghost" onclick="this.closest('dialog').close()">關閉</button>
 </dialog>
 
 <dialog id="reader" class="sheet"></dialog>
 <dialog id="textSheet" class="sheet"></dialog>
 
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>

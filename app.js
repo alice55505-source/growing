@@ -1669,7 +1669,20 @@ function showLastBackup() {
   const d = localStorage.getItem(STORE + '-bk');
   document.getElementById('lastBackup').textContent = d ? `上次備份：${fmtDate(d)}` : '還沒備份過';
 }
-document.getElementById('menuBtn').onclick = () => { showLastBackup(); document.getElementById('menu').showModal(); };
+const uiGet = () => JSON.parse(localStorage.getItem(STORE + '-ui') || '{}');
+function renderSettings() {
+  const u = uiGet(), fz = u.fz == null ? 1 : u.fz, th = u.th || 0;
+  document.getElementById('fzSeg').innerHTML = FZ.map(([n], i) => `<button class="${i === fz ? 'on' : ''}" data-fz="${i}">${n}</button>`).join('');
+  document.getElementById('thRow').innerHTML = THEMES.map(([n, c, soft], i) => `<div class="th-item"><button class="th ${i === th ? 'on' : ''}" data-th="${i}" style="background:${c}" aria-label="${n}">${i === th ? '✓' : ''}</button><div class="th-name">${n}</div></div>`).join('');
+}
+document.getElementById('menu').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-fz],[data-th]'); if (!b) return;
+  const u = uiGet();
+  if (b.dataset.fz != null) u.fz = +b.dataset.fz; else u.th = +b.dataset.th;
+  localStorage.setItem(STORE + '-ui', JSON.stringify(u));
+  applyUI(); renderSettings();
+});
+document.getElementById('menuBtn').onclick = () => { showLastBackup(); renderSettings(); document.getElementById('menu').showModal(); };
 // 用手機的分享選單 → 選「雲端硬碟」存到自己的 Google 雲端
 document.getElementById('driveBtn').onclick = async () => {
   const file = new File([backupBlob()], backupName(), { type: 'application/json' });
