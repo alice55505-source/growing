@@ -8,6 +8,7 @@ const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke
 let pushLast = '', pushT = 0, syncApplying = false;
 // 小組（var：開頭 render() 就會用到）
 var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false, grpPgOpen = {};
+var GCOL = ['#4f7fae', '#5b9a6a', '#c08a3e', '#8a6bb8', '#c0607a', '#3f9292'];
 var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '閱讀進度（讀經、生命讀經、書報）'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['pray', '代禱事項（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
 /* ================= 設定 ================= */
 const SVG = {
@@ -2789,7 +2790,6 @@ async function grpJoin(code) {
   } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能加入小組'); }
 }
 // 每個小組一個顏色（照加入順序）
-var GCOL = ['#4f7fae', '#5b9a6a', '#c08a3e', '#8a6bb8', '#c0607a', '#3f9292'];
 // 顏色第一次看到這個小組時配好就記住（會同步），退出別組也不會變
 function grpColFix() {
   const m = db.gcol || {}, L = grpList(); let ch = false;
