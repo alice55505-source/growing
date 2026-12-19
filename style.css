@@ -732,3 +732,15 @@ dialog.guide{width:min(92vw,380px)}
 .bk-pct{margin-left:8px;font-weight:400}
 .bk-title{flex:1;min-width:0;border:0;background:none;padding:4px 0;text-align:left;font:inherit;font-weight:500;color:var(--ink);cursor:pointer;display:flex;align-items:baseline;gap:2px}
 .bk-title .bk-go{margin-left:auto;color:var(--muted);font-weight:400;padding-left:8px}
+/* 每個小組一張可收合的卡 */
+.gp-g{padding:0;overflow:hidden;box-shadow:inset 4px 0 0 var(--gc),var(--shadow, 0 1px 3px rgba(0,0,0,.06))}
+.gp-sum{list-style:none;display:flex;align-items:center;gap:10px;padding:16px 18px 16px 22px;cursor:pointer}
+.gp-sum::-webkit-details-marker{display:none}
+.gp-sum .gp-name{color:var(--gc);font-size:1.05em}
+.gp-sum::after{content:"›";margin-left:auto;color:var(--muted);font-size:18px;transition:transform .2s}
+.gp-g[open] .gp-sum::after{transform:rotate(90deg)}
+.gp-body{padding:0 14px 14px 18px}
+.gp-g .card{box-shadow:none;border:1px solid var(--line);margin:8px 0;border-radius:16px}
+.gp-g .gp-head{margin-bottom:4px}
+.gp-g .gp-hrow{justify-content:flex-end}
+.gp-g .gp-foot{margin:10px 0 2px}

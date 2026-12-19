@@ -25,8 +25,8 @@ const parse = (s, d) => { try { return JSON.parse(s) || d; } catch (e) { return 
 function filt(stat, pub, opt) {
   if (!stat || typeof stat !== 'object') return null;
   const o = { d: String(stat.d || '').slice(0, 10) };
-  if (pub.chk && Array.isArray(stat.chk)) o.chk = stat.chk.slice(0, 10).map(String);
-  if (pub.streak && stat.st && typeof stat.st === 'object') o.st = Object.fromEntries(Object.entries(stat.st).slice(0, 10).map(([k, v]) => [k, +v || 0]));
+  if (pub.chk && Array.isArray(stat.chk)) o.chk = stat.chk.slice(0, 10).map(String).filter(k => k !== 'pray');
+  if (pub.streak && stat.st && typeof stat.st === 'object') o.st = Object.fromEntries(Object.entries(stat.st).filter(([k]) => k !== 'pray').slice(0, 10).map(([k, v]) => [k, +v || 0]));
   if (pub.co && stat.co) o.co = String(stat.co).slice(0, 80);
   if (pub.co && stat.pg && typeof stat.pg === 'object') o.pg = Object.fromEntries(['bible', 'ls', 'book'].filter(k => stat.pg[k]).map(k => [k, String(stat.pg[k]).slice(0, 160)]));   // 閱讀進度
   if (pub.mo && opt.mo && Array.isArray(stat.mo)) o.mo = stat.mo.slice(0, 10).map(x => ({ c: String(x.c || '').slice(0, 10), t: String(x.t || '').slice(0, 400) }));

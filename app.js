@@ -7,7 +7,7 @@ const SHR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke=
 const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
 let pushLast = '', pushT = 0, syncApplying = false;
 // 小組（var：開頭 render() 就會用到）
-var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false, grpPgOpen = {};
+var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false, grpPgOpen = {}, grpOpen = {};
 var GCOL = ['#4f7fae', '#5b9a6a', '#c08a3e', '#8a6bb8', '#c0607a', '#3f9292'];
 var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '閱讀進度（讀經、生命讀經、書報）'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
 /* ================= 設定 ================= */
@@ -38,7 +38,7 @@ const DAYS = ['一', '二', '三', '四', '五', '六'];
 
 /* ================= 資料 ================= */
 let realDb = null;   // 導覽示範時暫存真正的資料
-grpSel = localStorage.getItem(STORE + '-gsel') || '';
+grpSel = localStorage.getItem(STORE + '-gsel') || ''; try { grpOpen = JSON.parse(localStorage.getItem(STORE + '-gopen') || '{}'); } catch (e) {}
 let db = load();
 let current = localStorage.getItem(STORE + '-tab') || 'today';
 if (!tabsNow().some(t => t.key === current)) current = 'today';
@@ -2282,6 +2282,7 @@ const TOUR = [
   ['group', 'nav button[data-tab=group]', '小組', '和朋友一起打卡、看彼此進度。小組不公開，只有被邀請的人看得到。', '小組', 2],
   ['group', '#grpEmpty [data-gs=new]', '建立小組', '建立小組，取名字、勾選組員看得到的項目。之後按「邀請」用 QR code 或連結邀人。', '小組', 2],
   ['group', '#grpEmpty [data-gs=join]', '加入小組', '收到邀請連結點開就能加入；iPhone 從主畫面打開的話，在這裡貼上邀請碼。', '小組', 2],
+  ['group', '.gp-g .gp-sum', '收合小組', '每個小組可以收起來只剩名稱，點名稱展開；會記住你上次的開合。', '小組', 4],
   ['group', '.gp-head [data-g=inv]', '邀請', '當面掃 QR code，或把連結傳到 LINE 群組。預設只有房主能邀請。', '小組', 2],
   ['group', '.gp-opt', '分享到小組', '房主開放摸著、申言稿後，你自己勾了才會分享出去。代禱事項一律不分享。', '小組', 2],
   ['group', '.gp-pgd', '閱讀進度', '組員的讀經、生命讀經、書報進度，點開看。', '小組', 2],
@@ -2289,7 +2290,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 3;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 4;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -2850,8 +2851,8 @@ async function grpMine() {
 // 要給小組看的今天狀態（伺服器會再依房主設定、自己的同意過濾）
 function grpStat() {
   const t = today(), L = grpList(), st = {};
-  LOGS.forEach(l => { st[l.key] = streak(l.key); }); st.pray = prayStreak();
-  const o = { d: t, chk: doneKeys(), st };
+  LOGS.forEach(l => { st[l.key] = streak(l.key); });
+  const o = { d: t, chk: doneKeys().filter(k => k !== 'pray'), st };
   try { o.pg = grpProg(); } catch (e) {}
   if (L.some(g => g.pub && g.pub.mo && g.opt && g.opt.mo)) {
     o.mo = [];
@@ -2914,7 +2915,7 @@ async function grpJoin(code) {
     const p = await grpApi({ op: 'peek', code });
     if (!confirm(`加入「${p.name}」小組？（目前 ${p.n} 人）\n\n小組會看到你的打卡狀態（依房主的設定）。劃記不會分享；摸著、代禱要你自己同意才會分享。`)) return;
     const d = await grpApi({ op: 'join', code, nick: db.name || '' });
-    grpSel = d.gid; localStorage.setItem(STORE + '-gsel', grpSel);
+    grpSel = d.gid; localStorage.setItem(STORE + '-gsel', grpSel); grpOpen[d.gid] = 1; localStorage.setItem(STORE + '-gopen', JSON.stringify(grpOpen));
     localStorage.removeItem(STORE + '-gst');
     await grpMine(); grpPush();
     toast(d.already ? '你已經在這個小組裡' : '已加入小組');
@@ -2937,27 +2938,36 @@ function grpCol(gid) { const i = (db.gcol || {})[gid]; return GCOL[(i == null ? 
 function groupView() {
   const L = grpList(); grpColFix();
   if (!L.length) return `<h2 class="page-t">小組</h2><section class="card"><div id="grpEmpty"></div></section>`;
-  if (!L.some(g => g.gid === grpSel)) grpSel = L[0].gid;
-  const tabs = L.length > 1 ? `<div class="gp-tabs">${L.map(g => `<button class="chip gp-chip ${g.gid === grpSel ? 'on' : ''}" style="--gc:${grpCol(g.gid)}" data-g="sel" data-id="${g.gid}">${esc(g.name)}</button>`).join('')}</div>` : '';
-  return `<h2 class="page-t">小組</h2>` + tabs + `<div id="grpBody" style="--gc:${grpCol(grpSel)}">${grpData[grpSel] ? grpHtml(grpData[grpSel]) : '<p class="muted small gp-load">載入中…</p>'}</div><div class="gp-more" id="grpEmpty"></div>`;
+  return `<h2 class="page-t">小組</h2>` + L.map(g => {
+    const d = grpData[g.gid];
+    return `<details class="card gp-g" data-gid="${g.gid}" style="--gc:${grpCol(g.gid)}" ${grpIsOpen(g.gid) ? 'open' : ''}>
+      <summary class="gp-sum"><b class="gp-name">${esc(g.name)}</b><span class="muted small" id="gs-${g.gid}">${d ? grpSumTxt(d) : ''}</span></summary>
+      <div class="gp-body" id="gb-${g.gid}">${d ? grpHtml(d) : '<p class="muted small gp-load">載入中…</p>'}</div></details>`;
+  }).join('') + `<div class="gp-more" id="grpEmpty"></div>`;
 }
-async function grpLoad() {
-  const gid = grpSel; if (!gid || !grpList().length) return;
+// 收合狀態：只有一個小組時預設打開
+function grpIsOpen(gid) { return grpOpen[gid] != null ? !!grpOpen[gid] : grpList().length === 1; }
+function grpSumTxt(d) { const t = today(), n = d.members.filter(m => m.stat && m.stat.d === t && (m.stat.chk || []).length).length; return `${d.members.length} 人${d.pub && d.pub.chk ? `・今天 ${n} 人打卡` : ''}`; }
+async function grpLoad(gid) {
+  if (gid === undefined) { const L = grpList(); await grpPush(); return Promise.all(L.filter(g => grpIsOpen(g.gid)).map(g => grpLoad(g.gid))); }
+  if (!gid || !grpList().length) return;
   try {
-    await grpPush();
     const d = await grpApi({ op: 'view', gid });
     grpData[gid] = d;
-    grpBody();
+    grpBody(gid);
   } catch (e) {
     if (e.status === 404) { delete grpData[gid]; grpMine(); return; }
-    const b = document.getElementById('grpBody');
+    const b = document.getElementById('gb-' + gid);
     if (b && !grpData[gid]) b.innerHTML = `<p class="muted small">${esc(navigator.onLine ? e.message : '離線中，連上網路才看得到小組')}</p>`;
   }
 }
-function grpBody() { const b = document.getElementById('grpBody'); if (b && current === 'group' && grpData[grpSel]) b.innerHTML = grpHtml(grpData[grpSel]); }
+function grpBody(gid = grpSel) {
+  const b = document.getElementById('gb-' + gid), d = grpData[gid]; if (!b || current !== 'group' || !d) return;
+  b.innerHTML = grpHtml(d); const sm = document.getElementById('gs-' + gid); if (sm) sm.textContent = grpSumTxt(d);
+}
 function grpPubHtml(p) { return GPUB.map(([k, n]) => (k === 'inv' ? '<label class="f">邀請權限</label>' : '') + `<label class="gp-ck"><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}> ${n}</label>`).join(''); }
 function grpHtml(d) {
-  const t = today(), P = d.pub || {}, keys = [...LOGS.map(l => [l.key, l.name]), ['pray', '代禱']];
+  const t = today(), P = d.pub || {}, keys = LOGS.map(l => [l.key, l.name]);
   const live = m => m.stat && m.stat.d === t;
   const done = d.members.filter(m => live(m) && (m.stat.chk || []).length).length;
   const opt = (P.mo || P.ph) ? `<div class="gp-opt"><span class="muted small">我要分享到這組：</span>
@@ -2985,7 +2995,8 @@ function grpHtml(d) {
         <div class="btns"><button class="btn ghost" type="submit">儲存</button></div></form>
       ${d.members.some(m => !m.me) ? `<label class="f">成員</label>${d.members.filter(m => !m.me).map(m => `<div class="bk-row"><span>${esc(m.nick)}</span><button class="chip ghost" data-g="kick" data-mk="${m.mk}" data-n="${esc(m.nick)}">移出</button></div>`).join('')}` : ''}
       <button class="btn ghost gp-danger" data-g="dissolve">解散小組</button></details>` : '';
-  return `<section class="card gp-head"><div class="gp-hrow"><div><b class="gp-name">${esc(d.name)}</b><div class="muted small">${d.members.length} 人${P.chk ? ` · 今天 ${done} 人有打卡` : ''}</div></div>${d.code ? '<button class="chip" data-g="inv">邀請</button>' : ''}</div>${opt}</section>
+  const head = d.code || opt ? `<div class="gp-head"><div class="gp-hrow">${d.code ? '<button class="chip" data-g="inv">邀請</button>' : ''}</div>${opt}</div>` : '';
+  return `${head}
     ${d.members.map(mem).join('')}
     ${admin}
     ${d.own ? '' : '<div class="gp-foot"><button class="chip ghost" data-g="leave">退出小組</button></div>'}`;
@@ -3039,29 +3050,34 @@ async function grpInvDlg(d) {
   };
 }
 async function grpPubSave(form) {
+  grpSel = form.closest('[data-gid]').dataset.gid;
   const d = grpData[grpSel]; if (!d) return;
   const pub = Object.fromEntries(GPUB.map(([k]) => [k, form.elements[k].checked ? 1 : 0]));
-  try { await grpApi({ op: 'pub', gid: grpSel, pub, name: form.elements.name.value }); toast('已儲存'); await grpMine(); localStorage.removeItem(STORE + '-gst'); await grpLoad(); }
+  try { await grpApi({ op: 'pub', gid: grpSel, pub, name: form.elements.name.value }); toast('已儲存'); await grpMine(); localStorage.removeItem(STORE + '-gst'); await grpPush(); await grpLoad(grpSel); }
   catch (e) { alert(e.message); }
 }
-view.addEventListener('toggle', ev => { if (ev.target.matches('.gp-admin')) grpAdminOpen = ev.target.open; if (ev.target.matches('.gp-pgd')) grpPgOpen[ev.target.dataset.mk] = ev.target.open; }, true);
+view.addEventListener('toggle', ev => {
+  if (ev.target.matches('.gp-g')) { const g = ev.target.dataset.gid; grpOpen[g] = ev.target.open ? 1 : 0; localStorage.setItem(STORE + '-gopen', JSON.stringify(grpOpen)); if (ev.target.open) grpLoad(g); }
+  if (ev.target.matches('.gp-admin')) grpAdminOpen = ev.target.open; if (ev.target.matches('.gp-pgd')) grpPgOpen[ev.target.dataset.mk] = ev.target.open; }, true);
 view.addEventListener('change', async ev => {
   const c = ev.target.closest('[data-g=opt]'); if (!c) return;
+  grpSel = c.closest('[data-gid]').dataset.gid;
   const d = grpData[grpSel]; if (!d) return;
   const o = { ...d.opt, [c.dataset.k]: c.checked ? 1 : 0 };
-  try { await grpApi({ op: 'opt', gid: grpSel, opt: o }); d.opt = o; await grpMine(); await grpLoad(); toast(c.checked ? '已分享到這組' : '已停止分享'); }
+  try { await grpApi({ op: 'opt', gid: grpSel, opt: o }); d.opt = o; await grpMine(); await grpPush(); await grpLoad(grpSel); toast(c.checked ? '已分享到這組' : '已停止分享'); }
   catch (e) { c.checked = !c.checked; alert(e.message); }
 });
 view.addEventListener('click', async ev => {
   const b = ev.target.closest('button[data-g]'); if (!b) return;
   ev.preventDefault();
+  const card = b.closest('[data-gid]'); if (card) grpSel = card.dataset.gid;
   const act = b.dataset.g, d = grpData[grpSel];
   try {
     if (act === 'sel') { grpSel = b.dataset.id; localStorage.setItem(STORE + '-gsel', grpSel); keepScroll = true; render(); return; }
     if (!d) return;
     if (act === 'inv') return grpInvDlg(d);
     if (act === 'recode') { if (!confirm('換新的邀請碼？舊的連結就不能再加入。')) return; const r = await grpApi({ op: 'recode', gid: grpSel }); d.code = r.code; grpBody(); toast('已換新的邀請碼'); return; }
-    if (act === 'kick') { if (!confirm(`把「${b.dataset.n}」移出小組？`)) return; await grpApi({ op: 'kick', gid: grpSel, mk: b.dataset.mk }); toast('已移出'); return grpLoad(); }
+    if (act === 'kick') { if (!confirm(`把「${b.dataset.n}」移出小組？`)) return; await grpApi({ op: 'kick', gid: grpSel, mk: b.dataset.mk }); toast('已移出'); return grpLoad(grpSel); }
     if (act === 'dissolve') { if (!confirm(`解散「${d.name}」？所有人都會離開這個小組，不能復原。`)) return; await grpApi({ op: 'dissolve', gid: grpSel }); delete grpData[grpSel]; toast('小組已解散'); return grpMine(); }
     if (act === 'leave') { if (!confirm(`退出「${d.name}」？`)) return; await grpApi({ op: 'leave', gid: grpSel }); delete grpData[grpSel]; toast('已退出'); return grpMine(); }
   } catch (e) { alert(navigator.onLine ? e.message : '要連上網路'); }
@@ -3083,7 +3099,7 @@ function renderGrpSet(mode, box = document.getElementById('grpSet')) {
       btn.disabled = true;
       try {
         const r = await grpApi({ op: 'create', name: f.elements.name.value, pub, nick: db.name || '' });
-        grpSel = r.gid; localStorage.setItem(STORE + '-gsel', grpSel); localStorage.removeItem(STORE + '-gst');
+        grpSel = r.gid; localStorage.setItem(STORE + '-gsel', grpSel); grpOpen[r.gid] = 1; localStorage.setItem(STORE + '-gopen', JSON.stringify(grpOpen)); localStorage.removeItem(STORE + '-gst');
         await grpMine(); document.getElementById('menu').close(); go('group'); toast('已建立，按「邀請」把連結傳到 LINE 群組');
       } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能建立'); btn.disabled = false; }
     };
