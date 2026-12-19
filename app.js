@@ -6,6 +6,9 @@ const VAPID_PUB = 'BCpU8i1kxhtpb2xN81FEUIjFA-J5XHoZ3Mq6XMqyZ6Vf4TzPkJkwjur5H075N
 const SHR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>';
 const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
 let pushLast = '', pushT = 0, syncApplying = false;
+// 小組（var：開頭 render() 就會用到）
+var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false;
+var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '生命讀經共追進度'], ['mo', '摸著（成員自己同意才分享）'], ['pray', '代禱事項（成員自己同意才分享）']];
 /* ================= 設定 ================= */
 const SVG = {
   today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
@@ -19,6 +22,7 @@ const SVG = {
   speak: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  group: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><circle cx="16.8" cy="9" r="2.6"/><path d="M16.5 14.3c2.4.2 4 1.8 4.5 4.7"/></svg>',
 };
 const LOGS = [
   { key: 'morning',   name: '晨興',     ph: '' },
@@ -33,9 +37,10 @@ const DAYS = ['一', '二', '三', '四', '五', '六'];
 
 /* ================= 資料 ================= */
 let realDb = null;   // 導覽示範時暫存真正的資料
+grpSel = localStorage.getItem(STORE + '-gsel') || '';
 let db = load();
 let current = localStorage.getItem(STORE + '-tab') || 'today';
-if (!TABS.some(t => t.key === current)) current = 'today';
+if (!tabsNow().some(t => t.key === current)) current = 'today';
 let editing = null;            // { key, id }
 let prayerFilter = 'wait';
 // 代禱分類：週一自己…主日全台，每天輪一類
@@ -94,7 +99,7 @@ function withDefaults(d) {
   if (!d.ls.titles) d.ls.titles = {};
   return d;
 }
-function save() { if (realDb) return; localStorage.setItem(STORE, JSON.stringify(db)); if (db.rem && Object.keys(db.rem).length) pushSyncSoon(); if (!syncApplying) syncDirty(); }   // 導覽示範中不存
+function save() { if (realDb) return; localStorage.setItem(STORE, JSON.stringify(db)); if (db.rem && Object.keys(db.rem).length) pushSyncSoon(); if (!syncApplying) syncDirty(); grpSoon(); }   // 導覽示範中不存
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -147,12 +152,13 @@ function toast(msg) {
 function render() {
   const d = new Date();
   document.getElementById('today').textContent = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · 星期${'日一二三四五六'[d.getDay()]}`;
-  document.getElementById('tabs').innerHTML = TABS.map(t => {
+  document.getElementById('tabs').innerHTML = tabsNow().map(t => {
     return `<button data-tab="${t.key}" class="${t.key === current ? 'active' : ''}">
       <span class="ic">${SVG[t.key]}</span><span>${t.name}</span></button>`;
   }).join('');
   const v = document.getElementById('view');
-  v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : notebookView();
+  v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : current === 'group' ? groupView() : notebookView();
+  if (current === 'group') grpLoad();
   if (document.getElementById('mrBody')) loadMR();
   if (document.getElementById('landVerse')) loadLandVerse();
   if (!keepScroll) window.scrollTo(0, 0);
@@ -1883,6 +1889,7 @@ const view = document.getElementById('view');
 view.addEventListener('submit', ev => {
   ev.preventDefault();
   const form = ev.target;
+  if (form.id === 'gpPubForm') return grpPubSave(form);
   const f = Object.fromEntries(new FormData(form));
   if (form.id === 'coForm') {
     const b = +f.book, m = Math.max(1, +f.m || 1), T = db.ls.tot || {};
@@ -2094,7 +2101,7 @@ document.getElementById('menu').addEventListener('click', ev => {
   localStorage.setItem(STORE + '-ui', JSON.stringify(u));
   applyUI(); renderSettings();
 });
-document.getElementById('menuBtn').onclick = () => { renderSync(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
+document.getElementById('menuBtn').onclick = () => { renderSync(); renderGrpSet(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
 
 // 名字：標題「〇〇的屬靈打卡」；第一次打開時輸入（不用帳號、不用驗證）
 function showName() {
@@ -2106,6 +2113,7 @@ showName();
 function startFlow() {
   if (!(db.name || '').trim()) document.getElementById('nameDlg').showModal();
   else if (!syncCfg() && !sessionStorage.getItem('pwLater')) showPwDlg();
+  else if (syncCfg() && localStorage.getItem(STORE + '-inv')) grpInvite().finally(() => { if ((db.guided || 0) < 3) showGuide(); });
   else if ((db.guided || 0) < 3) showGuide();
 }
 document.getElementById('nameDlg').addEventListener('cancel', e => e.preventDefault());
@@ -2266,6 +2274,7 @@ document.getElementById('guideRow').addEventListener('click', e => {
 });
 document.getElementById('guideRow').insertAdjacentHTML('afterbegin', '<button class="chip ghost" data-install>加到主畫面</button>');
 document.getElementById('guideRow').addEventListener('click', e => { if (e.target.closest('[data-install]')) { document.getElementById('menu').close(); showInstall(true); } });
+grpCapture();
 if (!standalone() && isMobile() && !db.installSeen) showInstall(); else startFlow();
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
@@ -2638,13 +2647,14 @@ function showPwDlg() {
   d.oncancel = e => e.preventDefault();
   d.showModal();
   const later = d.querySelector('[data-pw=back]');
-  if (later) later.onclick = () => { sessionStorage.setItem('pwLater', '1'); d.close(); if ((db.guided || 0) < 3) showGuide(); };
+  if (later) later.onclick = () => { sessionStorage.setItem('pwLater', '1'); d.close(); startFlow(); };
   d.querySelector('#pwForm').onsubmit = async ev => {
     ev.preventDefault();
     const r = await pwSubmit(ev.target, db.name); if (!r) return;
     d.close();
     if (r === 'join') { toast('已接上你的資料'); db.guided = 3; save(); }
-    else { toast('已設定'); if ((db.guided || 0) < 3) showGuide(); }
+    else toast('已設定');
+    grpMine(); startFlow();
   };
 }
 function renderSync(mode) {
@@ -2658,6 +2668,7 @@ function renderSync(mode) {
       ev.preventDefault();
       const r = await pwSubmit(ev.target, null); if (!r) return;
       renderSync(); toast(r === 'join' ? '已接上資料' : '已設定');
+      await grpMine(); renderGrpSet(); if (localStorage.getItem(STORE + '-inv')) grpInvite();
     };
   } else if (c) {
     box.innerHTML = `<div class="bk-row"><span>名字：<b class="sy-n">${esc(c.name)}</b></span><span class="bk-chips"><button class="chip" id="syNow">立即同步</button><button class="chip ghost" id="syRe">換一組</button></span></div>
@@ -2672,3 +2683,211 @@ function renderSync(mode) {
 }
 if (syncCfg()) syncNow();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncCfg()) syncNow(); });
+
+
+/* ---------- 小組：拿到邀請碼才能加入、只有成員看得到；房主決定公開哪些項目 ---------- */
+// 全部用 var／function：save()、render() 在檔案前面就會呼叫
+function grpList() { try { return JSON.parse(localStorage.getItem(STORE + '-grp') || '[]'); } catch (e) { return []; } }
+function tabsNow() { return grpList().length ? [...TABS, { key: 'group', name: '小組' }] : TABS; }
+async function grpApi(body) {
+  const c = syncCfg() || {};
+  const r = await fetch('api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id || c.name, auth: c.auth, ...body }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || '連線失敗（' + r.status + '）'); e.status = r.status; throw e; }
+  return d;
+}
+// 我在哪些小組（存在這支手機，決定要不要顯示「小組」分頁）
+async function grpMine() {
+  if (!syncCfg()) return;
+  try {
+    const d = await grpApi({ op: 'mine' });
+    const old = localStorage.getItem(STORE + '-grp') || '[]', nw = JSON.stringify(d.groups);
+    if (old === nw) return;
+    localStorage.setItem(STORE + '-grp', nw);
+    if (current === 'group' && !d.groups.length) { current = 'today'; localStorage.setItem(STORE + '-tab', current); }
+    if (!document.querySelector('dialog.sheet[open]')) { keepScroll = true; render(); }
+    renderGrpSet(); grpSoon();
+  } catch (e) {}
+}
+// 要給小組看的今天狀態（伺服器會再依房主設定、自己的同意過濾）
+function grpStat() {
+  const t = today(), L = grpList(), st = {};
+  LOGS.forEach(l => { st[l.key] = streak(l.key); }); st.pray = prayStreak();
+  const o = { d: t, chk: doneKeys(), st };
+  try { if (db.ls.mode === 'co') { const g = coToday(); o.co = `${uwTitle(g.k)}・${gsDay(g.n)}${coRead().includes(coKey(g)) ? ' ✓' : ''}`; } } catch (e) {}
+  if (L.some(g => g.pub && g.pub.mo && g.opt && g.opt.mo)) {
+    o.mo = [];
+    LOGS.forEach(l => {
+      const kind = { morning: 'mr', bible: 'bible', lifestudy: 'ls', books: 'book' }[l.key];
+      readNotes(kind, t, t).forEach(x => { if (x.word) o.mo.push({ c: l.name, t: x.word }); });
+      db[l.key].forEach(e => { if (e.date === t && e.word) o.mo.push({ c: l.name, t: e.word }); });
+    });
+  }
+  if (L.some(g => g.pub && g.pub.pray && g.opt && g.opt.pray)) o.pray = db.prayer.filter(prayedToday).map(x => x.content);
+  return o;
+}
+function grpSoon() { if (realDb || !syncCfg() || !grpList().length) return; clearTimeout(grpT); grpT = setTimeout(grpPush, 4000); }
+async function grpPush() {
+  clearTimeout(grpT);
+  if (realDb || !syncCfg() || !grpList().length) return;
+  const body = { stat: grpStat(), nick: db.name || '' }, k = JSON.stringify(body);
+  if (localStorage.getItem(STORE + '-gst') === k) return;   // 沒變就不送
+  try { await grpApi({ op: 'stat', ...body }); localStorage.setItem(STORE + '-gst', k); } catch (e) {}
+}
+// 邀請連結 ?g=邀請碼：先記下來，等名字、密碼都設好再問要不要加入
+function grpCapture() {
+  const u = new URL(location.href), g = u.searchParams.get('g');
+  if (!g) return;
+  localStorage.setItem(STORE + '-inv', g.trim());
+  u.searchParams.delete('g'); history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+async function grpInvite() {
+  const code = localStorage.getItem(STORE + '-inv'); if (!code) return;
+  localStorage.removeItem(STORE + '-inv');
+  await grpJoin(code);
+}
+async function grpJoin(code) {
+  code = String(code || '').trim(); const m = code.match(/[?&]g=([^&#\s]+)/); if (m) code = m[1];
+  if (!code) return;
+  try {
+    const p = await grpApi({ op: 'peek', code });
+    if (!confirm(`加入「${p.name}」小組？（目前 ${p.n} 人）\n\n小組會看到你的打卡狀態（依房主的設定）。劃記不會分享；摸著、代禱要你自己同意才會分享。`)) return;
+    const d = await grpApi({ op: 'join', code, nick: db.name || '' });
+    grpSel = d.gid; localStorage.setItem(STORE + '-gsel', grpSel);
+    localStorage.removeItem(STORE + '-gst');
+    await grpMine(); grpPush();
+    toast(d.already ? '你已經在這個小組裡' : '已加入小組');
+    go('group');
+  } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能加入小組'); }
+}
+function groupView() {
+  const L = grpList(); if (!L.length) return '<p class="muted small">還沒有小組</p>';
+  if (!L.some(g => g.gid === grpSel)) grpSel = L[0].gid;
+  const tabs = L.length > 1 ? `<div class="gp-tabs">${L.map(g => `<button class="chip ${g.gid === grpSel ? '' : 'ghost'}" data-g="sel" data-id="${g.gid}">${esc(g.name)}</button>`).join('')}</div>` : '';
+  return tabs + `<div id="grpBody">${grpData[grpSel] ? grpHtml(grpData[grpSel]) : '<p class="muted small gp-load">載入中…</p>'}</div>`;
+}
+async function grpLoad() {
+  const gid = grpSel; if (!gid) return;
+  try {
+    await grpPush();
+    const d = await grpApi({ op: 'view', gid });
+    grpData[gid] = d;
+    grpBody();
+  } catch (e) {
+    if (e.status === 404) { delete grpData[gid]; grpMine(); return; }
+    const b = document.getElementById('grpBody');
+    if (b && !grpData[gid]) b.innerHTML = `<p class="muted small">${esc(navigator.onLine ? e.message : '離線中，連上網路才看得到小組')}</p>`;
+  }
+}
+function grpBody() { const b = document.getElementById('grpBody'); if (b && current === 'group' && grpData[grpSel]) b.innerHTML = grpHtml(grpData[grpSel]); }
+function grpPubHtml(p) { return GPUB.map(([k, n]) => `<label class="gp-ck"><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}> ${n}</label>`).join(''); }
+function grpHtml(d) {
+  const t = today(), P = d.pub || {}, keys = [...LOGS.map(l => [l.key, l.name]), ['pray', '代禱']];
+  const live = m => m.stat && m.stat.d === t;
+  const done = d.members.filter(m => live(m) && (m.stat.chk || []).length).length;
+  const opt = (P.mo || P.pray) ? `<div class="gp-opt"><span class="muted small">我要分享到這組：</span>
+      ${P.mo ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="mo" ${d.opt.mo ? 'checked' : ''}> 今天的摸著</label>` : ''}
+      ${P.pray ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="pray" ${d.opt.pray ? 'checked' : ''}> 今天代禱的事項</label>` : ''}</div>` : '';
+  const mem = m => {
+    const s = live(m) ? m.stat : null, chk = (s && s.chk) || [], st = (s && s.st) || {};
+    let body = '';
+    if (!s) body = '<p class="muted small">今天還沒有動態</p>';
+    else {
+      if (P.chk) body += `<div class="gp-pills">${keys.map(([k, n]) => `<span class="gp-p ${chk.includes(k) ? 'on' : ''}">${chk.includes(k) ? '✓ ' : ''}${n}${P.streak && st[k] ? `<small>${st[k]}天</small>` : ''}</span>`).join('')}</div>`;
+      else if (P.streak) body += `<div class="gp-pills">${keys.filter(([k]) => st[k]).map(([k, n]) => `<span class="gp-p">${n}<small>連續${st[k]}天</small></span>`).join('') || '<span class="muted small">還沒有連續紀錄</span>'}</div>`;
+      if (P.co && s.co) body += `<div class="gp-co"><span class="lbl">共追</span>${esc(s.co)}</div>`;
+      (s.mo || []).forEach(x => { body += `<div class="gp-mo"><span class="lbl">${esc(x.c)}摸著</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`; });
+      if (s.pray && s.pray.length) body += `<div class="gp-mo"><span class="lbl">代禱</span>${s.pray.map(esc).join('<br>')}</div>`;
+    }
+    return `<section class="card gp-m ${m.me ? 'me' : ''}"><div class="gp-mh"><b>${esc(m.nick)}</b>${m.own ? '<span class="gp-tag">房主</span>' : ''}${m.me ? '<span class="gp-tag me">我</span>' : ''}</div>${body}</section>`;
+  };
+  const admin = d.own ? `<details class="card gp-admin" ${grpAdminOpen ? 'open' : ''}><summary>房主設定</summary>
+      <form id="gpPubForm"><label class="f">小組名稱</label><input type="text" name="name" maxlength="20" value="${esc(d.name)}" data-nomic>
+        <label class="f">公開給組員看的項目</label>${grpPubHtml(P)}
+        <div class="btns"><button class="btn ghost" type="submit">儲存</button></div></form>
+      <label class="f">邀請碼</label><div class="bk-row"><b class="gp-code">${esc(d.code)}</b><span class="bk-chips"><button class="chip" data-g="inv">分享邀請</button><button class="chip ghost" data-g="recode">換新的</button></span></div>
+      <p class="muted small">換新的邀請碼後，舊的連結就不能再加入。</p>
+      ${d.members.some(m => !m.me) ? `<label class="f">成員</label>${d.members.filter(m => !m.me).map(m => `<div class="bk-row"><span>${esc(m.nick)}</span><button class="chip ghost" data-g="kick" data-mk="${m.mk}" data-n="${esc(m.nick)}">移出</button></div>`).join('')}` : ''}
+      <button class="btn ghost gp-danger" data-g="dissolve">解散小組</button></details>` : '';
+  return `<section class="card gp-head"><div class="gp-hrow"><div><b class="gp-name">${esc(d.name)}</b><div class="muted small">${d.members.length} 人${P.chk ? ` · 今天 ${done} 人有打卡` : ''}</div></div>${d.own ? '<button class="chip" data-g="inv">邀請</button>' : ''}</div>${opt}</section>
+    ${d.members.map(mem).join('')}
+    ${admin}
+    ${d.own ? '' : '<div class="gp-foot"><button class="chip ghost" data-g="leave">退出小組</button></div>'}`;
+}
+function grpInvText(d) {
+  const u = location.origin + location.pathname.replace(/index\.html$/, '') + '?g=' + d.code;
+  return `邀請你加入「${d.name}」小組，一起屬靈打卡、互相扶持：\n${u}\n（邀請碼：${d.code}）`;
+}
+async function grpPubSave(form) {
+  const d = grpData[grpSel]; if (!d) return;
+  const pub = Object.fromEntries(GPUB.map(([k]) => [k, form.elements[k].checked ? 1 : 0]));
+  try { await grpApi({ op: 'pub', gid: grpSel, pub, name: form.elements.name.value }); toast('已儲存'); await grpMine(); localStorage.removeItem(STORE + '-gst'); await grpLoad(); }
+  catch (e) { alert(e.message); }
+}
+view.addEventListener('toggle', ev => { if (ev.target.matches('.gp-admin')) grpAdminOpen = ev.target.open; }, true);
+view.addEventListener('change', async ev => {
+  const c = ev.target.closest('[data-g=opt]'); if (!c) return;
+  const d = grpData[grpSel]; if (!d) return;
+  const o = { ...d.opt, [c.dataset.k]: c.checked ? 1 : 0 };
+  try { await grpApi({ op: 'opt', gid: grpSel, opt: o }); d.opt = o; await grpMine(); await grpLoad(); toast(c.checked ? '已分享到這組' : '已停止分享'); }
+  catch (e) { c.checked = !c.checked; alert(e.message); }
+});
+view.addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-g]'); if (!b) return;
+  ev.preventDefault();
+  const act = b.dataset.g, d = grpData[grpSel];
+  try {
+    if (act === 'sel') { grpSel = b.dataset.id; localStorage.setItem(STORE + '-gsel', grpSel); keepScroll = true; render(); return; }
+    if (!d) return;
+    if (act === 'inv') {
+      const t = grpInvText(d);
+      if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} }
+      else { try { await navigator.clipboard.writeText(t); toast('邀請已複製，貼到 LINE 群組'); } catch (e) { prompt('複製這段邀請', t); } }
+      return;
+    }
+    if (act === 'recode') { if (!confirm('換新的邀請碼？舊的連結就不能再加入。')) return; const r = await grpApi({ op: 'recode', gid: grpSel }); d.code = r.code; grpBody(); toast('已換新的邀請碼'); return; }
+    if (act === 'kick') { if (!confirm(`把「${b.dataset.n}」移出小組？`)) return; await grpApi({ op: 'kick', gid: grpSel, mk: b.dataset.mk }); toast('已移出'); return grpLoad(); }
+    if (act === 'dissolve') { if (!confirm(`解散「${d.name}」？所有人都會離開這個小組，不能復原。`)) return; await grpApi({ op: 'dissolve', gid: grpSel }); delete grpData[grpSel]; toast('小組已解散'); return grpMine(); }
+    if (act === 'leave') { if (!confirm(`退出「${d.name}」？`)) return; await grpApi({ op: 'leave', gid: grpSel }); delete grpData[grpSel]; toast('已退出'); return grpMine(); }
+  } catch (e) { alert(navigator.onLine ? e.message : '要連上網路'); }
+});
+// 設定裡的「小組」：建立、輸入邀請碼
+function renderGrpSet(mode) {
+  const box = document.getElementById('grpSet'); if (!box) return;
+  const L = grpList(), c = syncCfg(), inv = localStorage.getItem(STORE + '-inv');
+  if (!c) { box.innerHTML = `<p class="muted small">要先設定上面的同步密碼，才能建立或加入小組。${inv ? '（有一個小組邀請等你加入）' : ''}</p>`; return; }
+  if (mode === 'new') {
+    box.innerHTML = `<form class="sy-form" id="gpNewForm"><input type="text" name="name" maxlength="20" placeholder="小組名稱，例如：青職晨興小組" required data-nomic>
+      <label class="f">公開給組員看的項目（之後可以改）</label>${grpPubHtml({ chk: 1, streak: 1, co: 1 })}
+      <p class="muted small">小組不會公開，只有拿到邀請的人能加入。</p>
+      <div class="btns"><button class="btn ghost" type="button" data-gs="back">取消</button><button class="btn" type="submit">建立</button></div></form>`;
+    box.querySelector('[data-gs=back]').onclick = () => renderGrpSet();
+    box.querySelector('form').onsubmit = async ev => {
+      ev.preventDefault(); const f = ev.target, btn = f.querySelector('[type=submit]');
+      const pub = Object.fromEntries(GPUB.map(([k]) => [k, f.elements[k].checked ? 1 : 0]));
+      btn.disabled = true;
+      try {
+        const r = await grpApi({ op: 'create', name: f.elements.name.value, pub, nick: db.name || '' });
+        grpSel = r.gid; localStorage.setItem(STORE + '-gsel', grpSel); localStorage.removeItem(STORE + '-gst');
+        await grpMine(); document.getElementById('menu').close(); go('group'); toast('已建立，按「邀請」把連結傳到 LINE 群組');
+      } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能建立'); btn.disabled = false; }
+    };
+    return;
+  }
+  if (mode === 'join') {
+    box.innerHTML = `<form class="sy-form" id="gpJoinForm"><input type="text" name="code" placeholder="貼上邀請連結或邀請碼" required data-nomic>
+      <div class="btns"><button class="btn ghost" type="button" data-gs="back">取消</button><button class="btn" type="submit">加入</button></div></form>`;
+    box.querySelector('[data-gs=back]').onclick = () => renderGrpSet();
+    box.querySelector('form').onsubmit = async ev => { ev.preventDefault(); const v = ev.target.elements.code.value; document.getElementById('menu').close(); await grpJoin(v); renderGrpSet(); };
+    return;
+  }
+  box.innerHTML = `${L.length ? `<div class="gp-set-l">${L.map(g => `<span class="gp-set-g">${esc(g.name)}${g.own ? '<small>房主</small>' : ''}</span>`).join('')}</div>` : '<p class="muted small">和朋友一起打卡、看彼此進度。小組不公開，只有拿到邀請的人能加入。</p>'}
+    <div class="bk-row"><span></span><span class="bk-chips"><button class="chip" data-gs="new">建立小組</button><button class="chip ghost" data-gs="join">輸入邀請碼</button></span></div>`;
+  box.querySelector('[data-gs=new]').onclick = () => renderGrpSet('new');
+  box.querySelector('[data-gs=join]').onclick = () => renderGrpSet('join');
+}
+if (syncCfg()) grpMine().then(grpPush);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !syncCfg()) return;
+  grpMine().then(() => { grpPush(); if (current === 'group' && !document.querySelector('dialog[open]')) grpLoad(); });
+});
