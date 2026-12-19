@@ -158,7 +158,7 @@ function render() {
   }).join('');
   const v = document.getElementById('view');
   v.innerHTML = current === 'today' ? todayView() : current === 'prayer' ? prayerView() : current === 'group' ? groupView() : notebookView();
-  if (current === 'group') grpLoad();
+  if (current === 'group') { grpLoad(); renderGrpSet(undefined, document.getElementById('grpEmpty')); }
   if (document.getElementById('mrBody')) loadMR();
   if (document.getElementById('landVerse')) loadLandVerse();
   if (!keepScroll) window.scrollTo(0, 0);
@@ -1502,19 +1502,16 @@ function weekNotes() {
 }
 // 複製：劃記＋摸著整理成一段，方便貼到申言稿
 const CPY = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
-function cpText(head, hls, word) {
-  return [head, hls.length ? '劃記：\n' + hls.map(t => '・' + t).join('\n') : '', word ? '摸著：\n' + word : ''].filter(Boolean).join('\n');
-}
-const cpBtn = t => `<button class="cp-btn" data-cp="${esc(t)}" aria-label="複製">${CPY}複製</button>`;
+const cpBtn = t => `<button class="cp-one" data-cp="${esc(t)}" aria-label="複製這段">${CPY}</button>`;   // 每段一個，和愛心並排
 function noteEntry(x, l, lab) { return `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span>${cpBtn(cpText(`${fmtDate(x.date)} ${lab || x.label}`, x.hls.flatMap(h => sentences(h.t)), x.word))}</div>
-          ${x.hls.length ? `<details class="hl-fold"><summary class="lbl">劃記 ${x.hls.length} 處</summary>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}</details>` : ''}
+          <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span></div>
+          ${x.hls.length ? `<details class="hl-fold"><summary class="lbl">劃記 ${x.hls.length} 處</summary>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${cpBtn(t)}${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}</details>` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favWhole('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
         </div>`; }
 function oldEntry(e, l) { return `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span>${cpBtn(cpText(`${fmtDate(e.date)} ${l.name}${e.progress ? ' ' + e.progress : ''}`, String(e.mark || '').split('\n').flatMap(sentences), touchText(e)))}</div>
+          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
           ${e.mark ? `<details class="hl-fold"><summary class="lbl">劃記</summary><div class="word mark">${favLines('em|' + e.id, e.mark, { date: e.date, cat: l.name, label: e.progress || '' })}</div></details>` : ''}
           ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${favWhole('ew|' + e.id, touchText(e), { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
         </div>`; }
@@ -1563,9 +1560,9 @@ const HEART = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.3-8.7-8.6C2.1 8.3 4
 const sentences = t => String(t || '').split(/(?<=[。！？；!?;])/).map(x => x.trim()).filter(Boolean);
 // 每一句（一行）各自一顆愛心
 const favLines = (k, text, info) => String(text).split('\n').flatMap(sentences)
-  .map(t => `<div class="fav-row"><span>${esc(t)}</span>${favBtn(k + '|' + t, { ...info, text: t })}</div>`).join('');
+  .map(t => `<div class="fav-row"><span>${esc(t)}</span>${cpBtn(t)}${favBtn(k + '|' + t, { ...info, text: t })}</div>`).join('');
 // 摸著：一天一顆愛心（整段）
-const favWhole = (k, text, info) => `<div class="fav-row"><span>${String(text).split('\n').map(esc).join('<br>')}</span>${favBtn(k, { ...info, text: info.text || String(text) })}</div>`;
+const favWhole = (k, text, info) => `<div class="fav-row"><span>${String(text).split('\n').map(esc).join('<br>')}</span>${cpBtn(String(text))}${favBtn(k, { ...info, text: info.text || String(text) })}</div>`;
 function favBtn(k, info) {
   favReg[k] = info;
   const on = !!db.fav[k] || Object.keys(db.fav).some(x => x.startsWith(k + '|'));
@@ -2694,7 +2691,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 /* ---------- 小組：拿到邀請碼才能加入、只有成員看得到；房主決定公開哪些項目 ---------- */
 // 全部用 var／function：save()、render() 在檔案前面就會呼叫
 function grpList() { try { return JSON.parse(localStorage.getItem(STORE + '-grp') || '[]'); } catch (e) { return []; } }
-function tabsNow() { return grpList().length ? [...TABS, { key: 'group', name: '小組' }] : TABS; }
+function tabsNow() { return [...TABS, { key: 'group', name: '小組' }]; }   // 分頁一直都在；看得到哪些小組要被邀請才有
 async function grpApi(body) {
   const c = syncCfg() || {};
   const r = await fetch('api/group', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id || c.name, auth: c.auth, ...body }) });
@@ -2710,7 +2707,6 @@ async function grpMine() {
     const old = localStorage.getItem(STORE + '-grp') || '[]', nw = JSON.stringify(d.groups);
     if (old === nw) return;
     localStorage.setItem(STORE + '-grp', nw);
-    if (current === 'group' && !d.groups.length) { current = 'today'; localStorage.setItem(STORE + '-tab', current); }
     if (!document.querySelector('dialog.sheet[open]')) { keepScroll = true; render(); }
     renderGrpSet(); grpSoon();
   } catch (e) {}
@@ -2767,13 +2763,14 @@ async function grpJoin(code) {
   } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能加入小組'); }
 }
 function groupView() {
-  const L = grpList(); if (!L.length) return '<p class="muted small">還沒有小組</p>';
+  const L = grpList();
+  if (!L.length) return `<h2 class="page-t">小組</h2><section class="card"><div id="grpEmpty"></div></section>`;
   if (!L.some(g => g.gid === grpSel)) grpSel = L[0].gid;
   const tabs = L.length > 1 ? `<div class="gp-tabs">${L.map(g => `<button class="chip ${g.gid === grpSel ? '' : 'ghost'}" data-g="sel" data-id="${g.gid}">${esc(g.name)}</button>`).join('')}</div>` : '';
-  return tabs + `<div id="grpBody">${grpData[grpSel] ? grpHtml(grpData[grpSel]) : '<p class="muted small gp-load">載入中…</p>'}</div>`;
+  return `<h2 class="page-t">小組</h2>` + tabs + `<div id="grpBody">${grpData[grpSel] ? grpHtml(grpData[grpSel]) : '<p class="muted small gp-load">載入中…</p>'}</div><section class="card gp-more"><div id="grpEmpty"></div></section>`;
 }
 async function grpLoad() {
-  const gid = grpSel; if (!gid) return;
+  const gid = grpSel; if (!gid || !grpList().length) return;
   try {
     await grpPush();
     const d = await grpApi({ op: 'view', gid });
@@ -2858,16 +2855,16 @@ view.addEventListener('click', async ev => {
   } catch (e) { alert(navigator.onLine ? e.message : '要連上網路'); }
 });
 // 設定裡的「小組」：建立、輸入邀請碼
-function renderGrpSet(mode) {
-  const box = document.getElementById('grpSet'); if (!box) return;
+function renderGrpSet(mode, box = document.getElementById('grpSet')) {
+  if (!box) return;
   const L = grpList(), c = syncCfg(), inv = localStorage.getItem(STORE + '-inv');
-  if (!c) { box.innerHTML = `<p class="muted small">要先設定上面的同步密碼，才能建立或加入小組。${inv ? '（有一個小組邀請等你加入）' : ''}</p>`; return; }
+  if (!c) { box.innerHTML = `<p class="muted small">要先到設定裡設定同步密碼，才能建立或加入小組。${inv ? '（有一個小組邀請等你加入）' : ''}</p>`; return; }
   if (mode === 'new') {
     box.innerHTML = `<form class="sy-form" id="gpNewForm"><input type="text" name="name" maxlength="20" placeholder="小組名稱，例如：青職晨興小組" required data-nomic>
       <label class="f">公開給組員看的項目（之後可以改）</label>${grpPubHtml({ chk: 1, streak: 1, co: 1 })}
       <p class="muted small">小組不會公開，只有拿到邀請的人能加入。</p>
       <div class="btns"><button class="btn ghost" type="button" data-gs="back">取消</button><button class="btn" type="submit">建立</button></div></form>`;
-    box.querySelector('[data-gs=back]').onclick = () => renderGrpSet();
+    box.querySelector('[data-gs=back]').onclick = () => renderGrpSet(undefined, box);
     box.querySelector('form').onsubmit = async ev => {
       ev.preventDefault(); const f = ev.target, btn = f.querySelector('[type=submit]');
       const pub = Object.fromEntries(GPUB.map(([k]) => [k, f.elements[k].checked ? 1 : 0]));
@@ -2883,14 +2880,14 @@ function renderGrpSet(mode) {
   if (mode === 'join') {
     box.innerHTML = `<form class="sy-form" id="gpJoinForm"><input type="text" name="code" placeholder="貼上邀請連結或邀請碼" required data-nomic>
       <div class="btns"><button class="btn ghost" type="button" data-gs="back">取消</button><button class="btn" type="submit">加入</button></div></form>`;
-    box.querySelector('[data-gs=back]').onclick = () => renderGrpSet();
-    box.querySelector('form').onsubmit = async ev => { ev.preventDefault(); const v = ev.target.elements.code.value; document.getElementById('menu').close(); await grpJoin(v); renderGrpSet(); };
+    box.querySelector('[data-gs=back]').onclick = () => renderGrpSet(undefined, box);
+    box.querySelector('form').onsubmit = async ev => { ev.preventDefault(); const v = ev.target.elements.code.value; document.getElementById('menu').close(); await grpJoin(v); renderGrpSet(undefined, box); };
     return;
   }
-  box.innerHTML = `${L.length ? `<div class="gp-set-l">${L.map(g => `<span class="gp-set-g">${esc(g.name)}${g.own ? '<small>房主</small>' : ''}</span>`).join('')}</div>` : '<p class="muted small">和朋友一起打卡、看彼此進度。小組不公開，只有拿到邀請的人能加入。</p>'}
+  box.innerHTML = `${L.length && box.id !== 'grpSet' ? '' : L.length ? `<div class="gp-set-l">${L.map(g => `<span class="gp-set-g">${esc(g.name)}${g.own ? '<small>房主</small>' : ''}</span>`).join('')}</div>` : '<p class="muted small">和朋友一起打卡、看彼此進度。小組不公開，只有拿到邀請的人能加入。</p>'}
     <div class="bk-row"><span></span><span class="bk-chips"><button class="chip" data-gs="new">建立小組</button><button class="chip ghost" data-gs="join">輸入邀請碼</button></span></div>`;
-  box.querySelector('[data-gs=new]').onclick = () => renderGrpSet('new');
-  box.querySelector('[data-gs=join]').onclick = () => renderGrpSet('join');
+  box.querySelector('[data-gs=new]').onclick = () => renderGrpSet('new', box);
+  box.querySelector('[data-gs=join]').onclick = () => renderGrpSet('join', box);
 }
 if (syncCfg()) grpMine().then(grpPush);
 document.addEventListener('visibilitychange', () => {
