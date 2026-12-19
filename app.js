@@ -1780,13 +1780,13 @@ function prophecyView() {
     ${PROPH.map(([k, n, r]) => k === 'topic'
       ? `<label class="f">${n}</label><input type="text" name="topic" value="${esc(e ? e.topic : '')}" required>`
       : nbField(k, n, e ? e[k] : '', r)).join('')}
-    <div class="btns">${e ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}<button class="btn" type="submit">儲存</button></div>
+    <div class="btns">${e && !e.draft ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}<button class="btn" type="submit">儲存</button></div>
   </form>`;
   const show = e => `${PROPH.slice(1).map(([k, n]) => e[k] ? `<div class="lbl">${n}</div><div class="word">${esc(e[k])}</div>` : '').join('')}`;
   return `
   <section class="card">
     <div class="card-t">本週申言稿 <span class="muted small">${fmtDate(mon)} – ${fmtDate(sun)}</span></div>
-    ${!cur ? form(null) : isEditing('prophecy', cur.id) ? form(cur)
+    ${!cur ? form(null) : isEditing('prophecy', cur.id) || cur.draft ? form(cur)
       : `<div class="proph-t">${esc(cur.topic)}</div>${show(cur)}<div class="proph-acts">${actsHtml('prophecy', cur.id)}</div>`}
   </section>
   ${(() => {
@@ -1956,7 +1956,7 @@ view.addEventListener('submit', ev => {
   else if (type === 'prophecy') { rec = { date: f.date }; PROPH.forEach(([k]) => rec[k] = t(f[k])); }
   else { rec = { date: f.date }; ['progress', 'word', 'note', 'mark'].forEach(k => { if (k in f) rec[k] = t(f[k]); }); if ('word' in f) rec.note = ''; }
   if (id) {
-    Object.assign(db[key].find(x => x.id === id), rec);
+    const x = db[key].find(x => x.id === id); Object.assign(x, rec); delete x.draft;   // 申言稿：按儲存才算寫好
     toast('已儲存');
   } else {
     db[key].push({ id: uid(), ...rec });
@@ -1986,6 +1986,7 @@ function phAdd(k, text) {
   if (!e) { e = { id: uid(), date: today(), topic: '' }; PROPH.forEach(([f]) => { if (f !== 'topic') e[f] = ''; }); db.prophecy.push(e); }
   if ((e[k] || '').split('\n').includes(text)) return toast('已經在申言稿裡了');
   e[k] = e[k] ? e[k].replace(/\s+$/, '') + '\n' + text : text;
+  e.draft = 1;   // 申言稿頁維持編輯中，自己按儲存
   save(); toast(`已加到申言稿「${PROPH.find(x => x[0] === k)[1]}」`);
 }
 // 長按：手指旁邊冒出申言稿分類，不放手直接滑過去放開就加入；左滑劃記：出現「刪除」
