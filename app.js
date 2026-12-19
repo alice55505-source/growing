@@ -1500,15 +1500,21 @@ function weekNotes() {
   }).join('')}
   ${weekPray(from, to)}`;
 }
+// 複製：劃記＋摸著整理成一段，方便貼到申言稿
+const CPY = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
+function cpText(head, hls, word) {
+  return [head, hls.length ? '劃記：\n' + hls.map(t => '・' + t).join('\n') : '', word ? '摸著：\n' + word : ''].filter(Boolean).join('\n');
+}
+const cpBtn = t => `<button class="cp-btn" data-cp="${esc(t)}" aria-label="複製">${CPY}複製</button>`;
 function noteEntry(x, l, lab) { return `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span></div>
+          <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span>${cpBtn(cpText(`${fmtDate(x.date)} ${lab || x.label}`, x.hls.flatMap(h => sentences(h.t)), x.word))}</div>
           ${x.hls.length ? `<details class="hl-fold"><summary class="lbl">劃記 ${x.hls.length} 處</summary>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}</details>` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favWhole('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
         </div>`; }
 function oldEntry(e, l) { return `
         <div class="entry">
-          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span></div>
+          <div class="meta"><span>${fmtDate(e.date)}${e.progress ? ' · ' + esc(e.progress) : ''}</span>${cpBtn(cpText(`${fmtDate(e.date)} ${l.name}${e.progress ? ' ' + e.progress : ''}`, String(e.mark || '').split('\n').flatMap(sentences), touchText(e)))}</div>
           ${e.mark ? `<details class="hl-fold"><summary class="lbl">劃記</summary><div class="word mark">${favLines('em|' + e.id, e.mark, { date: e.date, cat: l.name, label: e.progress || '' })}</div></details>` : ''}
           ${touchText(e) ? `<div class="lbl">摸著</div><div class="word res">${favWhole('ew|' + e.id, touchText(e), { date: e.date, cat: l.name, label: e.progress || '' })}</div>` : ''}
         </div>`; }
@@ -2891,3 +2897,5 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !syncCfg()) return;
   grpMine().then(() => { grpPush(); if (current === 'group' && !document.querySelector('dialog[open]')) grpLoad(); });
 });
+
+view.addEventListener('click', ev => { const b = ev.target.closest('[data-cp]'); if (b) { ev.preventDefault(); ev.stopPropagation(); yrCopy(b.dataset.cp); } }, true);
