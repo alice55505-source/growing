@@ -2278,7 +2278,7 @@ const TOUR = [
   ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
   ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
   ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句會跳出申言稿分類，手指滑過去放開就加進去；往左滑可以刪除。', '簿本', 2],
-  ['notebook', '.col-card', '收集', '在小組長按組員分享的摸著，會存到本週摸著最下面的「收集」。這裡一樣可以長按加到申言稿、左滑刪除。', '簿本', 7],
+  ['notebook', '.col-card', '收集', '在小組分頁按住任何組員分享的摸著，會存到本週摸著最下面的「收集」。這裡一樣可以長按加到申言稿、左滑刪除。', '簿本', 7],
   ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
   ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以加到申言稿，往左滑可以刪除。', '簿本', 3],
   ['notebook:prophecy', '.ph-mr', '帶入晨興經文', '點星期幾，就把本週晨興聖言那一天的經文加進「經文」。', '簿本', 3],
@@ -3251,7 +3251,7 @@ function colAdd(row) {
 function collectView(from, to) {
   const L = db.collect.filter(x => !x.del && x.date >= from && x.date <= to).sort((a, b) => a.date.localeCompare(b.date));
   return `<section class="card col-card"><div class="task-h"><span class="task-ic">${SVG.group || '✦'}</span>
-    <div class="task-t">收集<div class="task-sub">${L.length ? `${L.length} 則・組員分享的摸著` : '在小組長按組員分享的摸著，會存到這裡'}</div></div></div>
+    <div class="task-t">收集<div class="task-sub">${L.length ? `${L.length} 則・組員分享的摸著` : '在小組分頁按住任何組員分享的摸著，會存到這裡'}</div></div></div>
     ${L.map(x => `<div class="entry"><div class="meta"><span>${fmtDate(x.date)}・${esc(x.who)}${x.grp ? `・${esc(x.grp)}` : ''}${x.c ? `・${esc(x.c)}` : ''}</span></div>
       <div class="word">${favWhole('c|' + x.id, x.t, { date: x.date, cat: '收集', label: x.who, text: x.t })}</div></div>`).join('')}</section>`;
 }
