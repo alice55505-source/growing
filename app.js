@@ -8,7 +8,7 @@ const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke
 let pushLast = '', pushT = 0, syncApplying = false;
 // 小組（var：開頭 render() 就會用到）
 var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false;
-var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '生命讀經共追進度'], ['mo', '摸著（成員自己同意才分享）'], ['pray', '代禱事項（成員自己同意才分享）']];
+var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '生命讀經共追進度'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['pray', '代禱事項（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
 /* ================= 設定 ================= */
 const SVG = {
   today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
@@ -1893,6 +1893,7 @@ view.addEventListener('submit', ev => {
   ev.preventDefault();
   const form = ev.target;
   if (form.id === 'gpPubForm') return grpPubSave(form);
+  if (form.id === 'gpNewForm' || form.id === 'gpJoinForm') return;   // 自己有 onsubmit
   const f = Object.fromEntries(new FormData(form));
   if (form.id === 'coForm') {
     const b = +f.book, m = Math.max(1, +f.m || 1), T = db.ls.tot || {};
@@ -2725,6 +2726,11 @@ function grpStat() {
       db[l.key].forEach(e => { if (e.date === t && e.word) o.mo.push({ c: l.name, t: e.word }); });
     });
   }
+  if (L.some(g => g.pub && g.pub.ph && g.opt && g.opt.ph)) {   // 本週申言稿
+    const mon = ymd(mondayOf(new Date())), sun = ymd(new Date(mondayOf(new Date()).getTime() + 6 * 864e5));
+    const e = db.prophecy.find(x => x.date >= mon && x.date <= sun);
+    if (e) o.ph = { w: mon, topic: e.topic || '', verses: e.verses || '', truth: e.truth || '', burden: e.burden || '', exp: e.exp || '' };
+  }
   if (L.some(g => g.pub && g.pub.pray && g.opt && g.opt.pray)) o.pray = db.prayer.filter(prayedToday).map(x => x.content);
   return o;
 }
@@ -2783,23 +2789,27 @@ async function grpLoad() {
   }
 }
 function grpBody() { const b = document.getElementById('grpBody'); if (b && current === 'group' && grpData[grpSel]) b.innerHTML = grpHtml(grpData[grpSel]); }
-function grpPubHtml(p) { return GPUB.map(([k, n]) => `<label class="gp-ck"><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}> ${n}</label>`).join(''); }
+function grpPubHtml(p) { return GPUB.map(([k, n]) => (k === 'inv' ? '<label class="f">邀請權限</label>' : '') + `<label class="gp-ck"><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}> ${n}</label>`).join(''); }
 function grpHtml(d) {
   const t = today(), P = d.pub || {}, keys = [...LOGS.map(l => [l.key, l.name]), ['pray', '代禱']];
   const live = m => m.stat && m.stat.d === t;
   const done = d.members.filter(m => live(m) && (m.stat.chk || []).length).length;
-  const opt = (P.mo || P.pray) ? `<div class="gp-opt"><span class="muted small">我要分享到這組：</span>
+  const opt = (P.mo || P.ph || P.pray) ? `<div class="gp-opt"><span class="muted small">我要分享到這組：</span>
       ${P.mo ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="mo" ${d.opt.mo ? 'checked' : ''}> 今天的摸著</label>` : ''}
+      ${P.ph ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="ph" ${d.opt.ph ? 'checked' : ''}> 本週申言稿</label>` : ''}
       ${P.pray ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="pray" ${d.opt.pray ? 'checked' : ''}> 今天代禱的事項</label>` : ''}</div>` : '';
   const mem = m => {
     const s = live(m) ? m.stat : null, chk = (s && s.chk) || [], st = (s && s.st) || {};
     let body = '';
-    if (!s) body = '<p class="muted small">今天還沒有動態</p>';
+    const ph = P.ph && m.stat && m.stat.ph && m.stat.ph.w === ymd(mondayOf(new Date())) ? m.stat.ph : null;   // 申言稿一週一篇，不限今天
+    const phHtml = ph ? `<details class="gp-ph"><summary><span class="lbl">申言稿</span>${esc(ph.topic || '（沒有主題）')}</summary>${PROPH.slice(1).map(([k, n]) => ph[k] ? `<div class="lbl">${n}</div><div class="word">${esc(ph[k]).replace(/\n/g, '<br>')}</div>` : '').join('')}</details>` : '';
+    if (!s) body = '<p class="muted small">今天還沒有動態</p>' + phHtml;
     else {
       if (P.chk) body += `<div class="gp-pills">${keys.map(([k, n]) => `<span class="gp-p ${chk.includes(k) ? 'on' : ''}">${chk.includes(k) ? '✓ ' : ''}${n}${P.streak && st[k] ? `<small>${st[k]}天</small>` : ''}</span>`).join('')}</div>`;
       else if (P.streak) body += `<div class="gp-pills">${keys.filter(([k]) => st[k]).map(([k, n]) => `<span class="gp-p">${n}<small>連續${st[k]}天</small></span>`).join('') || '<span class="muted small">還沒有連續紀錄</span>'}</div>`;
       if (P.co && s.co) body += `<div class="gp-co"><span class="lbl">共追</span>${esc(s.co)}</div>`;
       (s.mo || []).forEach(x => { body += `<div class="gp-mo"><span class="lbl">${esc(x.c)}摸著</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`; });
+      body += phHtml;
       if (s.pray && s.pray.length) body += `<div class="gp-mo"><span class="lbl">代禱</span>${s.pray.map(esc).join('<br>')}</div>`;
     }
     return `<section class="card gp-m ${m.me ? 'me' : ''}"><div class="gp-mh"><b>${esc(m.nick)}</b>${m.own ? '<span class="gp-tag">房主</span>' : ''}${m.me ? '<span class="gp-tag me">我</span>' : ''}</div>${body}</section>`;
@@ -2812,7 +2822,7 @@ function grpHtml(d) {
       <p class="muted small">換新的邀請碼後，舊的連結就不能再加入。</p>
       ${d.members.some(m => !m.me) ? `<label class="f">成員</label>${d.members.filter(m => !m.me).map(m => `<div class="bk-row"><span>${esc(m.nick)}</span><button class="chip ghost" data-g="kick" data-mk="${m.mk}" data-n="${esc(m.nick)}">移出</button></div>`).join('')}` : ''}
       <button class="btn ghost gp-danger" data-g="dissolve">解散小組</button></details>` : '';
-  return `<section class="card gp-head"><div class="gp-hrow"><div><b class="gp-name">${esc(d.name)}</b><div class="muted small">${d.members.length} 人${P.chk ? ` · 今天 ${done} 人有打卡` : ''}</div></div>${d.own ? '<button class="chip" data-g="inv">邀請</button>' : ''}</div>${opt}</section>
+  return `<section class="card gp-head"><div class="gp-hrow"><div><b class="gp-name">${esc(d.name)}</b><div class="muted small">${d.members.length} 人${P.chk ? ` · 今天 ${done} 人有打卡` : ''}</div></div>${d.code ? '<button class="chip" data-g="inv">邀請</button>' : ''}</div>${opt}</section>
     ${d.members.map(mem).join('')}
     ${admin}
     ${d.own ? '' : '<div class="gp-foot"><button class="chip ghost" data-g="leave">退出小組</button></div>'}`;

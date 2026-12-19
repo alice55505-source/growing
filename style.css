@@ -672,3 +672,7 @@ dialog.guide{width:min(92vw,380px)}
 .gp-qr-code b{font-family:monospace;font-size:16px;letter-spacing:.1em;color:var(--ink)}
 #gpInvDlg .btns{display:flex;gap:6px}
 #gpInvDlg .btns .btn{flex:1;padding-left:4px;padding-right:4px}
+.gp-ph{margin-top:8px;font-size:14px}
+.gp-ph summary{cursor:pointer;line-height:1.7}
+.gp-ph summary .lbl{display:inline-block;font-size:11px;padding:0 8px;margin-right:6px;border-radius:99px;background:rgba(0,0,0,.06)}
+.gp-ph .word{white-space:normal}
