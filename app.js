@@ -9,7 +9,7 @@ let pushLast = '', pushT = 0, syncApplying = false;
 // 小組（var：開頭 render() 就會用到）
 var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false, grpPgOpen = {};
 var GCOL = ['#4f7fae', '#5b9a6a', '#c08a3e', '#8a6bb8', '#c0607a', '#3f9292'];
-var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '閱讀進度（讀經、生命讀經、書報）'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['pray', '代禱事項（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
+var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '閱讀進度（讀經、生命讀經、書報）'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
 /* ================= 設定 ================= */
 const SVG = {
   today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
@@ -2283,7 +2283,7 @@ const TOUR = [
   ['group', '#grpEmpty [data-gs=new]', '建立小組', '建立小組，取名字、勾選組員看得到的項目。之後按「邀請」用 QR code 或連結邀人。', '小組', 2],
   ['group', '#grpEmpty [data-gs=join]', '加入小組', '收到邀請連結點開就能加入；iPhone 從主畫面打開的話，在這裡貼上邀請碼。', '小組', 2],
   ['group', '.gp-head [data-g=inv]', '邀請', '當面掃 QR code，或把連結傳到 LINE 群組。預設只有房主能邀請。', '小組', 2],
-  ['group', '.gp-opt', '分享到小組', '房主開放摸著、申言稿、代禱後，你自己勾了才會分享出去。', '小組', 2],
+  ['group', '.gp-opt', '分享到小組', '房主開放摸著、申言稿後，你自己勾了才會分享出去。代禱事項一律不分享。', '小組', 2],
   ['group', '.gp-pgd', '閱讀進度', '組員的讀經、生命讀經、書報進度，點開看。', '小組', 2],
   ['group', '.gp-admin', '房主設定', '決定組員看得到哪些項目、要不要讓組員也能邀請；也可以移出成員、解散小組。', '小組', 2],
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
@@ -2866,7 +2866,6 @@ function grpStat() {
     const e = db.prophecy.find(x => x.date >= mon && x.date <= sun);
     if (e) o.ph = { w: mon, topic: e.topic || '', verses: e.verses || '', truth: e.truth || '', burden: e.burden || '', exp: e.exp || '' };
   }
-  if (L.some(g => g.pub && g.pub.pray && g.opt && g.opt.pray)) o.pray = db.prayer.filter(prayedToday).map(x => x.content);
   return o;
 }
 function grpSoon() { if (realDb || !syncCfg() || !grpList().length) return; clearTimeout(grpT); grpT = setTimeout(grpPush, 4000); }
@@ -2961,10 +2960,9 @@ function grpHtml(d) {
   const t = today(), P = d.pub || {}, keys = [...LOGS.map(l => [l.key, l.name]), ['pray', '代禱']];
   const live = m => m.stat && m.stat.d === t;
   const done = d.members.filter(m => live(m) && (m.stat.chk || []).length).length;
-  const opt = (P.mo || P.ph || P.pray) ? `<div class="gp-opt"><span class="muted small">我要分享到這組：</span>
+  const opt = (P.mo || P.ph) ? `<div class="gp-opt"><span class="muted small">我要分享到這組：</span>
       ${P.mo ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="mo" ${d.opt.mo ? 'checked' : ''}> 今天的摸著</label>` : ''}
-      ${P.ph ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="ph" ${d.opt.ph ? 'checked' : ''}> 本週申言稿</label>` : ''}
-      ${P.pray ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="pray" ${d.opt.pray ? 'checked' : ''}> 今天代禱的事項</label>` : ''}</div>` : '';
+      ${P.ph ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="ph" ${d.opt.ph ? 'checked' : ''}> 本週申言稿</label>` : ''}</div>` : '';
   const mem = m => {
     const s = live(m) ? m.stat : null, chk = (s && s.chk) || [], st = (s && s.st) || {};
     let body = '';
@@ -2978,7 +2976,6 @@ function grpHtml(d) {
       else if (P.co && s.co) body += `<div class="gp-co"><span class="lbl">共追</span>${esc(s.co)}</div>`;
       if (s.mo && s.mo.length) body += `<div class="gp-blk"><div class="gp-blk-t">摸著</div>${s.mo.map(x => `<div class="gp-mo"><span class="lbl">${esc(x.c)}</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`).join('')}</div>`;
       body += phHtml;
-      if (s.pray && s.pray.length) body += `<div class="gp-blk"><div class="gp-blk-t">代禱</div>${s.pray.map(esc).join('<br>')}</div>`;
     }
     return `<section class="card gp-m ${m.me ? 'me' : ''}"><div class="gp-mh"><b>${esc(m.nick)}</b>${m.own ? '<span class="gp-tag">房主</span>' : ''}${m.me ? '<span class="gp-tag me">我</span>' : ''}</div>${body}</section>`;
   };

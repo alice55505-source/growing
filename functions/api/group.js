@@ -1,6 +1,6 @@
 // 小組：只有拿到邀請碼的人能加入、只有成員看得到；沒有公開列表、不能搜尋。
 // 身分沿用同步的 id＋auth（名字＋密碼推出來的），不另外登入。
-// 房主決定小組公開哪些項目；摸著、申言稿、代禱還要成員自己同意才會分享。
+// 房主決定小組公開哪些項目；摸著、申言稿還要成員自己同意才會分享。代禱事項不分享。
 // POST {op, id, auth, ...}
 //   create {name, pub, nick}  → {gid, code}
 //   peek   {code}             → {name, n}（不用身分）
@@ -15,8 +15,8 @@ const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, header
 const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
 const AB = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rand = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => AB[x % AB.length]).join('');
-const PUB_KEYS = ['chk', 'streak', 'co', 'mo', 'ph', 'pray', 'inv'];   // inv：組員也可以邀請（預設只有房主）
-const PUB_DEF = { chk: 1, streak: 1, co: 1, mo: 0, ph: 0, pray: 0, inv: 0 };
+const PUB_KEYS = ['chk', 'streak', 'co', 'mo', 'ph', 'inv'];   // 代禱事項一律不分享   // inv：組員也可以邀請（預設只有房主）
+const PUB_DEF = { chk: 1, streak: 1, co: 1, mo: 0, ph: 0, inv: 0 };
 const cleanPub = p => Object.fromEntries(PUB_KEYS.map(k => [k, p && p[k] ? 1 : 0]));
 const cleanName = s => String(s || '').trim().slice(0, 20);
 const cleanNick = s => String(s || '').trim().slice(0, 12) || '（沒有名字）';
@@ -31,7 +31,6 @@ function filt(stat, pub, opt) {
   if (pub.co && stat.pg && typeof stat.pg === 'object') o.pg = Object.fromEntries(['bible', 'ls', 'book'].filter(k => stat.pg[k]).map(k => [k, String(stat.pg[k]).slice(0, 160)]));   // 閱讀進度
   if (pub.mo && opt.mo && Array.isArray(stat.mo)) o.mo = stat.mo.slice(0, 10).map(x => ({ c: String(x.c || '').slice(0, 10), t: String(x.t || '').slice(0, 400) }));
   if (pub.ph && opt.ph && stat.ph && typeof stat.ph === 'object') o.ph = Object.fromEntries(['w', 'topic', 'verses', 'truth', 'burden', 'exp'].map(k => [k, String(stat.ph[k] || '').slice(0, k === 'w' ? 10 : 3000)]));
-  if (pub.pray && opt.pray && Array.isArray(stat.pray)) o.pray = stat.pray.slice(0, 20).map(x => String(x).slice(0, 200));
   return o;
 }
 let ready = false;
@@ -109,11 +108,11 @@ export async function onRequestPost({ request, env }) {
   if (b.op === 'view') {
     const r = await db.prepare('SELECT uid, nick, stat, upd FROM gmem WHERE gid = ? ORDER BY upd DESC').bind(g.gid).all();
     const members = [];
-    for (const x of r.results) members.push({ mk: await mkOf(g.gid, x.uid), nick: x.nick, me: x.uid === uid ? 1 : 0, own: x.uid === g.owner ? 1 : 0, stat: filt(parse(x.stat, null), pub, { mo: 1, ph: 1, pray: 1 }), upd: x.upd });
+    for (const x of r.results) members.push({ mk: await mkOf(g.gid, x.uid), nick: x.nick, me: x.uid === uid ? 1 : 0, own: x.uid === g.owner ? 1 : 0, stat: filt(parse(x.stat, null), pub, { mo: 1, ph: 1 }), upd: x.upd });
     return json({ name: g.name, pub, own: own ? 1 : 0, code: own || pub.inv ? g.code : undefined, opt: parse(m.opt, {}), members });
   }
   if (b.op === 'opt') {
-    const o = { mo: b.opt && b.opt.mo ? 1 : 0, ph: b.opt && b.opt.ph ? 1 : 0, pray: b.opt && b.opt.pray ? 1 : 0 };
+    const o = { mo: b.opt && b.opt.mo ? 1 : 0, ph: b.opt && b.opt.ph ? 1 : 0 };
     const s = filt(parse(m.stat, null), pub, o);   // 關掉就馬上清掉已經分享的
     await db.prepare('UPDATE gmem SET opt = ?, stat = ? WHERE gid = ? AND uid = ?').bind(JSON.stringify(o), s ? JSON.stringify(s) : null, g.gid, uid).run();
     return json({ ok: 1 });
