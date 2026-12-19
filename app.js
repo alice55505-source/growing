@@ -315,7 +315,7 @@ function bookPct(b) {
 }
 function bookPreview(b) {
   const started = b.done.length || b.at != null || b.ci;
-  return `<div class="bk-row"><b>${esc(b.title)}${started ? `<span class="muted small bk-pct">${bookPct(b)}</span>` : ''}</b><button class="chip" data-act="bk-open" data-v="${b.id}">${started ? '繼續讀' : '開始讀'}</button></div>`;
+  return `<div class="bk-row"><button class="bk-title" data-act="bk-open" data-v="${b.id}">${esc(b.title)}${started ? `<span class="muted small bk-pct">${bookPct(b)}</span>` : ''}<span class="bk-go">›</span></button></div>`;
 }
 let occ = null;
 async function toTrad(arr) {
@@ -549,7 +549,7 @@ function lifeCard() {
           <div class="btns"><button class="btn ghost" type="submit">儲存</button></div>
         </form></details>`;
     }
-  } else row = `<div class="bk-row"><b>${t ? esc(t) : `第${zhNum(m)}篇`}</b><span class="bk-chips"><button class="chip ghost" data-act="ls-toc">目錄</button><button class="chip" data-act="ls-open">${started ? '繼續讀' : '開始讀'}</button></span></div>`;
+  } else row = `<div class="bk-row"><button class="bk-title" data-act="ls-open">${t ? esc(t) : `第${zhNum(m)}篇`}<span class="bk-go">›</span></button><span class="bk-chips"><button class="chip ghost" data-act="ls-toc">目錄</button></span></div>`;   // 點標題就打開、跳到上次讀到的段落
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
@@ -2259,8 +2259,8 @@ const TOUR = [
   ['today', '.co-set', '共追：先設定進度', '點「設定共追進度」，選書卷、輸入本週從第幾篇開始，按儲存。一週兩篇，分 6 天讀。', '生命讀經'],
   ['today', '[data-act=gs-open]', '共追：閱讀', '「本週」看這週 6 天的目錄；「讀今天」打開今天的內容，讀完按「讀完・下一日」就打卡。', '生命讀經'],
   ['today:self', '[data-act=ls-toc]', '自己讀：選篇', '從目錄選卷、選篇。', '生命讀經'],
-  ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
-  ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次按「繼續讀」直接跳回這裡。書報也一樣。', '生命讀經'],
+  ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '點篇名就打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
+  ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀；一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報'],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
   ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。右邊的麥克風可以用講的。', '代禱'],

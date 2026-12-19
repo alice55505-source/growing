@@ -730,3 +730,5 @@ dialog.guide{width:min(92vw,380px)}
 .lp-menu{max-height:70vh;overflow:auto}
 .yr-fav{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .bk-pct{margin-left:8px;font-weight:400}
+.bk-title{flex:1;min-width:0;border:0;background:none;padding:4px 0;text-align:left;font:inherit;font-weight:500;color:var(--ink);cursor:pointer;display:flex;align-items:baseline;gap:2px}
+.bk-title .bk-go{margin-left:auto;color:var(--muted);font-weight:400;padding-left:8px}
