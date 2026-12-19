@@ -1512,8 +1512,8 @@ function weekNotes() {
       ${old.map(e => oldEntry(e, l)).join('')}
     </section>`;
   }).join('')}
-  ${weekLand(from, to)}
   ${weekPray(from, to)}
+  ${weekLand(from, to)}
   ${collectView(from, to)}`;
 }
 // 複製：劃記＋摸著整理成一段，方便貼到申言稿
