@@ -679,3 +679,8 @@ dialog.guide{width:min(92vw,380px)}
 .gp-pg{margin-top:8px;font-size:13.5px;line-height:1.6;display:grid;gap:3px}
 .gp-pg>div{display:grid;grid-template-columns:4.6em 1fr;align-items:baseline}
 .gp-pg .lbl{font-size:11px;color:var(--muted);letter-spacing:.05em}
+.gp-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.gp-more{margin:4px 2px 20px}
+.gp-more .gp-acts{justify-content:center}
+.gp-more .sy-form{background:var(--card);border-radius:var(--r);padding:18px}
+.gp-recode{border:0;background:none;color:var(--primary);font-size:12px;margin-left:8px;text-decoration:underline;cursor:pointer}

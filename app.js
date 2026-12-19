@@ -2792,7 +2792,7 @@ function groupView() {
   if (!L.length) return `<h2 class="page-t">小組</h2><section class="card"><div id="grpEmpty"></div></section>`;
   if (!L.some(g => g.gid === grpSel)) grpSel = L[0].gid;
   const tabs = L.length > 1 ? `<div class="gp-tabs">${L.map(g => `<button class="chip ${g.gid === grpSel ? '' : 'ghost'}" data-g="sel" data-id="${g.gid}">${esc(g.name)}</button>`).join('')}</div>` : '';
-  return `<h2 class="page-t">小組</h2>` + tabs + `<div id="grpBody">${grpData[grpSel] ? grpHtml(grpData[grpSel]) : '<p class="muted small gp-load">載入中…</p>'}</div><section class="card gp-more"><div id="grpEmpty"></div></section>`;
+  return `<h2 class="page-t">小組</h2>` + tabs + `<div id="grpBody">${grpData[grpSel] ? grpHtml(grpData[grpSel]) : '<p class="muted small gp-load">載入中…</p>'}</div><div class="gp-more" id="grpEmpty"></div>`;
 }
 async function grpLoad() {
   const gid = grpSel; if (!gid || !grpList().length) return;
@@ -2838,8 +2838,6 @@ function grpHtml(d) {
       <form id="gpPubForm"><label class="f">小組名稱</label><input type="text" name="name" maxlength="20" value="${esc(d.name)}" data-nomic>
         <label class="f">公開給組員看的項目</label>${grpPubHtml(P)}
         <div class="btns"><button class="btn ghost" type="submit">儲存</button></div></form>
-      <label class="f">邀請碼</label><div class="bk-row"><b class="gp-code">${esc(d.code)}</b><span class="bk-chips"><button class="chip" data-g="inv">分享邀請</button><button class="chip ghost" data-g="recode">換新的</button></span></div>
-      <p class="muted small">換新的邀請碼後，舊的連結就不能再加入。</p>
       ${d.members.some(m => !m.me) ? `<label class="f">成員</label>${d.members.filter(m => !m.me).map(m => `<div class="bk-row"><span>${esc(m.nick)}</span><button class="chip ghost" data-g="kick" data-mk="${m.mk}" data-n="${esc(m.nick)}">移出</button></div>`).join('')}` : ''}
       <button class="btn ghost gp-danger" data-g="dissolve">解散小組</button></details>` : '';
   return `<section class="card gp-head"><div class="gp-hrow"><div><b class="gp-name">${esc(d.name)}</b><div class="muted small">${d.members.length} 人${P.chk ? ` · 今天 ${done} 人有打卡` : ''}</div></div>${d.code ? '<button class="chip" data-g="inv">邀請</button>' : ''}</div>${opt}</section>
@@ -2860,7 +2858,7 @@ async function grpInvDlg(d) {
   if (!g) { g = document.createElement('dialog'); g.id = 'gpInvDlg'; document.body.appendChild(g); }
   g.innerHTML = `<h3>邀請加入</h3><p class="muted small">「${esc(d.name)}」：當面掃 QR code，或把連結傳到 LINE 群組</p>
     <div class="gp-qr" id="gpQr"><span class="muted small">產生中…</span></div>
-    <div class="gp-qr-code">邀請碼 <b>${esc(d.code)}</b></div>
+    <div class="gp-qr-code">邀請碼 <b>${esc(d.code)}</b>${d.own ? '<button class="gp-recode" type="button" data-q="recode">換新的</button>' : ''}</div>
     <div class="btns"><button class="btn ghost" type="button" data-q="save">存圖片</button><button class="btn ghost" type="button" data-q="copy">複製連結</button><button class="btn" type="button" data-q="share">分享連結</button></div>
     <button class="btn ghost" type="button" data-q="x">關閉</button>`;
   g.showModal();
@@ -2877,6 +2875,10 @@ async function grpInvDlg(d) {
     const b = ev.target.closest('[data-q]'); if (!b) return;
     const a = b.dataset.q, t = grpInvText(d);
     if (a === 'x') return g.close();
+    if (a === 'recode') {
+      if (!confirm('換新的邀請碼？舊的連結和 QR code 就不能再加入。')) return;
+      try { const r = await grpApi({ op: 'recode', gid: grpSel }); d.code = r.code; toast('已換新的邀請碼'); return grpInvDlg(d); } catch (e) { return alert(e.message); }
+    }
     if (a === 'copy') return yrCopy(t);
     if (a === 'share') {
       if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} }
@@ -2950,7 +2952,7 @@ function renderGrpSet(mode, box = document.getElementById('grpSet')) {
     return;
   }
   box.innerHTML = `${L.length && box.id !== 'grpSet' ? '' : L.length ? `<div class="gp-set-l">${L.map(g => `<span class="gp-set-g">${esc(g.name)}${g.own ? '<small>房主</small>' : ''}</span>`).join('')}</div>` : '<p class="muted small">和朋友一起打卡、看彼此進度。小組不公開，只有拿到邀請的人能加入。</p>'}
-    <div class="bk-row"><span></span><span class="bk-chips"><button class="chip" data-gs="new">建立小組</button><button class="chip ghost" data-gs="join">輸入邀請碼</button></span></div>`;
+    <div class="gp-acts"><button class="chip" data-gs="new">建立小組</button><button class="chip ghost" data-gs="join">輸入邀請碼</button></div>`;
   box.querySelector('[data-gs=new]').onclick = () => renderGrpSet('new', box);
   box.querySelector('[data-gs=join]').onclick = () => renderGrpSet('join', box);
 }
