@@ -676,3 +676,6 @@ dialog.guide{width:min(92vw,380px)}
 .gp-ph summary{cursor:pointer;line-height:1.7}
 .gp-ph summary .lbl{display:inline-block;font-size:11px;padding:0 8px;margin-right:6px;border-radius:99px;background:rgba(0,0,0,.06)}
 .gp-ph .word{white-space:normal}
+.gp-pg{margin-top:8px;font-size:13.5px;line-height:1.6;display:grid;gap:3px}
+.gp-pg>div{display:grid;grid-template-columns:4.6em 1fr;align-items:baseline}
+.gp-pg .lbl{font-size:11px;color:var(--muted);letter-spacing:.05em}

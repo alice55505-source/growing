@@ -8,7 +8,7 @@ const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke
 let pushLast = '', pushT = 0, syncApplying = false;
 // 小組（var：開頭 render() 就會用到）
 var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false;
-var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '生命讀經共追進度'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['pray', '代禱事項（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
+var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '閱讀進度（讀經、生命讀經、書報）'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['pray', '代禱事項（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
 /* ================= 設定 ================= */
 const SVG = {
   today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
@@ -2717,7 +2717,7 @@ function grpStat() {
   const t = today(), L = grpList(), st = {};
   LOGS.forEach(l => { st[l.key] = streak(l.key); }); st.pray = prayStreak();
   const o = { d: t, chk: doneKeys(), st };
-  try { if (db.ls.mode === 'co') { const g = coToday(); o.co = `${uwTitle(g.k)}・${gsDay(g.n)}${coRead().includes(coKey(g)) ? ' ✓' : ''}`; } } catch (e) {}
+  try { o.pg = grpProg(); } catch (e) {}
   if (L.some(g => g.pub && g.pub.mo && g.opt && g.opt.mo)) {
     o.mo = [];
     LOGS.forEach(l => {
@@ -2741,6 +2741,25 @@ async function grpPush() {
   const body = { stat: grpStat(), nick: db.name || '' }, k = JSON.stringify(body);
   if (localStorage.getItem(STORE + '-gst') === k) return;   // 沒變就不送
   try { await grpApi({ op: 'stat', ...body }); localStorage.setItem(STORE + '-gst', k); } catch (e) {}
+}
+// 閱讀進度：一項一行，越短越好
+function grpProg() {
+  const pg = {};
+  // 讀經：今天讀的章（連續的併成一段）＋舊約／新約讀完幾 %
+  const td = bpToday().slice().sort((a, b) => a - b), runs = [];
+  td.forEach(i => { const r = runs[runs.length - 1]; if (r && i === r[1] + 1) r[1] = i; else runs.push([i, i]); });
+  const per = (n, d) => { const v = n * 100 / d; return v > 0 && v < 1 ? '<1%' : Math.floor(v) + '%'; };
+  const pct = TRACKS.map(([, n, from, to]) => `${n} ${per(db.bp.read.filter(i => i >= from && i < to).length, to - from)}`).join('・');
+  const sh = i => BK_SHORT[bookNo(CHAPTERS[i][0]) - 1];
+  const rng = (a, b) => a === b ? `${sh(a)} ${CHAPTERS[a][1]}` : sh(a) === sh(b) ? `${sh(a)} ${CHAPTERS[a][1]}–${CHAPTERS[b][1]}` : `${sh(a)} ${CHAPTERS[a][1]}–${sh(b)} ${CHAPTERS[b][1]}`;
+  pg.bible = (td.length ? `今天 ${td.length} 章（${runs.map(([a, b]) => rng(a, b)).join('、')}）・` : '') + pct;
+  // 生命讀經
+  if (db.ls.mode === 'co') { const g = coToday(); pg.ls = `共追 ${uwTitle(g.k)}・${gsDay(g.n)}${coRead().includes(coKey(g)) ? ' ✓' : ''}`; }
+  else { const { b, m } = db.ls, T = (db.ls.tot || {})[b]; pg.ls = `${lsName(b)} 第${m}篇${T ? ` / ${T}篇` : ''}`; }
+  // 書報：最近讀的兩本，讀完幾 %
+  const bks = shelf().map(bookFix).sort((a, b) => (b.read || b.added || '').localeCompare(a.read || a.added || '')).slice(0, 2);
+  if (bks.length) pg.book = bks.map(x => `${x.title} ${Math.round(x.done.length * 100 / Math.max(1, x.toc.length))}%`).join('、');
+  return pg;
 }
 // 邀請連結 ?g=邀請碼：先記下來，等名字、密碼都設好再問要不要加入
 function grpCapture() {
@@ -2807,7 +2826,8 @@ function grpHtml(d) {
     else {
       if (P.chk) body += `<div class="gp-pills">${keys.map(([k, n]) => `<span class="gp-p ${chk.includes(k) ? 'on' : ''}">${chk.includes(k) ? '✓ ' : ''}${n}${P.streak && st[k] ? `<small>${st[k]}天</small>` : ''}</span>`).join('')}</div>`;
       else if (P.streak) body += `<div class="gp-pills">${keys.filter(([k]) => st[k]).map(([k, n]) => `<span class="gp-p">${n}<small>連續${st[k]}天</small></span>`).join('') || '<span class="muted small">還沒有連續紀錄</span>'}</div>`;
-      if (P.co && s.co) body += `<div class="gp-co"><span class="lbl">共追</span>${esc(s.co)}</div>`;
+      if (P.co && s.pg) body += `<div class="gp-pg">${[['bible', '讀經'], ['ls', '生命讀經'], ['book', '書報']].filter(([k]) => s.pg[k]).map(([k, n]) => `<div><span class="lbl">${n}</span>${esc(s.pg[k])}</div>`).join('')}</div>`;
+      else if (P.co && s.co) body += `<div class="gp-co"><span class="lbl">共追</span>${esc(s.co)}</div>`;
       (s.mo || []).forEach(x => { body += `<div class="gp-mo"><span class="lbl">${esc(x.c)}摸著</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`; });
       body += phHtml;
       if (s.pray && s.pray.length) body += `<div class="gp-mo"><span class="lbl">代禱</span>${s.pray.map(esc).join('<br>')}</div>`;
