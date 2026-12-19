@@ -2817,9 +2817,49 @@ function grpHtml(d) {
     ${admin}
     ${d.own ? '' : '<div class="gp-foot"><button class="chip ghost" data-g="leave">退出小組</button></div>'}`;
 }
-function grpInvText(d) {
-  const u = location.origin + location.pathname.replace(/index\.html$/, '') + '?g=' + d.code;
-  return `邀請你加入「${d.name}」小組，一起屬靈打卡、互相扶持：\n${u}\n（邀請碼：${d.code}）`;
+const grpInvUrl = d => location.origin + location.pathname.replace(/index\.html$/, '') + '?g=' + d.code;
+function grpInvText(d) { return `邀請你加入「${d.name}」小組，一起屬靈打卡、互相扶持：\n${grpInvUrl(d)}\n（邀請碼：${d.code}）`; }
+// QR code 用的程式只在要顯示時才載入
+function loadQR() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'qr.js?v=1'; sc.onload = () => ok(window.qrcode); sc.onerror = () => no(new Error('QR code 載入失敗')); document.head.appendChild(sc); });
+}
+// 邀請：QR code（當面掃）＋分享連結（傳 LINE）
+async function grpInvDlg(d) {
+  let g = document.getElementById('gpInvDlg');
+  if (!g) { g = document.createElement('dialog'); g.id = 'gpInvDlg'; document.body.appendChild(g); }
+  g.innerHTML = `<h3>邀請加入</h3><p class="muted small">「${esc(d.name)}」：當面掃 QR code，或把連結傳到 LINE 群組</p>
+    <div class="gp-qr" id="gpQr"><span class="muted small">產生中…</span></div>
+    <div class="gp-qr-code">邀請碼 <b>${esc(d.code)}</b></div>
+    <div class="btns"><button class="btn ghost" type="button" data-q="save">存圖片</button><button class="btn ghost" type="button" data-q="copy">複製連結</button><button class="btn" type="button" data-q="share">分享連結</button></div>
+    <button class="btn ghost" type="button" data-q="x">關閉</button>`;
+  g.showModal();
+  let cv = null;
+  try {
+    const qrcode = await loadQR(), q = qrcode(0, 'M'); q.addData(grpInvUrl(d)); q.make();
+    const n = q.getModuleCount(), cell = Math.ceil(480 / (n + 8)), size = cell * (n + 8);
+    cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, size, size); c.fillStyle = '#1f2d3a';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) c.fillRect((k + 4) * cell, (r + 4) * cell, cell, cell);
+    const box = g.querySelector('#gpQr'); box.innerHTML = ''; box.appendChild(cv);
+  } catch (e) { g.querySelector('#gpQr').innerHTML = `<span class="muted small">${esc(navigator.onLine ? e.message : '離線中，QR code 載入不了')}</span>`; }
+  g.onclick = async ev => {
+    const b = ev.target.closest('[data-q]'); if (!b) return;
+    const a = b.dataset.q, t = grpInvText(d);
+    if (a === 'x') return g.close();
+    if (a === 'copy') return yrCopy(t);
+    if (a === 'share') {
+      if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} }
+      else location.href = 'https://line.me/R/msg/text/?' + encodeURIComponent(t);
+      return;
+    }
+    if (a === 'save' && cv) {
+      const blob = await new Promise(r => cv.toBlob(r, 'image/png')), name = `小組邀請-${d.name}.png`;
+      const file = new File([blob], name, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: t }); } catch (e) {} return; }
+      const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 3000);
+    }
+  };
 }
 async function grpPubSave(form) {
   const d = grpData[grpSel]; if (!d) return;
@@ -2842,12 +2882,7 @@ view.addEventListener('click', async ev => {
   try {
     if (act === 'sel') { grpSel = b.dataset.id; localStorage.setItem(STORE + '-gsel', grpSel); keepScroll = true; render(); return; }
     if (!d) return;
-    if (act === 'inv') {
-      const t = grpInvText(d);
-      if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} }
-      else { try { await navigator.clipboard.writeText(t); toast('邀請已複製，貼到 LINE 群組'); } catch (e) { prompt('複製這段邀請', t); } }
-      return;
-    }
+    if (act === 'inv') return grpInvDlg(d);
     if (act === 'recode') { if (!confirm('換新的邀請碼？舊的連結就不能再加入。')) return; const r = await grpApi({ op: 'recode', gid: grpSel }); d.code = r.code; grpBody(); toast('已換新的邀請碼'); return; }
     if (act === 'kick') { if (!confirm(`把「${b.dataset.n}」移出小組？`)) return; await grpApi({ op: 'kick', gid: grpSel, mk: b.dataset.mk }); toast('已移出'); return grpLoad(); }
     if (act === 'dissolve') { if (!confirm(`解散「${d.name}」？所有人都會離開這個小組，不能復原。`)) return; await grpApi({ op: 'dissolve', gid: grpSel }); delete grpData[grpSel]; toast('小組已解散'); return grpMine(); }

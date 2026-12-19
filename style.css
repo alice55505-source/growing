@@ -666,3 +666,9 @@ dialog.guide{width:min(92vw,380px)}
 .cp-one svg{width:17px;height:17px}
 .gp-ck{justify-content:flex-start;text-align:left}
 .gp-ck input[type=checkbox],.sy-form .gp-ck input[type=checkbox]{width:18px;height:18px;flex:none;margin:0}
+.gp-qr{display:grid;place-items:center;margin:14px auto 6px;width:220px;height:220px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px var(--line)}
+.gp-qr canvas{width:210px;height:210px;image-rendering:pixelated}
+.gp-qr-code{text-align:center;font-size:13px;color:var(--muted);margin-bottom:4px}
+.gp-qr-code b{font-family:monospace;font-size:16px;letter-spacing:.1em;color:var(--ink)}
+#gpInvDlg .btns{display:flex;gap:6px}
+#gpInvDlg .btns .btn{flex:1;padding-left:4px;padding-right:4px}
