@@ -1503,7 +1503,7 @@ function weekNotes() {
 }
 // 複製：劃記＋摸著整理成一段，方便貼到申言稿
 const CPY = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
-const cpBtn = t => `<button class="cp-one" data-cp="${esc(t)}" aria-label="複製這段">${CPY}</button>`;   // 每段一個，和愛心並排
+const cpBtn = t => `<i hidden data-cp="${esc(t)}"></i>`;   // 不顯示；長按加到申言稿時從這裡取文字
 function noteEntry(x, l, lab) { return `
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span></div>
