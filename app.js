@@ -68,7 +68,7 @@ function withDefaults(d) {
   d.mr = Object.assign({ series: '', week: 8, anchor: '2026-12-14' }, d.mr);
   if (!d.mr.def8) { d.mr.week = 8; d.mr.anchor = '2026-12-14'; d.mr.def8 = 1; }
   delete d.mr.day;
-  for (const k of ['prayLog', 'land', 'prophecy']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['prayLog', 'land', 'prophecy', 'collect']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.prayDone || typeof d.prayDone !== 'object') d.prayDone = {};   // { 日期: [分類] }
   if (!Array.isArray(d.pcats) || !d.pcats.length) d.pcats = PCATS_DEF.slice();
   (d.prayer || []).forEach(x => { if (!x.cat) x.cat = d.pcats[0]; });
@@ -1513,7 +1513,8 @@ function weekNotes() {
     </section>`;
   }).join('')}
   ${weekLand(from, to)}
-  ${weekPray(from, to)}`;
+  ${weekPray(from, to)}
+  ${collectView(from, to)}`;
 }
 // 複製：劃記＋摸著整理成一段，方便貼到申言稿
 const CPY = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
@@ -1996,6 +1997,7 @@ function delMo(k) {
   if (t === 'w') delete db.rnote[id];
   else if (t === 'ew') { for (const l of LOGS) { const e = db[l.key].find(x => x.id === id); if (e) { e.word = ''; e.note = ''; } } }
   else if (t === 'pw') { const x = db.prayer.find(x => x.id === id); if (x) x.result = ''; }
+  else if (t === 'c') { const x = db.collect.find(x => x.id === id); if (x) { x.del = 1; x.t = ''; } save(); toast('已從收集刪除'); keepScroll = true; return render(); }   // 留個刪除記號，同步才不會又跑回來
   else return;
   save(); toast('已刪除摸著'); keepScroll = true; render();
 }
@@ -2014,7 +2016,7 @@ function phAdd(k, text) {
 }
 // 長按：手指旁邊冒出申言稿分類，不放手直接滑過去放開就加入；左滑劃記：出現「刪除」
 var lp = null, swRow = null;
-const lpRow = t => current === 'notebook' && t.closest && t.closest('.entry .fav-row, .hist-g .fav-row');
+const lpRow = t => t.closest && (current === 'notebook' ? t.closest('.entry .fav-row, .hist-g .fav-row') : current === 'group' ? t.closest('.gp-col') : null);
 // 年終數算的靈感 → 蒙恩見證／思考範本哪一題
 const YR_SHORT = ['活動、聚會', '印象深刻的內容', '重要的事、禱告', '認識主是怎樣的神', '進步', '羨慕的人、期許', '感謝'];
 function yrAdd(i, text) {
@@ -2024,6 +2026,7 @@ function yrAdd(i, text) {
   save(); toast(i === 't' ? '已加到蒙恩見證' : `已加到第 ${+i + 1} 題`); keepScroll = true; render();
 }
 function lpMenu(row, x, y) {
+  if (row.matches('.gp-col')) { colAdd(row); return null; }   // 小組：長按組員的摸著直接存到簿本「收集」
   const cp = row.querySelector('[data-cp]'); if (!cp) return null;
   lpClose();
   const m = document.createElement('div'), yr = row.matches('.yr-fav'); m.className = 'lp-menu';
@@ -2275,6 +2278,7 @@ const TOUR = [
   ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
   ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
   ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句會跳出申言稿分類，手指滑過去放開就加進去；往左滑可以刪除。', '簿本', 2],
+  ['notebook', '.col-card', '收集', '在小組長按組員分享的摸著，會存到本週摸著最下面的「收集」。這裡一樣可以長按加到申言稿、左滑刪除。', '簿本', 7],
   ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
   ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以加到申言稿，往左滑可以刪除。', '簿本', 3],
   ['notebook:prophecy', '.ph-mr', '帶入晨興經文', '點星期幾，就把本週晨興聖言那一天的經文加進「經文」。', '簿本', 3],
@@ -2294,7 +2298,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 6;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 7;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -2988,7 +2992,7 @@ function grpHtml(d) {
       else if (P.streak) body += `<div class="gp-pills">${keys.filter(([k]) => st[k]).map(([k, n]) => `<span class="gp-p">${n}<small>連續${st[k]}天</small></span>`).join('') || '<span class="muted small">還沒有連續紀錄</span>'}</div>`;
       if (P.co && s.pg) body += `<details class="gp-blk gp-pgd" data-mk="${m.mk}" ${grpPgOpen[m.mk] ? 'open' : ''}><summary class="gp-blk-t">閱讀進度</summary><div class="gp-pg">${[['bible', '讀經'], ['ls', '生命讀經'], ['book', '書報']].filter(([k]) => s.pg[k]).map(([k, n]) => `<div><span class="lbl">${n}</span><span>${esc(s.pg[k])}</span></div>`).join('')}</div></details>`;
       else if (P.co && s.co) body += `<div class="gp-co"><span class="lbl">共追</span>${esc(s.co)}</div>`;
-      if (s.mo && s.mo.length) body += `<div class="gp-blk"><div class="gp-blk-t">摸著</div>${s.mo.map(x => `<div class="gp-mo"><span class="lbl">${esc(x.c)}</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`).join('')}</div>`;
+      if (s.mo && s.mo.length) body += `<div class="gp-blk"><div class="gp-blk-t">摸著</div>${s.mo.map(x => `<div class="gp-mo${m.me ? '' : ' gp-col'}${!m.me && colHas(m.nick, x.t) ? ' col-ok' : ''}" data-who="${esc(m.nick || '')}" data-c="${esc(x.c)}" data-t="${esc(x.t)}"><span class="lbl">${esc(x.c)}</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`).join('')}</div>`;
       body += phHtml;
     }
     return `<section class="card gp-m ${m.me ? 'me' : ''}"><div class="gp-mh"><b>${esc(m.nick)}</b>${m.own ? '<span class="gp-tag">房主</span>' : ''}${m.me ? '<span class="gp-tag me">我</span>' : ''}</div>${body}</section>`;
@@ -3227,4 +3231,27 @@ function landQuick(voice) {
   if (voice) { let n = 0; const t = setInterval(() => { const m = d.querySelector('.mic'); if (m || ++n > 20) { clearInterval(t); if (m && d.open) m.click(); } }, 30); }
 }
 // 從桌面捷徑「記美地」打開：直接跳出記美地的框
-if (new URLSearchParams(location.search).get('go') === 'land') { history.replaceState(null, '', location.pathname); setTimeout(landQuick, 300); }
+{ const q = new URLSearchParams(location.search);
+  if (q.get('go') === 'land') { history.replaceState(null, '', location.pathname); setTimeout(() => landQuick(true), 300); }   // 桌面捷徑：直接開麥克風（手機不允許時就只開框）
+  else if (q.has('text') || q.has('title') || q.has('url')) {   // 從別的 App 分享文字進來 → 記成美地
+    const t = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n'); history.replaceState(null, '', location.pathname);
+    setTimeout(() => { landQuick(); const ta = document.querySelector('#landDlg textarea'); if (ta) ta.value = t; }, 300);
+  } }
+
+/* ---------- 收集：小組組員分享的摸著，長按存到自己的簿本 ---------- */
+const colHas = (who, t) => db.collect.some(x => !x.del && x.who === (who || '') && x.t === t);
+function colAdd(row) {
+  const who = row.dataset.who || '', t = row.dataset.t || '', g = row.closest('[data-gid]'), gn = g ? ((grpList().find(x => x.gid === g.dataset.gid) || {}).name || '') : '';
+  if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+  if (!t) return;
+  if (colHas(who, t)) return toast('已經在收集裡了');
+  db.collect.push({ id: uid(), date: today(), who, grp: gn, c: row.dataset.c || '', t });
+  save(); row.classList.add('col-ok'); toast('已存到簿本「收集」');
+}
+function collectView(from, to) {
+  const L = db.collect.filter(x => !x.del && x.date >= from && x.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  return `<section class="card col-card"><div class="task-h"><span class="task-ic">${SVG.group || '✦'}</span>
+    <div class="task-t">收集<div class="task-sub">${L.length ? `${L.length} 則・組員分享的摸著` : '在小組長按組員分享的摸著，會存到這裡'}</div></div></div>
+    ${L.map(x => `<div class="entry"><div class="meta"><span>${fmtDate(x.date)}・${esc(x.who)}${x.grp ? `・${esc(x.grp)}` : ''}${x.c ? `・${esc(x.c)}` : ''}</span></div>
+      <div class="word">${favWhole('c|' + x.id, x.t, { date: x.date, cat: '收集', label: x.who, text: x.t })}</div></div>`).join('')}</section>`;
+}

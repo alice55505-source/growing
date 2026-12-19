@@ -757,3 +757,16 @@ dialog.guide{width:min(92vw,380px)}
 #landDlg .ld-form{display:flex;flex-direction:column;gap:10px}
 #landDlg .ld-form .tl-time{align-self:flex-start;width:86px;text-align:center;padding:8px 10px;border-radius:999px}
 #landDlg .btns{display:flex;justify-content:flex-end;gap:8px}
+/* 收集：小組長按組員的摸著 */
+.gp-col{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;border-radius:10px;transition:background .2s}
+.gp-col.col-ok::after{content:"✓ 已收集";display:block;font-size:11.5px;color:var(--green);margin-top:2px}
+.col-g>.lbl{margin-bottom:4px}
+/* 左滑才出現刪除，平常不露出來、也不把頁面撐寬 */
+.sw-row .sw-del{visibility:hidden}
+.sw-row.sw-open .sw-del,.sw-row[style*="translate"] .sw-del{visibility:visible}
+*:has(> .sw-row){overflow-x:clip}
+/* 收集：本週摸著最下面，暖色和自己的摸著分開 */
+.col-card{background:#fdf7ee;box-shadow:inset 4px 0 0 #d9a35b,0 6px 24px -14px rgba(44,58,72,.22)}
+.col-card .task-ic{background:#f6e6cc;color:#b9802f}
+.col-card .word{background:#fbeedb}
+.col-card .meta{color:#a07a45}
