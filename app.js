@@ -183,6 +183,7 @@ function todayView() {
     <div class="count">${done}/${pills.length}</div>
   </section>
   ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : l.key === 'books' ? bookCard() : taskCard(l)).join('')}
+  ${landCard()}
   ${prayCard()}`;
 }
 
@@ -224,7 +225,7 @@ function landCard() {
   <section class="card task ${list.length ? 'is-done' : ''}" id="landCard">
     <div class="task-h">
       <span class="task-ic">${SVG.land}</span>
-      <div class="task-t">美地${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${list.length ? `今天 ${list.length} 則` : '尚未打卡'}</div></div>
+      <div class="task-t">美地${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${list.length ? `今天 ${list.length} 則` : '隨手記下此刻的享受'}</div></div>
       <span class="status" aria-hidden="true">${list.length ? SVG.check : ''}</span>
     </div>
     ${list.map(e => landEdit === e.id ? `
@@ -1511,6 +1512,7 @@ function weekNotes() {
       ${old.map(e => oldEntry(e, l)).join('')}
     </section>`;
   }).join('')}
+  ${weekLand(from, to)}
   ${weekPray(from, to)}`;
 }
 // 複製：劃記＋摸著整理成一段，方便貼到申言稿
@@ -2262,6 +2264,7 @@ const TOUR = [
   ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '點篇名就打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀；一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報'],
+  ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
   ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。右邊的麥克風可以用講的。', '代禱'],
   ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項（以下是示範內容）。', '代禱'],
@@ -2290,7 +2293,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 4;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 5;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
