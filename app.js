@@ -183,8 +183,8 @@ function todayView() {
     <div class="count">${done}/${pills.length}</div>
   </section>
   ${LOGS.map(l => l.key === 'bible' ? bibleCard() : l.key === 'lifestudy' ? lifeCard() : l.key === 'books' ? bookCard() : taskCard(l)).join('')}
-  ${landCard()}
-  ${prayCard()}`;
+  ${prayCard()}
+  ${landCard()}`;
 }
 
 function prayStreak() {
