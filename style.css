@@ -684,19 +684,14 @@ dialog.guide{width:min(92vw,380px)}
 .gp-more .gp-acts{justify-content:center}
 .gp-more .sy-form{background:var(--card);border-radius:var(--r);padding:18px}
 .gp-recode{border:0;background:none;color:var(--primary);font-size:12px;margin-left:8px;text-decoration:underline;cursor:pointer}
-/* 小組：用色塊分項 */
-.gp-pg{gap:6px}
-.gp-pg>div{grid-template-columns:5em 1fr;padding:7px 12px;border-radius:12px}
-.gp-pg .lbl{font-size:12px;font-weight:500}
-.pg-bible{background:#e8f0f9}.pg-bible .lbl{color:#3f6b9a}
-.pg-ls{background:#e9f3ea}.pg-ls .lbl{color:#4c7f52}
-.pg-book{background:#fbf1e2}.pg-book .lbl{color:#9a6a2a}
-.gp-blk-mo,.gp-blk-ph,.gp-blk-pr{padding:8px 12px;border-radius:12px;margin-top:6px}
-.gp-blk-mo{background:#eef5ee}
-.gp-blk-ph{background:#f3eefa}
-.gp-blk-pr{background:#fbeef1}
-.gp-blk-mo .lbl,.gp-blk-ph .lbl,.gp-blk-pr .lbl{background:rgba(255,255,255,.7)}
-.gp-blk-mo .lbl,.gp-blk-ph .lbl,.gp-blk-pr .lbl{background:none;padding:0;margin-right:10px;font-size:12px;font-weight:500}
-.gp-blk-mo .lbl{color:#4c7f52}.gp-blk-ph .lbl{color:#6f55a0}.gp-blk-pr .lbl{color:#a5506a}
-.gp-ph.gp-blk-ph summary .lbl{background:none;padding:0;margin-right:10px}
-.gp-blk-mo{background:#e6f3f3}.gp-blk-mo .lbl{color:#357d7d}
+/* 小組：進度、摸著、申言稿、代禱各一個框，同一種淡底 */
+.gp-blk{margin-top:8px;padding:9px 12px;border-radius:12px;background:rgba(0,0,0,.035);font-size:13.5px;line-height:1.65}
+.gp-blk-t{font-size:11.5px;color:var(--muted);letter-spacing:.05em;margin-bottom:3px}
+.gp-blk .gp-pg{margin-top:0;gap:2px}
+.gp-blk .gp-pg>div{grid-template-columns:4.6em 1fr}
+.gp-blk .gp-pg .lbl,.gp-blk .gp-mo .lbl{font-size:12px;color:var(--muted);background:none;padding:0;margin-right:8px}
+.gp-blk .gp-mo{margin-top:2px;font-size:13.5px}
+.gp-blk .gp-mo+.gp-mo{margin-top:6px}
+.gp-blk.gp-ph{font-size:13.5px}
+.gp-blk.gp-ph summary{color:inherit}
+.gp-blk.gp-ph summary .lbl{background:none;padding:0;margin-right:8px;font-size:12px;color:var(--muted)}

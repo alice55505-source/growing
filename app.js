@@ -2821,16 +2821,16 @@ function grpHtml(d) {
     const s = live(m) ? m.stat : null, chk = (s && s.chk) || [], st = (s && s.st) || {};
     let body = '';
     const ph = P.ph && m.stat && m.stat.ph && m.stat.ph.w === ymd(mondayOf(new Date())) ? m.stat.ph : null;   // 申言稿一週一篇，不限今天
-    const phHtml = ph ? `<details class="gp-ph gp-blk-ph"><summary><span class="lbl">申言稿</span>${esc(ph.topic || '（沒有主題）')}</summary>${PROPH.slice(1).map(([k, n]) => ph[k] ? `<div class="lbl">${n}</div><div class="word">${esc(ph[k]).replace(/\n/g, '<br>')}</div>` : '').join('')}</details>` : '';
+    const phHtml = ph ? `<details class="gp-ph gp-blk"><summary><span class="lbl">申言稿</span>${esc(ph.topic || '（沒有主題）')}</summary>${PROPH.slice(1).map(([k, n]) => ph[k] ? `<div class="lbl">${n}</div><div class="word">${esc(ph[k]).replace(/\n/g, '<br>')}</div>` : '').join('')}</details>` : '';
     if (!s) body = '<p class="muted small">今天還沒有動態</p>' + phHtml;
     else {
       if (P.chk) body += `<div class="gp-pills">${keys.map(([k, n]) => `<span class="gp-p ${chk.includes(k) ? 'on' : ''}">${chk.includes(k) ? '✓ ' : ''}${n}${P.streak && st[k] ? `<small>${st[k]}天</small>` : ''}</span>`).join('')}</div>`;
       else if (P.streak) body += `<div class="gp-pills">${keys.filter(([k]) => st[k]).map(([k, n]) => `<span class="gp-p">${n}<small>連續${st[k]}天</small></span>`).join('') || '<span class="muted small">還沒有連續紀錄</span>'}</div>`;
-      if (P.co && s.pg) body += `<div class="gp-pg">${[['bible', '讀經'], ['ls', '生命讀經'], ['book', '書報']].filter(([k]) => s.pg[k]).map(([k, n]) => `<div class="pg-${k}"><span class="lbl">${n}</span><span>${esc(s.pg[k])}</span></div>`).join('')}</div>`;
+      if (P.co && s.pg) body += `<div class="gp-blk"><div class="gp-blk-t">閱讀進度</div><div class="gp-pg">${[['bible', '讀經'], ['ls', '生命讀經'], ['book', '書報']].filter(([k]) => s.pg[k]).map(([k, n]) => `<div><span class="lbl">${n}</span><span>${esc(s.pg[k])}</span></div>`).join('')}</div></div>`;
       else if (P.co && s.co) body += `<div class="gp-co"><span class="lbl">共追</span>${esc(s.co)}</div>`;
-      (s.mo || []).forEach(x => { body += `<div class="gp-mo gp-blk-mo"><span class="lbl">${esc(x.c)}摸著</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`; });
+      if (s.mo && s.mo.length) body += `<div class="gp-blk"><div class="gp-blk-t">摸著</div>${s.mo.map(x => `<div class="gp-mo"><span class="lbl">${esc(x.c)}</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`).join('')}</div>`;
       body += phHtml;
-      if (s.pray && s.pray.length) body += `<div class="gp-mo gp-blk-pr"><span class="lbl">代禱</span>${s.pray.map(esc).join('<br>')}</div>`;
+      if (s.pray && s.pray.length) body += `<div class="gp-blk"><div class="gp-blk-t">代禱</div>${s.pray.map(esc).join('<br>')}</div>`;
     }
     return `<section class="card gp-m ${m.me ? 'me' : ''}"><div class="gp-mh"><b>${esc(m.nick)}</b>${m.own ? '<span class="gp-tag">房主</span>' : ''}${m.me ? '<span class="gp-tag me">我</span>' : ''}</div>${body}</section>`;
   };
