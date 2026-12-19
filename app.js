@@ -2265,6 +2265,7 @@ const TOUR = [
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀；一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報'],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
+  ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上用說的記一則美地（不想說就再點麥克風關掉，改打字）。按住可以拖到旁邊。Android 長按桌面圖示也有「記美地」，可以拖到桌面變成捷徑。', '美地', 6],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
   ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。右邊的麥克風可以用講的。', '代禱'],
   ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項（以下是示範內容）。', '代禱'],
@@ -2293,7 +2294,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 5;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 6;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -3174,3 +3175,56 @@ view.addEventListener('click', async ev => {
   } catch (e) { toast(navigator.onLine ? e.message : '離線中，讀不到晨興'); }
   finally { b.disabled = false; }
 });
+
+/* ---------- 美地懸浮球：每個分頁都在，拖得動，點一下就記 ---------- */
+(function () {
+  const K = STORE + '-fab', b = document.createElement('button');
+  b.id = 'landFab'; b.type = 'button'; b.setAttribute('aria-label', '記美地'); b.innerHTML = SVG.land;
+  document.body.append(b);
+  let pos; try { pos = JSON.parse(localStorage.getItem(K)) || {}; } catch (e) { pos = {}; }
+  const place = () => {
+    const H = innerHeight, y = Math.min(Math.max(pos.y ?? 150, 90), H - 80);   // y：離底部多遠，不擋到下面的分頁列、上面的標題
+    b.style.bottom = y + 'px'; b.classList.toggle('l', pos.s === 'l');
+    b.style.left = b.style.right = ''; b.style.transform = '';
+  };
+  place(); addEventListener('resize', place);
+  let sx, sy, drag = false, down = false;
+  b.addEventListener('pointerdown', e => { down = true; drag = false; sx = e.clientX; sy = e.clientY; b.setPointerCapture(e.pointerId); });
+  b.addEventListener('pointermove', e => {
+    if (!down) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!drag && Math.hypot(dx, dy) < 8) return;
+    drag = true; b.classList.add('drag'); b.style.transform = `translate(${dx}px,${dy}px)`;
+  });
+  const up = e => {
+    if (!down) return; down = false; b.classList.remove('drag');
+    if (!drag) return;
+    const r = b.getBoundingClientRect();
+    pos = { s: r.left + r.width / 2 < innerWidth / 2 ? 'l' : 'r', y: innerHeight - r.bottom };
+    localStorage.setItem(K, JSON.stringify(pos)); place();
+  };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  b.addEventListener('click', e => { if (drag) { drag = false; e.preventDefault(); return; } landQuick(true); });
+})();
+function landQuick(voice) {
+  let d = document.getElementById('landDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'landDlg'; document.body.append(d); d.addEventListener('click', e => { if (e.target === d) d.close(); }); d.addEventListener('close', () => { const m = d.querySelector('.mic.on'); if (m) m.click(); }); }
+  const list = db.land.filter(e => e.date === today()).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  d.innerHTML = `<h3 class="ld-h">${SVG.land}美地</h3>
+    ${list.length ? `<div class="ld-list">${list.slice(-3).map(e => `<div class="td-land-i"><span class="tl-t">${hhmm(e.time)}</span><span class="tl-w">${esc(e.word)}</span></div>`).join('')}</div>` : ''}
+    <form class="land-q ld-form"><input type="text" name="time" value="${nowHHMM()}" inputmode="numeric" maxlength="4" aria-label="時間點" class="tl-time">
+      <textarea name="word" rows="4" placeholder="此刻的享受與禱告…" required></textarea>
+      <div class="btns"><button class="btn ghost" type="button" data-x>取消</button><button class="btn" type="submit">記</button></div></form>`;
+  d.querySelector('[data-x]').onclick = () => d.close();
+  d.querySelector('form').onsubmit = ev => {
+    ev.preventDefault(); const f = ev.target.elements, word = f.word.value.trim(); if (!word) return;
+    db.land.push({ id: uid(), date: today(), time: normTime(f.time.value), word });
+    save(); d.close(); toast('已記下'); keepScroll = true; render();
+  };
+  d.showModal();
+  // 一打開就開始語音輸入（麥克風按鈕是另外掛上去的，等它出現再按）；不支援語音的手機就只是游標放進框
+  const ta = d.querySelector('textarea'); ta.focus();
+  if (voice) { let n = 0; const t = setInterval(() => { const m = d.querySelector('.mic'); if (m || ++n > 20) { clearInterval(t); if (m && d.open) m.click(); } }, 30); }
+}
+// 從桌面捷徑「記美地」打開：直接跳出記美地的框
+if (new URLSearchParams(location.search).get('go') === 'land') { history.replaceState(null, '', location.pathname); setTimeout(landQuick, 300); }
