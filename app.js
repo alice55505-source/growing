@@ -1507,7 +1507,7 @@ const cpBtn = t => `<button class="cp-one" data-cp="${esc(t)}" aria-label="複�
 function noteEntry(x, l, lab) { return `
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span></div>
-          ${x.hls.length ? `<details class="hl-fold"><summary class="lbl">劃記 ${x.hls.length} 處</summary>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${cpBtn(t)}${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}</div>`)).join('')}</details>` : ''}
+          ${x.hls.length ? `<details class="hl-fold"><summary class="lbl">劃記 ${x.hls.length} 處</summary>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${cpBtn(t)}${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}<button class="sw-del" type="button">刪除</button></div>`)).join('')}</details>` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favWhole('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
         </div>`; }
 function oldEntry(e, l) { return `
@@ -1967,10 +1967,10 @@ view.addEventListener('submit', ev => {
 });
 
 // 簿本：長按劃記刪除（整筆劃記，閱讀頁的顏色也一起拿掉）
-function delHL(el) {
+function delHL(el, sure) {
   const r = db.hl[el.dataset.hk]; if (!r) return;
   const pid = el.dataset.hp, from = +el.dataset.hf, v = r.items[pid];
-  if (!confirm('刪除這筆劃記？')) return;
+  if (!sure && !confirm('刪除這筆劃記？')) return;
   if (Array.isArray(v)) { const nv = v.filter(h => h.from !== from); if (nv.length) r.items[pid] = nv; else delete r.items[pid]; }
   else delete r.items[pid];
   if (!Object.keys(r.items).length) delete db.hl[el.dataset.hk];
@@ -1981,44 +1981,81 @@ function phWeek() {
   const mon = ymd(mondayOf(new Date())), sun = ymd(new Date(mondayOf(new Date()).getTime() + 6 * 864e5));
   return db.prophecy.find(e => e.date >= mon && e.date <= sun);
 }
-function moveSheet(row) {
-  const cp = row.querySelector('[data-cp]'); if (!cp) return;
-  const text = cp.dataset.cp, isHL = row.matches('.hl-item[data-hk]');
-  let d = document.getElementById('mvDlg');
-  if (!d) { d = document.createElement('dialog'); d.id = 'mvDlg'; document.body.appendChild(d); }
-  d.innerHTML = `<h3>移到申言稿</h3><p class="mv-q">${esc(text.length > 80 ? text.slice(0, 80) + '…' : text)}</p>
-    <div class="mv-list">${PROPH.slice(1).map(([k, n]) => `<button class="btn ghost" type="button" data-mv="${k}">${n}</button>`).join('')}</div>
-    ${isHL ? '<button class="btn ghost gp-danger" type="button" data-mv="del">刪除這筆劃記</button>' : ''}
-    <button class="btn ghost" type="button" data-mv="x">取消</button>`;
-  d.showModal();
-  d.onclick = ev => {
-    const b = ev.target.closest('[data-mv]'); if (!b) { if (ev.target === d) d.close(); return; }
-    const k = b.dataset.mv; d.close();
-    if (k === 'x') return;
-    if (k === 'del') return delHL(row);
-    let e = phWeek();
-    if (!e) { e = { id: uid(), date: today(), topic: '' }; PROPH.forEach(([f]) => { if (f !== 'topic') e[f] = ''; }); db.prophecy.push(e); }
-    if ((e[k] || '').split('\n').includes(text)) return toast('已經在申言稿裡了');
-    e[k] = e[k] ? e[k].replace(/\s+$/, '') + '\n' + text : text;
-    save(); toast(`已加到申言稿「${PROPH.find(x => x[0] === k)[1]}」`);
-  };
+function phAdd(k, text) {
+  let e = phWeek();
+  if (!e) { e = { id: uid(), date: today(), topic: '' }; PROPH.forEach(([f]) => { if (f !== 'topic') e[f] = ''; }); db.prophecy.push(e); }
+  if ((e[k] || '').split('\n').includes(text)) return toast('已經在申言稿裡了');
+  e[k] = e[k] ? e[k].replace(/\s+$/, '') + '\n' + text : text;
+  save(); toast(`已加到申言稿「${PROPH.find(x => x[0] === k)[1]}」`);
 }
-var lpT = 0, lpAt = 0;
+// 長按：手指旁邊冒出申言稿分類，不放手直接滑過去放開就加入；左滑劃記：出現「刪除」
+var lp = null, swRow = null;
 const lpRow = t => current === 'notebook' && t.closest && t.closest('.entry .fav-row, .hist-g .fav-row');
-view.addEventListener('pointerdown', ev => {
-  const row = lpRow(ev.target); if (!row || ev.target.closest('button')) return;
-  const x = ev.clientX, y = ev.clientY;
-  clearTimeout(lpT);
-  lpT = setTimeout(() => { lpAt = Date.now(); moveSheet(row); }, 550);
-  const stop = e => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - x, e.clientY - y) > 10) { clearTimeout(lpT); off(); } };
-  const off = () => ['pointerup', 'pointercancel', 'pointermove'].forEach(t => view.removeEventListener(t, stop));
-  ['pointerup', 'pointercancel', 'pointermove'].forEach(t => view.addEventListener(t, stop));
+function lpMenu(row, x, y) {
+  const cp = row.querySelector('[data-cp]'); if (!cp) return null;
+  lpClose();
+  const m = document.createElement('div'); m.className = 'lp-menu';
+  m.innerHTML = `<div class="lp-t">加到申言稿</div>` + PROPH.slice(1).map(([k, n]) => `<button type="button" data-ph="${k}">${n}</button>`).join('');
+  document.body.appendChild(m);
+  const w = m.offsetWidth, h = m.offsetHeight, W = innerWidth;
+  m.style.left = Math.max(8, Math.min(W - w - 8, x - w / 2)) + 'px';
+  m.style.top = (y - h - 24 > 8 ? y - h - 24 : y + 24) + 'px';
+  m.dataset.text = cp.dataset.cp;
+  row.classList.add('lp-on');
+  m.onclick = ev => { const b = ev.target.closest('[data-ph]'); if (b) { phAdd(b.dataset.ph, m.dataset.text); lpClose(); } };
+  if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+  return m;
+}
+function lpClose() { document.querySelectorAll('.lp-menu').forEach(x => x.remove()); document.querySelectorAll('.lp-on').forEach(x => x.classList.remove('lp-on')); }
+function swClose() { if (swRow) { swRow.style.transform = ''; swRow.classList.remove('sw-open'); swRow = null; } }
+function lpHit(x, y) { const el = document.elementFromPoint(x, y); const b = el && el.closest('.lp-menu [data-ph]'); document.querySelectorAll('.lp-menu [data-ph]').forEach(z => z.classList.toggle('hov', z === b)); return b; }
+view.addEventListener('touchstart', ev => {
+  if (ev.touches.length !== 1) return;
+  const t = ev.touches[0], row = lpRow(ev.target);
+  if (swRow && !ev.target.closest('.sw-del')) { swClose(); if (row) return; }
+  if (!row || ev.target.closest('button')) return;
+  lp = { row, x: t.clientX, y: t.clientY, st: 'wait', dx: 0, moved: false };
+  lp.t = setTimeout(() => { if (lp && lp.st === 'wait') { lp.menu = lpMenu(row, lp.x, lp.y); lp.st = lp.menu ? 'menu' : 'off'; } }, 450);
+}, { passive: true });
+view.addEventListener('touchmove', ev => {
+  if (!lp) return;
+  const t = ev.touches[0], dx = t.clientX - lp.x, dy = t.clientY - lp.y;
+  if (lp.st === 'wait') {
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) && lp.row.matches('.hl-item[data-hk]')) { clearTimeout(lp.t); lp.st = 'swipe'; lp.row.style.transition = 'none'; }
+    else if (Math.hypot(dx, dy) > 10) { clearTimeout(lp.t); lp = null; return; }
+  }
+  if (lp.st === 'swipe') { ev.preventDefault(); lp.dx = Math.max(-90, Math.min(0, dx)); lp.row.style.transform = `translateX(${lp.dx}px)`; }
+  if (lp.st === 'menu') { ev.preventDefault(); if (Math.hypot(dx, dy) > 8) lp.moved = true; lpHit(t.clientX, t.clientY); }
+}, { passive: false });
+view.addEventListener('touchend', ev => {
+  if (!lp) return;
+  clearTimeout(lp.t);
+  const t = ev.changedTouches[0];
+  if (lp.st === 'swipe') {
+    lp.row.style.transition = '';
+    if (lp.dx < -40) { lp.row.style.transform = 'translateX(-80px)'; lp.row.classList.add('sw-open'); swRow = lp.row; }
+    else lp.row.style.transform = '';
+  }
+  if (lp.st === 'menu') {
+    ev.preventDefault();
+    const b = lpHit(t.clientX, t.clientY);
+    if (b) { phAdd(b.dataset.ph, lp.menu.dataset.text); lpClose(); }
+    else if (lp.moved) lpClose();   // 沒放在分類上就收起來；原地放開則留著讓你點
+  }
+  lp = null;
 });
-view.addEventListener('contextmenu', ev => {
+view.addEventListener('touchcancel', () => { if (lp) { clearTimeout(lp.t); if (lp.st === 'swipe') lp.row.style.transform = ''; lp = null; } });
+view.addEventListener('contextmenu', ev => {   // 長按時瀏覽器自己的選單不要出來；電腦按右鍵也能用
   const row = lpRow(ev.target); if (!row) return;
   ev.preventDefault();
-  if (Date.now() - lpAt > 1000) { clearTimeout(lpT); lpAt = Date.now(); moveSheet(row); }   // 有的手機長按只送 contextmenu
+  if (!document.querySelector('.lp-menu')) lpMenu(row, ev.clientX, ev.clientY);
 });
+document.addEventListener('pointerdown', ev => { if (document.querySelector('.lp-menu') && !ev.target.closest('.lp-menu') && !(lp && lp.st === 'menu')) lpClose(); }, true);
+view.addEventListener('click', ev => {
+  const d = ev.target.closest('.sw-del'); if (!d) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const row = d.closest('.hl-item'); swRow = null; delHL(row, true);
+}, true);
 view.addEventListener('contextmenu', ev => {
   const c = ev.target.closest('.chn'); if (!c) return;
   ev.preventDefault(); readChapter(+c.dataset.ch); keepScroll = true; render();
@@ -2197,9 +2234,9 @@ const TOUR = [
   ['prayer', '.pr-item .pr-t', '修改事項', '點事項文字可以修改內容、換分類。', '代禱'],
   ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
   ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
-  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句可以移到申言稿，或刪除那筆劃記。', '簿本'],
+  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句會跳出申言稿分類，手指滑過去放開就加進去；往左滑可以刪除。', '簿本'],
   ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
-  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以移到申言稿。', '簿本'],
+  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以加到申言稿。', '簿本'],
   ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。', '簿本'],
   ['notebook:year', '.yr-tmpl > summary', '思考範本', '點開有 7 題範本，一題一題回答，幫助整理這一年。', '簿本'],
   ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。', '簿本'],
