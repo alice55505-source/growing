@@ -2708,6 +2708,7 @@ async function grpMine() {
     const old = localStorage.getItem(STORE + '-grp') || '[]', nw = JSON.stringify(d.groups);
     if (old === nw) return;
     localStorage.setItem(STORE + '-grp', nw);
+    grpColFix();
     if (!document.querySelector('dialog.sheet[open]')) { keepScroll = true; render(); }
     renderGrpSet(); grpSoon();
   } catch (e) {}
@@ -2789,9 +2790,20 @@ async function grpJoin(code) {
 }
 // 每個小組一個顏色（照加入順序）
 var GCOL = ['#4f7fae', '#5b9a6a', '#c08a3e', '#8a6bb8', '#c0607a', '#3f9292'];
-function grpCol(gid) { const i = grpList().findIndex(g => g.gid === gid); return GCOL[(i < 0 ? 0 : i) % GCOL.length]; }
+// 顏色第一次看到這個小組時配好就記住（會同步），退出別組也不會變
+function grpColFix() {
+  const m = db.gcol || {}, L = grpList(); let ch = false;
+  L.forEach(g => {
+    if (m[g.gid] != null) return;
+    const used = L.map(x => m[x.gid]).filter(x => x != null);
+    let i = 0; while (used.includes(i) && i < GCOL.length) i++;
+    m[g.gid] = i % GCOL.length; ch = true;
+  });
+  if (ch) { db.gcol = m; save(); }
+}
+function grpCol(gid) { const i = (db.gcol || {})[gid]; return GCOL[(i == null ? 0 : i) % GCOL.length]; }
 function groupView() {
-  const L = grpList();
+  const L = grpList(); grpColFix();
   if (!L.length) return `<h2 class="page-t">小組</h2><section class="card"><div id="grpEmpty"></div></section>`;
   if (!L.some(g => g.gid === grpSel)) grpSel = L[0].gid;
   const tabs = L.length > 1 ? `<div class="gp-tabs">${L.map(g => `<button class="chip gp-chip ${g.gid === grpSel ? 'on' : ''}" style="--gc:${grpCol(g.gid)}" data-g="sel" data-id="${g.gid}">${esc(g.name)}</button>`).join('')}</div>` : '';
