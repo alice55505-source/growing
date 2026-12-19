@@ -664,3 +664,5 @@ dialog.guide{width:min(92vw,380px)}
 .gp-set-g small{margin-left:4px;opacity:.7}
 .cp-one{border:0;background:none;color:var(--muted);padding:2px;margin:-1px 0 0 2px;cursor:pointer;flex:none;display:grid;place-items:center;opacity:.75}
 .cp-one svg{width:17px;height:17px}
+.gp-ck{justify-content:flex-start;text-align:left}
+.gp-ck input[type=checkbox],.sy-form .gp-ck input[type=checkbox]{width:18px;height:18px;flex:none;margin:0}
