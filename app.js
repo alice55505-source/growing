@@ -302,9 +302,20 @@ function bookCard() {
   </section>`;
 }
 // 今日卡片直接顯示正在讀的那章：從上次讀到的地方往下幾段
+// 書報進度 %：讀完的篇＋正在讀那篇讀到第幾段（照段落比例）
+function bookPct(b) {
+  bookFix(b);
+  let part = 0;
+  if (b.at != null && !b.done.includes(b.ci)) {
+    const n = b.atN || (chParas(b.id, b.ci) || []).length;
+    if (n) part = Math.min(1, (b.at + 1) / n);
+  }
+  const v = (b.done.length + part) * 100 / Math.max(1, b.toc.length);
+  return v > 0 && v < 1 ? '<1%' : Math.floor(v) + '%';
+}
 function bookPreview(b) {
   const started = b.done.length || b.at != null || b.ci;
-  return `<div class="bk-row"><b>${esc(b.title)}</b><button class="chip" data-act="bk-open" data-v="${b.id}">${started ? '繼續讀' : '開始讀'}</button></div>`;
+  return `<div class="bk-row"><b>${esc(b.title)}${started ? `<span class="muted small bk-pct">${bookPct(b)}</span>` : ''}</b><button class="chip" data-act="bk-open" data-v="${b.id}">${started ? '繼續讀' : '開始讀'}</button></div>`;
 }
 let occ = null;
 async function toTrad(arr) {
@@ -406,6 +417,7 @@ function bookCheckin(b) {
 function markBook(id, i) {
   const b = shelf().find(x => x.id === id);
   b.at = i; b.read = today();
+  const n = (chParas(id, b.ci) || []).length; if (n) b.atN = n;   // 這篇有幾段，算 % 用
   bookCheckin(b); save(); toast('已記錄讀到這裡');
 }
 
@@ -962,7 +974,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     const bk = bookFix(shelf().find(x => x.id === ts.arg)), ci = ts.ci;
     if (!bk.done.includes(ci)) bk.done.push(ci);
     bookCheckin(bk);
-    if (ci < bk.toc.length - 1) { bk.ci = ci + 1; bk.at = null; save(); return openBook(ts.arg, ci + 1); }
+    if (ci < bk.toc.length - 1) { bk.ci = ci + 1; bk.at = null; delete bk.atN; save(); return openBook(ts.arg, ci + 1); }
     save(); toast('這本讀完了'); return renderText();
   }
   if (b.dataset.ts === 'note') {
@@ -2881,7 +2893,7 @@ function grpProg() {
   else { const { b, m } = db.ls, T = (db.ls.tot || {})[b]; pg.ls = `${lsName(b)} 第${m}篇${T ? ` / ${T}篇` : ''}`; }
   // 書報：最近讀的兩本，讀完幾 %
   const bks = shelf().map(bookFix).sort((a, b) => (b.read || b.added || '').localeCompare(a.read || a.added || '')).slice(0, 2);
-  if (bks.length) pg.book = bks.map(x => `${x.title} ${Math.round(x.done.length * 100 / Math.max(1, x.toc.length))}%`).join('、');
+  if (bks.length) pg.book = bks.map(x => `${x.title} ${bookPct(x)}`).join('、');
   return pg;
 }
 // 邀請連結 ?g=邀請碼：先記下來，等名字、密碼都設好再問要不要加入
