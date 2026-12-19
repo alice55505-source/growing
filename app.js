@@ -1967,9 +1967,7 @@ view.addEventListener('submit', ev => {
 });
 
 // 簿本：長按劃記刪除（整筆劃記，閱讀頁的顏色也一起拿掉）
-view.addEventListener('contextmenu', ev => {
-  const el = ev.target.closest('.hl-item[data-hk]'); if (!el) return;
-  ev.preventDefault();
+function delHL(el) {
   const r = db.hl[el.dataset.hk]; if (!r) return;
   const pid = el.dataset.hp, from = +el.dataset.hf, v = r.items[pid];
   if (!confirm('刪除這筆劃記？')) return;
@@ -1977,6 +1975,49 @@ view.addEventListener('contextmenu', ev => {
   else delete r.items[pid];
   if (!Object.keys(r.items).length) delete db.hl[el.dataset.hk];
   save(); toast('已刪除劃記'); keepScroll = true; render();
+}
+// 簿本：長按一段劃記／摸著 → 選申言稿的分類，文字直接加進本週申言稿（劃記也可在這裡刪除）
+function phWeek() {
+  const mon = ymd(mondayOf(new Date())), sun = ymd(new Date(mondayOf(new Date()).getTime() + 6 * 864e5));
+  return db.prophecy.find(e => e.date >= mon && e.date <= sun);
+}
+function moveSheet(row) {
+  const cp = row.querySelector('[data-cp]'); if (!cp) return;
+  const text = cp.dataset.cp, isHL = row.matches('.hl-item[data-hk]');
+  let d = document.getElementById('mvDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'mvDlg'; document.body.appendChild(d); }
+  d.innerHTML = `<h3>移到申言稿</h3><p class="mv-q">${esc(text.length > 80 ? text.slice(0, 80) + '…' : text)}</p>
+    <div class="mv-list">${PROPH.slice(1).map(([k, n]) => `<button class="btn ghost" type="button" data-mv="${k}">${n}</button>`).join('')}</div>
+    ${isHL ? '<button class="btn ghost gp-danger" type="button" data-mv="del">刪除這筆劃記</button>' : ''}
+    <button class="btn ghost" type="button" data-mv="x">取消</button>`;
+  d.showModal();
+  d.onclick = ev => {
+    const b = ev.target.closest('[data-mv]'); if (!b) { if (ev.target === d) d.close(); return; }
+    const k = b.dataset.mv; d.close();
+    if (k === 'x') return;
+    if (k === 'del') return delHL(row);
+    let e = phWeek();
+    if (!e) { e = { id: uid(), date: today(), topic: '' }; PROPH.forEach(([f]) => { if (f !== 'topic') e[f] = ''; }); db.prophecy.push(e); }
+    if ((e[k] || '').split('\n').includes(text)) return toast('已經在申言稿裡了');
+    e[k] = e[k] ? e[k].replace(/\s+$/, '') + '\n' + text : text;
+    save(); toast(`已加到申言稿「${PROPH.find(x => x[0] === k)[1]}」`);
+  };
+}
+var lpT = 0, lpAt = 0;
+const lpRow = t => current === 'notebook' && t.closest && t.closest('.entry .fav-row, .hist-g .fav-row');
+view.addEventListener('pointerdown', ev => {
+  const row = lpRow(ev.target); if (!row || ev.target.closest('button')) return;
+  const x = ev.clientX, y = ev.clientY;
+  clearTimeout(lpT);
+  lpT = setTimeout(() => { lpAt = Date.now(); moveSheet(row); }, 550);
+  const stop = e => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - x, e.clientY - y) > 10) { clearTimeout(lpT); off(); } };
+  const off = () => ['pointerup', 'pointercancel', 'pointermove'].forEach(t => view.removeEventListener(t, stop));
+  ['pointerup', 'pointercancel', 'pointermove'].forEach(t => view.addEventListener(t, stop));
+});
+view.addEventListener('contextmenu', ev => {
+  const row = lpRow(ev.target); if (!row) return;
+  ev.preventDefault();
+  if (Date.now() - lpAt > 1000) { clearTimeout(lpT); lpAt = Date.now(); moveSheet(row); }   // 有的手機長按只送 contextmenu
 });
 view.addEventListener('contextmenu', ev => {
   const c = ev.target.closest('.chn'); if (!c) return;
@@ -2156,9 +2197,9 @@ const TOUR = [
   ['prayer', '.pr-item .pr-t', '修改事項', '點事項文字可以修改內容、換分類。', '代禱'],
   ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
   ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
-  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句可以刪除那筆劃記。', '簿本'],
+  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句可以移到申言稿，或刪除那筆劃記。', '簿本'],
   ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
-  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算。', '簿本'],
+  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以移到申言稿。', '簿本'],
   ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。', '簿本'],
   ['notebook:year', '.yr-tmpl > summary', '思考範本', '點開有 7 題範本，一題一題回答，幫助整理這一年。', '簿本'],
   ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。', '簿本'],
