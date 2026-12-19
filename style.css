@@ -695,3 +695,9 @@ dialog.guide{width:min(92vw,380px)}
 .gp-blk.gp-ph{font-size:13.5px}
 .gp-blk.gp-ph summary{color:inherit}
 .gp-blk.gp-ph summary .lbl{background:none;padding:0;margin-right:8px;font-size:12px;color:var(--muted)}
+.gp-blk{background:none;border:1px solid var(--line);padding:8px 12px}
+.gp-chip{background:#fff;color:var(--gc);box-shadow:inset 0 0 0 1.5px var(--gc)}
+.gp-chip.on{background:var(--gc);color:#fff}
+#grpBody .gp-head{box-shadow:inset 0 4px 0 var(--gc)}
+#grpBody .gp-name{color:var(--gc)}
+.gp-set-g{background:none;color:var(--gc);box-shadow:inset 0 0 0 1.5px var(--gc)}

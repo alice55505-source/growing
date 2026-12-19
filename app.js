@@ -2787,12 +2787,15 @@ async function grpJoin(code) {
     go('group');
   } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能加入小組'); }
 }
+// 每個小組一個顏色（照加入順序）
+var GCOL = ['#4f7fae', '#5b9a6a', '#c08a3e', '#8a6bb8', '#c0607a', '#3f9292'];
+function grpCol(gid) { const i = grpList().findIndex(g => g.gid === gid); return GCOL[(i < 0 ? 0 : i) % GCOL.length]; }
 function groupView() {
   const L = grpList();
   if (!L.length) return `<h2 class="page-t">小組</h2><section class="card"><div id="grpEmpty"></div></section>`;
   if (!L.some(g => g.gid === grpSel)) grpSel = L[0].gid;
-  const tabs = L.length > 1 ? `<div class="gp-tabs">${L.map(g => `<button class="chip ${g.gid === grpSel ? '' : 'ghost'}" data-g="sel" data-id="${g.gid}">${esc(g.name)}</button>`).join('')}</div>` : '';
-  return `<h2 class="page-t">小組</h2>` + tabs + `<div id="grpBody">${grpData[grpSel] ? grpHtml(grpData[grpSel]) : '<p class="muted small gp-load">載入中…</p>'}</div><div class="gp-more" id="grpEmpty"></div>`;
+  const tabs = L.length > 1 ? `<div class="gp-tabs">${L.map(g => `<button class="chip gp-chip ${g.gid === grpSel ? 'on' : ''}" style="--gc:${grpCol(g.gid)}" data-g="sel" data-id="${g.gid}">${esc(g.name)}</button>`).join('')}</div>` : '';
+  return `<h2 class="page-t">小組</h2>` + tabs + `<div id="grpBody" style="--gc:${grpCol(grpSel)}">${grpData[grpSel] ? grpHtml(grpData[grpSel]) : '<p class="muted small gp-load">載入中…</p>'}</div><div class="gp-more" id="grpEmpty"></div>`;
 }
 async function grpLoad() {
   const gid = grpSel; if (!gid || !grpList().length) return;
@@ -2951,7 +2954,7 @@ function renderGrpSet(mode, box = document.getElementById('grpSet')) {
     box.querySelector('form').onsubmit = async ev => { ev.preventDefault(); const v = ev.target.elements.code.value; document.getElementById('menu').close(); await grpJoin(v); renderGrpSet(undefined, box); };
     return;
   }
-  box.innerHTML = `${L.length && box.id !== 'grpSet' ? '' : L.length ? `<div class="gp-set-l">${L.map(g => `<span class="gp-set-g">${esc(g.name)}${g.own ? '<small>房主</small>' : ''}</span>`).join('')}</div>` : '<p class="muted small">和朋友一起打卡、看彼此進度。小組不公開，只有拿到邀請的人能加入。</p>'}
+  box.innerHTML = `${L.length && box.id !== 'grpSet' ? '' : L.length ? `<div class="gp-set-l">${L.map(g => `<span class="gp-set-g" style="--gc:${grpCol(g.gid)}">${esc(g.name)}${g.own ? '<small>房主</small>' : ''}</span>`).join('')}</div>` : '<p class="muted small">和朋友一起打卡、看彼此進度。小組不公開，只有拿到邀請的人能加入。</p>'}
     <div class="gp-acts"><button class="chip" data-gs="new">建立小組</button><button class="chip ghost" data-gs="join">輸入邀請碼</button></div>`;
   box.querySelector('[data-gs=new]').onclick = () => renderGrpSet('new', box);
   box.querySelector('[data-gs=join]').onclick = () => renderGrpSet('join', box);
