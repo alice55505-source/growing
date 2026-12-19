@@ -1563,7 +1563,7 @@ const sentences = t => String(t || '').split(/(?<=[。！？；!?;])/).map(x => 
 const favLines = (k, text, info) => String(text).split('\n').flatMap(sentences)
   .map(t => `<div class="fav-row"><span>${esc(t)}</span>${cpBtn(t)}${favBtn(k + '|' + t, { ...info, text: t })}</div>`).join('');
 // 摸著：一天一顆愛心（整段）
-const favWhole = (k, text, info) => `<div class="fav-row"><span>${String(text).split('\n').map(esc).join('<br>')}</span>${cpBtn(String(text))}${favBtn(k, { ...info, text: info.text || String(text) })}</div>`;
+const favWhole = (k, text, info) => `<div class="fav-row sw-row" data-mo="${esc(k)}"><span>${String(text).split('\n').map(esc).join('<br>')}</span>${cpBtn(String(text))}${favBtn(k, { ...info, text: info.text || String(text) })}<button class="sw-del" type="button">刪除</button></div>`;
 function favBtn(k, info) {
   favReg[k] = info;
   const on = !!db.fav[k] || Object.keys(db.fav).some(x => x.startsWith(k + '|'));
@@ -1606,7 +1606,7 @@ function yearView() {
     ${favs.map(([k, v]) => `
       <div class="entry">
         <div class="meta"><span>${fmtDate(v.date)} · ${esc(v.cat)}${v.label ? ' · ' + esc(v.label) : ''}</span><button class="fav on" data-act="fav" data-k="${esc(k)}" aria-label="取消收集">${HEART}</button></div>
-        <div class="word res">${esc(v.text || '')}</div>
+        <div class="word res fav-row yr-fav"><span>${esc(v.text || '')}</span>${cpBtn(v.text || '')}</div>
       </div>`).join('')}
   </section>
   <section class="card">
@@ -1779,7 +1779,7 @@ function prophecyView() {
     <input type="hidden" name="date" value="${e ? e.date : today()}">
     ${PROPH.map(([k, n, r]) => k === 'topic'
       ? `<label class="f">${n}</label><input type="text" name="topic" value="${esc(e ? e.topic : '')}" required>`
-      : nbField(k, n, e ? e[k] : '', r)).join('')}
+      : nbField(k, n, e ? e[k] : '', r) + (k === 'verses' ? phMrRow() : '')).join('')}
     <div class="btns">${e && !e.draft ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}<button class="btn" type="submit">儲存</button></div>
   </form>`;
   const show = e => `${PROPH.slice(1).map(([k, n]) => e[k] ? `<div class="lbl">${n}</div><div class="word">${esc(e[k])}</div>` : '').join('')}`;
@@ -1976,6 +1976,15 @@ function delHL(el, sure) {
   if (!Object.keys(r.items).length) delete db.hl[el.dataset.hk];
   save(); toast('已刪除劃記'); keepScroll = true; render();
 }
+// 左滑刪除摸著：讀的時候寫的（w|）、舊紀錄（ew|）、代禱的（pw|）
+function delMo(k) {
+  const [t, id] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+  if (t === 'w') delete db.rnote[id];
+  else if (t === 'ew') { for (const l of LOGS) { const e = db[l.key].find(x => x.id === id); if (e) { e.word = ''; e.note = ''; } } }
+  else if (t === 'pw') { const x = db.prayer.find(x => x.id === id); if (x) x.result = ''; }
+  else return;
+  save(); toast('已刪除摸著'); keepScroll = true; render();
+}
 // 簿本：長按一段劃記／摸著 → 選申言稿的分類，文字直接加進本週申言稿（劃記也可在這裡刪除）
 function phWeek() {
   const mon = ymd(mondayOf(new Date())), sun = ymd(new Date(mondayOf(new Date()).getTime() + 6 * 864e5));
@@ -1992,21 +2001,32 @@ function phAdd(k, text) {
 // 長按：手指旁邊冒出申言稿分類，不放手直接滑過去放開就加入；左滑劃記：出現「刪除」
 var lp = null, swRow = null;
 const lpRow = t => current === 'notebook' && t.closest && t.closest('.entry .fav-row, .hist-g .fav-row');
+// 年終數算的靈感 → 蒙恩見證／思考範本哪一題
+const YR_SHORT = ['活動、聚會', '印象深刻的內容', '重要的事、禱告', '認識主是怎樣的神', '進步', '羨慕的人、期許', '感謝'];
+function yrAdd(i, text) {
+  const Y = yrYear || new Date().getFullYear(), r = db.yr[Y] || (db.yr[Y] = {});
+  if (i === 't') { if ((r.text || '').includes(text)) return toast('已經在見證裡了'); r.text = r.text ? r.text.replace(/\s+$/, '') + '\n' + text : text; }
+  else { r.a = r.a || []; for (let j = 0; j < YR_Q.length; j++) if (r.a[j] == null) r.a[j] = ''; const v = r.a[i] || ''; if (v.includes(text)) return toast('已經在這題裡了'); r.a[i] = v ? v.replace(/\s+$/, '') + '\n' + text : text; yrTmplOpen = true; }
+  save(); toast(i === 't' ? '已加到蒙恩見證' : `已加到第 ${+i + 1} 題`); keepScroll = true; render();
+}
 function lpMenu(row, x, y) {
   const cp = row.querySelector('[data-cp]'); if (!cp) return null;
   lpClose();
-  const m = document.createElement('div'); m.className = 'lp-menu';
-  m.innerHTML = `<div class="lp-t">加到申言稿</div>` + PROPH.slice(1).map(([k, n]) => `<button type="button" data-ph="${k}">${n}</button>`).join('');
+  const m = document.createElement('div'), yr = row.matches('.yr-fav'); m.className = 'lp-menu';
+  m.innerHTML = yr ? `<div class="lp-t">加到蒙恩見證</div><button type="button" data-ph="t">我的蒙恩見證</button><div class="lp-t">思考範本</div>` + YR_SHORT.map((n, i) => `<button type="button" data-ph="${i}">${i + 1}. ${n}</button>`).join('')
+    : `<div class="lp-t">加到申言稿</div>` + PROPH.slice(1).map(([k, n]) => `<button type="button" data-ph="${k}">${n}</button>`).join('');
+  if (yr) m.dataset.yr = 1;
   document.body.appendChild(m);
   const w = m.offsetWidth, h = m.offsetHeight, W = innerWidth;
   m.style.left = Math.max(8, Math.min(W - w - 8, x - w / 2)) + 'px';
-  m.style.top = (y - h - 24 > 8 ? y - h - 24 : y + 24) + 'px';
+  m.style.top = Math.max(8, Math.min(innerHeight - h - 8, y - h - 24 > 8 ? y - h - 24 : y + 24)) + 'px';
   m.dataset.text = cp.dataset.cp;
   row.classList.add('lp-on');
-  m.onclick = ev => { const b = ev.target.closest('[data-ph]'); if (b) { phAdd(b.dataset.ph, m.dataset.text); lpClose(); } };
+  m.onclick = ev => { const b = ev.target.closest('[data-ph]'); if (b) lpApply(m, b.dataset.ph); };
   if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
   return m;
 }
+function lpApply(m, k) { const t = m.dataset.text, yr = m.dataset.yr; lpClose(); if (yr) yrAdd(k, t); else phAdd(k, t); }
 function lpClose() { document.querySelectorAll('.lp-menu').forEach(x => x.remove()); document.querySelectorAll('.lp-on').forEach(x => x.classList.remove('lp-on')); }
 function swClose() { if (swRow) { swRow.style.transform = ''; swRow.classList.remove('sw-open'); swRow = null; } }
 function lpHit(x, y) { const el = document.elementFromPoint(x, y); const b = el && el.closest('.lp-menu [data-ph]'); document.querySelectorAll('.lp-menu [data-ph]').forEach(z => z.classList.toggle('hov', z === b)); return b; }
@@ -2022,7 +2042,7 @@ view.addEventListener('touchmove', ev => {
   if (!lp) return;
   const t = ev.touches[0], dx = t.clientX - lp.x, dy = t.clientY - lp.y;
   if (lp.st === 'wait') {
-    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) && lp.row.matches('.hl-item[data-hk]')) { clearTimeout(lp.t); lp.st = 'swipe'; lp.row.style.transition = 'none'; }
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) && lp.row.querySelector('.sw-del')) { clearTimeout(lp.t); lp.st = 'swipe'; lp.row.style.transition = 'none'; }
     else if (Math.hypot(dx, dy) > 10) { clearTimeout(lp.t); lp = null; return; }
   }
   if (lp.st === 'swipe') { ev.preventDefault(); lp.dx = Math.max(-90, Math.min(0, dx)); lp.row.style.transform = `translateX(${lp.dx}px)`; }
@@ -2040,7 +2060,7 @@ view.addEventListener('touchend', ev => {
   if (lp.st === 'menu') {
     ev.preventDefault();
     const b = lpHit(t.clientX, t.clientY);
-    if (b) { phAdd(b.dataset.ph, lp.menu.dataset.text); lpClose(); }
+    if (b) lpApply(lp.menu, b.dataset.ph);
     else if (lp.moved) lpClose();   // 沒放在分類上就收起來；原地放開則留著讓你點
   }
   lp = null;
@@ -2055,7 +2075,9 @@ document.addEventListener('pointerdown', ev => { if (document.querySelector('.lp
 view.addEventListener('click', ev => {
   const d = ev.target.closest('.sw-del'); if (!d) return;
   ev.preventDefault(); ev.stopPropagation();
-  const row = d.closest('.hl-item'); swRow = null; delHL(row, true);
+  const row = d.closest('.fav-row'); swRow = null;
+  if (row.matches('.hl-item[data-hk]')) return delHL(row, true);
+  delMo(row.dataset.mo);
 }, true);
 view.addEventListener('contextmenu', ev => {
   const c = ev.target.closest('.chn'); if (!c) return;
@@ -2199,6 +2221,7 @@ function startFlow() {
   else if (!syncCfg() && !sessionStorage.getItem('pwLater')) showPwDlg();
   else if (syncCfg() && localStorage.getItem(STORE + '-inv')) grpInvite().finally(() => { if ((db.guided || 0) < 3) showGuide(); });
   else if ((db.guided || 0) < 3) showGuide();
+  else if ((+localStorage.getItem(STORE + '-seenV') || 1) < NEWV) showNew();
 }
 document.getElementById('nameDlg').addEventListener('cancel', e => e.preventDefault());
 document.getElementById('nameForm').addEventListener('submit', e => {
@@ -2235,15 +2258,26 @@ const TOUR = [
   ['prayer', '.pr-item .pr-t', '修改事項', '點事項文字可以修改內容、換分類。', '代禱'],
   ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
   ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
-  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句會跳出申言稿分類，手指滑過去放開就加進去；往左滑可以刪除。', '簿本'],
+  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句會跳出申言稿分類，手指滑過去放開就加進去；往左滑可以刪除。', '簿本', 2],
   ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
-  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以加到申言稿。', '簿本'],
+  ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以加到申言稿，往左滑可以刪除。', '簿本', 3],
+  ['notebook:prophecy', '.ph-mr', '帶入晨興經文', '點星期幾，就把本週晨興聖言那一天的經文加進「經文」。', '簿本', 3],
+  ['notebook:prophecy', 'form[data-form=prophecy] || .proph-t', '申言稿', '一週一篇，打字、刪字都會自動存；從本週摸著長按加進來的句子也在這裡。寫完按「儲存」收起來。', '簿本', 2],
   ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。', '簿本'],
+  ['notebook:year', '.yr-fav', '靈感加到見證', '長按一則靈感，手指滑到「我的蒙恩見證」或思考範本的某一題放開，就加進去。', '簿本', 3],
   ['notebook:year', '.yr-tmpl > summary', '思考範本', '點開有 7 題範本，一題一題回答，幫助整理這一年。', '簿本'],
   ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。', '簿本'],
+  ['group', 'nav button[data-tab=group]', '小組', '和朋友一起打卡、看彼此進度。小組不公開，只有被邀請的人看得到。', '小組', 2],
+  ['group', '#grpEmpty [data-gs=new]', '建立小組', '建立小組，取名字、勾選組員看得到的項目。之後按「邀請」用 QR code 或連結邀人。', '小組', 2],
+  ['group', '#grpEmpty [data-gs=join]', '加入小組', '收到邀請連結點開就能加入；iPhone 從主畫面打開的話，在這裡貼上邀請碼。', '小組', 2],
+  ['group', '.gp-head [data-g=inv]', '邀請', '當面掃 QR code，或把連結傳到 LINE 群組。預設只有房主能邀請。', '小組', 2],
+  ['group', '.gp-opt', '分享到小組', '房主開放摸著、申言稿、代禱後，你自己勾了才會分享出去。', '小組', 2],
+  ['group', '.gp-pgd', '閱讀進度', '組員的讀經、生命讀經、書報進度，點開看。', '小組', 2],
+  ['group', '.gp-admin', '房主設定', '決定組員看得到哪些項目、要不要讓組員也能邀請；也可以移出成員、解散小組。', '小組', 2],
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
-let tourAt = -1, tourEl = null, tourOpened = null, tourLo = 0, tourHi = TOUR.length - 1;   // 這次要跑的範圍（分類）
+let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
+const NEWV = 3;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -2284,8 +2318,8 @@ async function tourGo(i, dir = 1) {
     const rdDlg = document.getElementById('reader'), txDlg = document.getElementById('textSheet');
     demoOn();
     if (tourOpened) { tourOpened.open = false; tourOpened = null; }
-    while (i >= tourLo && i <= tourHi) {
-      const [tab, sel] = TOUR[i];
+    while (i >= 0 && i < tourList.length) {
+      const [tab, sel] = TOUR[tourList[i]];
       const [tb, sec] = tab.split(':');
       let el = null;
       if (tb === 'reader') {
@@ -2312,15 +2346,15 @@ async function tourGo(i, dir = 1) {
       if (el) { tourAt = i; tourEl = el; if (el.tagName === 'DETAILS' && !el.open) { el.open = true; tourOpened = el; } break; }
       i += dir;
     }
-    if (i < tourLo || i > tourHi) return tourEnd();
+    if (i < 0 || i >= tourList.length) return tourEnd();
     const o = tourBox(), host = rdDlg.open ? rdDlg : txDlg.open ? txDlg : document.body;
     if (o.parentNode !== host) host.appendChild(o);   // 閱讀頁是最上層的對話框，導覽要放進去才看得到
     o.classList.add('on');
-    const [, , t, txt] = TOUR[tourAt];
-    const last = tourAt === tourHi, all = tourLo === 0 && tourHi === TOUR.length - 1;
-    o.querySelector('.tr-tip').innerHTML = `<div class="tr-n">${all ? '' : TOUR[tourAt][4] + '・'}${tourAt - tourLo + 1} / ${tourHi - tourLo + 1}</div><b>${t}</b><p>${esc(txt)}</p>
+    const [, , t, txt, grp] = TOUR[tourList[tourAt]];
+    const last = tourAt === tourList.length - 1, all = tourMode === 'all';
+    o.querySelector('.tr-tip').innerHTML = `<div class="tr-n">${all ? grp : tourMode === 'new' ? '新功能・' + grp : grp}</div><b>${t}</b><p>${esc(txt)}</p>
       <div class="tr-acts"><button class="tr-skip" data-tr="end">${all ? '略過' : '結束'}</button>
-      ${tourAt > tourLo ? '<button class="btn ghost sm" data-tr="prev">上一步</button>' : ''}<button class="btn sm" data-tr="${last ? 'end' : 'next'}">${last ? (all ? '開始使用' : '完成') : '下一步'}</button></div>`;
+      ${tourAt > 0 ? '<button class="btn ghost sm" data-tr="prev">上一步</button>' : ''}<button class="btn sm" data-tr="${last ? 'end' : 'next'}">${last ? (all ? '開始使用' : '完成') : '下一步'}</button></div>`;
     tourEl.scrollIntoView({ block: 'center', behavior: 'instant' });
     tourPlace(); [120, 350, 700].forEach(ms => setTimeout(tourPlace, ms));   // 閱讀頁滑上來的動畫結束後再對一次位置
   } finally { tourBusy = false; }
@@ -2328,7 +2362,7 @@ async function tourGo(i, dir = 1) {
 function tourPlace() {
   const o = document.getElementById('tour'); if (!o || !o.classList.contains('on') || !tourEl) return;
   if (!tourEl.isConnected) {   // 畫面重畫過（例如關閉閱讀頁），重新找一次
-    const el = findSel(TOUR[tourAt][1]); if (!el) return; tourEl = el;
+    const el = findSel(TOUR[tourList[tourAt]][1]); if (!el) return; tourEl = el;
     if (el.tagName === 'DETAILS' && !el.open) { el.open = true; tourOpened = el; }
     el.scrollIntoView({ block: 'center', behavior: 'instant' });
   }
@@ -2342,14 +2376,22 @@ function tourEnd() {
   ['reader', 'textSheet'].forEach(id => { const r = document.getElementById(id); if (r.open) r.close(); });
   if (tourOpened) { tourOpened.open = false; tourOpened = null; }
   demoOff(); nbSec = 'week';
-  tourAt = -1; tourEl = null; db.guided = 3; save(); go('today'); window.scrollTo(0, 0);
+  tourAt = -1; tourEl = null; db.guided = 3; save(); localStorage.setItem(STORE + '-seenV', NEWV); go('today'); window.scrollTo(0, 0);
 }
 // g：只看某一類（例如「代禱」）；不給就從頭全部
 const showGuide = g => {
-  const idx = TOUR.map((x, i) => [x[4], i]).filter(([n]) => !g || n === g).map(([, i]) => i);
-  tourLo = idx[0]; tourHi = idx[idx.length - 1];
-  setTimeout(() => tourGo(tourLo, 1), 300);
+  tourMode = g ? 'group' : 'all';
+  tourList = TOUR.map((x, i) => [x[4], i]).filter(([n]) => !g || n === g).map(([, i]) => i);
+  setTimeout(() => tourGo(0, 1), 300);
 };
+// 只展示沒看過的新功能
+function showNew() {
+  const seen = +localStorage.getItem(STORE + '-seenV') || 1;
+  tourMode = 'new'; tourList = TOUR.map((x, i) => [x[5] || 1, i]).filter(([v]) => v > seen).map(([, i]) => i);
+  if (!tourList.length) return localStorage.setItem(STORE + '-seenV', NEWV);
+  toast('有新功能，帶你看一下');
+  setTimeout(() => tourGo(0, 1), 900);
+}
 const TOUR_GROUPS = [...new Set(TOUR.map(x => x[4]))].filter(g => g !== '設定');   // 已經在設定裡，不用再列
 document.getElementById('guideRow').innerHTML = `<button class="chip" data-guide="">從頭全部</button>` + TOUR_GROUPS.map(g => `<button class="chip ghost" data-guide="${g}">${g}</button>`).join('');
 document.getElementById('guideRow').addEventListener('click', e => {
@@ -3068,4 +3110,39 @@ view.addEventListener('input', ev => {
   }
   if (!(ev.target.name in e) && !PROPH.some(([k]) => k === ev.target.name)) return;
   e[ev.target.name] = ev.target.value; e.draft = 1; save();
+});
+
+// 申言稿・經文：一鍵帶入本週晨興聖言某一天的經文
+function phMrRow() {
+  const wd = new Date().getDay();
+  return `<div class="ph-mr"><span class="muted small">帶入晨興經文</span>${[1, 2, 3, 4, 5, 6].map(d => `<button type="button" class="chip ${d === wd ? '' : 'ghost'}" data-phmr="${d}">${DAYS[d - 1]}</button>`).join('')}</div>`;
+}
+function mrVerses(data) {   // 「晨興餧養」下面那幾節經文
+  const z = data.zh || [], i = z.findIndex(x => /晨興餧養|晨興喂養/.test(x)), out = [];
+  let bk = '';
+  for (let j = i + 1; i >= 0 && j < z.length; j++) {
+    let t = z[j].trim(); const q = t.indexOf('『'); if (q < 0 || q > 14) break;
+    const m = t.match(/^([^\s〇一二三四五六七八九十百]*)[〇一二三四五六七八九十百]/);
+    if (m) { if (m[1]) bk = m[1]; else if (bk) t = bk + t; }   // 「十二 11」補上前一節的書名
+    out.push(t);
+  }
+  return out;
+}
+view.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-phmr]'); if (!b) return;
+  ev.preventDefault();
+  const f = b.closest('form'), ta = f && f.elements.verses; if (!ta) return;
+  const d = +b.dataset.phmr, { week } = mrAt(new Date());
+  b.disabled = true;
+  try {
+    const vs = mrVerses(await getMR(week, d));
+    if (!vs.length) return toast('這天找不到經文');
+    const have = ta.value.split('\n').map(x => x.trim());
+    const add = vs.filter(v => !have.includes(v));
+    if (!add.length) return toast('已經帶入過了');
+    ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    toast(`已帶入週${DAYS[d - 1]}經文`);
+  } catch (e) { toast(navigator.onLine ? e.message : '離線中，讀不到晨興'); }
+  finally { b.disabled = false; }
 });
