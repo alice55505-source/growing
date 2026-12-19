@@ -1794,7 +1794,7 @@ function prophecyView() {
     <input type="hidden" name="date" value="${e ? e.date : today()}">
     ${PROPH.map(([k, n, r]) => k === 'topic'
       ? `<label class="f">${n}</label><input type="text" name="topic" value="${esc(e ? e.topic : '')}" required>`
-      : nbField(k, n, e ? e[k] : '', r) + (k === 'verses' ? phMrRow() : '')).join('')}
+      : (k === 'verses' ? nbField(k, n, e ? e[k] : '', r).replace('</label>', '</label>' + phMrRow()) : nbField(k, n, e ? e[k] : '', r))).join('')}
     <div class="btns">${e && !e.draft ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}<button class="btn" type="submit">儲存</button></div>
   </form>`;
   const show = e => `${PROPH.slice(1).map(([k, n]) => e[k] ? `<div class="lbl">${n}</div><div class="word">${esc(e[k])}</div>` : '').join('')}`;
@@ -2281,7 +2281,7 @@ const TOUR = [
   ['notebook', '.col-card', '收集', '在小組分頁按住任何組員分享的摸著，會存到本週摸著最下面的「收集」。這裡一樣可以長按加到申言稿、左滑刪除。', '簿本', 7],
   ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
   ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以加到申言稿，往左滑可以刪除。', '簿本', 3],
-  ['notebook:prophecy', '.ph-mr', '帶入晨興經文', '點星期幾，就把本週晨興聖言那一天的經文加進「經文」。', '簿本', 3],
+  ['notebook:prophecy', '[name=verses]', '帶入晨興經文', '點「經文」這格，上面會列出本週晨興聖言的經節，點一節就帶入；可以切換星期幾。', '簿本', 8],
   ['notebook:prophecy', 'form[data-form=prophecy] || .proph-t', '申言稿', '一週一篇，打字、刪字都會自動存；從本週摸著長按加進來的句子也在這裡。寫完按「儲存」收起來。', '簿本', 2],
   ['notebook:year', '.mr-bar.wk + section.card', '年終數算・靈感', '一年裡按過愛心的句子都在這裡，寫見證時可以參考。', '簿本'],
   ['notebook:year', '.yr-fav', '靈感加到見證', '長按一則靈感，手指滑到「我的蒙恩見證」或思考範本的某一題放開，就加進去。', '簿本', 3],
@@ -2298,7 +2298,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 7;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 8;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -3145,11 +3145,9 @@ view.addEventListener('input', ev => {
   e[ev.target.name] = ev.target.value; e.draft = 1; save();
 });
 
-// 申言稿・經文：一鍵帶入本週晨興聖言某一天的經文
-function phMrRow() {
-  const wd = new Date().getDay();
-  return `<div class="ph-mr"><span class="muted small">帶入晨興經文</span>${[1, 2, 3, 4, 5, 6].map(d => `<button type="button" class="chip ${d === wd ? '' : 'ghost'}" data-phmr="${d}">${DAYS[d - 1]}</button>`).join('')}</div>`;
-}
+// 申言稿・經文：點進經文那格，上面預覽本週晨興聖言的經節，點一節就帶入
+var phVpDay = 0;
+function phMrRow() { return '<div class="ph-vp" hidden></div>'; }
 function mrVerses(data) {   // 「晨興餧養」下面那幾節經文
   const z = data.zh || [], i = z.findIndex(x => /晨興餧養|晨興喂養/.test(x)), out = [];
   let bk = '';
@@ -3161,23 +3159,39 @@ function mrVerses(data) {   // 「晨興餧養」下面那幾節經文
   }
   return out;
 }
-view.addEventListener('click', async ev => {
-  const b = ev.target.closest('[data-phmr]'); if (!b) return;
+async function phVpShow(box) {
+  const f = box.closest('form'), ta = f && f.elements.verses; if (!ta) return;
+  const wd = new Date().getDay(), d = phVpDay || (wd >= 1 && wd <= 6 ? wd : 1), { week } = mrAt(new Date());
+  box.hidden = false; box.dataset.d = d;
+  const tabs = `<div class="ph-vp-d"><span class="muted small">晨興經文</span>${[1, 2, 3, 4, 5, 6].map(i => `<button type="button" class="chip ${i === d ? '' : 'ghost'}" data-vpd="${i}">${DAYS[i - 1]}</button>`).join('')}</div>`;
+  box.innerHTML = tabs + '<div class="muted small ph-vp-l">讀取中…</div>';
+  let vs;
+  try { vs = mrVerses(await getMR(week, d)); } catch (e) { if (+box.dataset.d === d) box.innerHTML = tabs + `<div class="muted small ph-vp-l">${navigator.onLine ? '讀不到這天的晨興' : '離線中，讀不到晨興'}</div>`; return; }
+  if (+box.dataset.d !== d) return;   // 已經切到別天
+  const have = ta.value.split('\n').map(x => x.trim());
+  box.innerHTML = tabs + (vs.length ? `<div class="ph-vp-l">${vs.map(v => { const q = v.indexOf('『'), ref = q > 0 ? v.slice(0, q) : '', tx = q > 0 ? v.slice(q + 1).replace(/』\s*$/, '') : v;
+    return `<button type="button" class="ph-v ${have.includes(v) ? 'on' : ''}" data-v="${esc(v)}"><b>${esc(ref)}</b><span>${esc(tx)}</span></button>`; }).join('')}</div>` : '<div class="muted small ph-vp-l">這天找不到經文</div>');
+}
+view.addEventListener('focusin', ev => {
+  const ta = ev.target; if (!ta.matches || !ta.matches('textarea[name=verses]')) return;
+  const box = ta.closest('form').querySelector('.ph-vp'); if (box && box.hidden) phVpShow(box);
+});
+view.addEventListener('focusout', ev => {
+  const ta = ev.target; if (!ta.matches || !ta.matches('textarea[name=verses]')) return;
+  const box = ta.closest('form').querySelector('.ph-vp');
+  setTimeout(() => { if (box && document.activeElement !== ta && !box.contains(document.activeElement)) box.hidden = true; }, 200);
+});
+view.addEventListener('pointerdown', ev => { if (ev.target.closest('.ph-vp')) ev.preventDefault(); });   // 點預覽時游標留在經文格
+view.addEventListener('click', ev => {
+  const box = ev.target.closest('.ph-vp'); if (!box) return;
   ev.preventDefault();
-  const f = b.closest('form'), ta = f && f.elements.verses; if (!ta) return;
-  const d = +b.dataset.phmr, { week } = mrAt(new Date());
-  b.disabled = true;
-  try {
-    const vs = mrVerses(await getMR(week, d));
-    if (!vs.length) return toast('這天找不到經文');
-    const have = ta.value.split('\n').map(x => x.trim());
-    const add = vs.filter(v => !have.includes(v));
-    if (!add.length) return toast('已經帶入過了');
-    ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n');
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-    toast(`已帶入週${DAYS[d - 1]}經文`);
-  } catch (e) { toast(navigator.onLine ? e.message : '離線中，讀不到晨興'); }
-  finally { b.disabled = false; }
+  const dd = ev.target.closest('[data-vpd]'); if (dd) { phVpDay = +dd.dataset.vpd; return phVpShow(box); }
+  const b = ev.target.closest('.ph-v'); if (!b) return;
+  const ta = box.closest('form').elements.verses, v = b.dataset.v, have = ta.value.split('\n').map(x => x.trim());
+  if (have.includes(v)) return toast('已經帶入過了');
+  ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + v;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  b.classList.add('on');
 });
 
 /* ---------- 美地懸浮球：每個分頁都在，拖得動，點一下就記 ---------- */

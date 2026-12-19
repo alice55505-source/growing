@@ -723,9 +723,15 @@ dialog.guide{width:min(92vw,380px)}
 .sw-del{position:absolute;top:0;bottom:0;right:-84px;width:76px;border:0;border-radius:10px;background:#d9534f;color:#fff;font-family:var(--sans);font-size:14px;cursor:pointer}
 .sw-row{position:relative;transition:transform .18s}
 .word.res{overflow:hidden}
-.ph-mr{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-2px 0 8px}
-.ph-mr .chip{padding:3px 11px}
-.ph-mr .muted{margin-right:2px}
+.ph-vp{margin:2px 0 8px;padding:10px;border:1.5px solid var(--line);border-radius:14px;background:#f8fafc}
+.ph-vp-d{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.ph-vp-d .chip{padding:3px 11px}
+.ph-vp-l{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto}
+.ph-v{display:block;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;line-height:1.5}
+.ph-v b{color:var(--primary);font-weight:600;margin-right:6px}
+.ph-v span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ph-v.on{border-color:var(--green);background:var(--green-soft)}
+.ph-v.on b::after{content:" ✓";color:var(--green)}
 .lp-menu .lp-t+button{margin-top:0}
 .lp-menu{max-height:70vh;overflow:auto}
 .yr-fav{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
