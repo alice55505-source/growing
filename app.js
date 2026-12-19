@@ -7,7 +7,7 @@ const SHR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke=
 const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
 let pushLast = '', pushT = 0, syncApplying = false;
 // 小組（var：開頭 render() 就會用到）
-var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false;
+var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false, grpPgOpen = {};
 var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '閱讀進度（讀經、生命讀經、書報）'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['pray', '代禱事項（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
 /* ================= 設定 ================= */
 const SVG = {
@@ -2841,7 +2841,7 @@ function grpHtml(d) {
     else {
       if (P.chk) body += `<div class="gp-pills">${keys.map(([k, n]) => `<span class="gp-p ${chk.includes(k) ? 'on' : ''}">${chk.includes(k) ? '✓ ' : ''}${n}${P.streak && st[k] ? `<small>${st[k]}天</small>` : ''}</span>`).join('')}</div>`;
       else if (P.streak) body += `<div class="gp-pills">${keys.filter(([k]) => st[k]).map(([k, n]) => `<span class="gp-p">${n}<small>連續${st[k]}天</small></span>`).join('') || '<span class="muted small">還沒有連續紀錄</span>'}</div>`;
-      if (P.co && s.pg) body += `<div class="gp-blk"><div class="gp-blk-t">閱讀進度</div><div class="gp-pg">${[['bible', '讀經'], ['ls', '生命讀經'], ['book', '書報']].filter(([k]) => s.pg[k]).map(([k, n]) => `<div><span class="lbl">${n}</span><span>${esc(s.pg[k])}</span></div>`).join('')}</div></div>`;
+      if (P.co && s.pg) body += `<details class="gp-blk gp-pgd" data-mk="${m.mk}" ${grpPgOpen[m.mk] ? 'open' : ''}><summary class="gp-blk-t">閱讀進度</summary><div class="gp-pg">${[['bible', '讀經'], ['ls', '生命讀經'], ['book', '書報']].filter(([k]) => s.pg[k]).map(([k, n]) => `<div><span class="lbl">${n}</span><span>${esc(s.pg[k])}</span></div>`).join('')}</div></details>`;
       else if (P.co && s.co) body += `<div class="gp-co"><span class="lbl">共追</span>${esc(s.co)}</div>`;
       if (s.mo && s.mo.length) body += `<div class="gp-blk"><div class="gp-blk-t">摸著</div>${s.mo.map(x => `<div class="gp-mo"><span class="lbl">${esc(x.c)}</span>${esc(x.t).replace(/\n/g, '<br>')}</div>`).join('')}</div>`;
       body += phHtml;
@@ -2914,7 +2914,7 @@ async function grpPubSave(form) {
   try { await grpApi({ op: 'pub', gid: grpSel, pub, name: form.elements.name.value }); toast('已儲存'); await grpMine(); localStorage.removeItem(STORE + '-gst'); await grpLoad(); }
   catch (e) { alert(e.message); }
 }
-view.addEventListener('toggle', ev => { if (ev.target.matches('.gp-admin')) grpAdminOpen = ev.target.open; }, true);
+view.addEventListener('toggle', ev => { if (ev.target.matches('.gp-admin')) grpAdminOpen = ev.target.open; if (ev.target.matches('.gp-pgd')) grpPgOpen[ev.target.dataset.mk] = ev.target.open; }, true);
 view.addEventListener('change', async ev => {
   const c = ev.target.closest('[data-g=opt]'); if (!c) return;
   const d = grpData[grpSel]; if (!d) return;
