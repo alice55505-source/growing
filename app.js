@@ -3057,3 +3057,15 @@ document.addEventListener('visibilitychange', () => {
 });
 
 view.addEventListener('click', ev => { const b = ev.target.closest('[data-cp]'); if (b) { ev.preventDefault(); ev.stopPropagation(); yrCopy(b.dataset.cp); } }, true);
+// 申言稿：打字、刪字都直接存（還沒按儲存前維持編輯中）
+view.addEventListener('input', ev => {
+  const f = ev.target.closest('form[data-form=prophecy]'); if (!f || !ev.target.name) return;
+  let e = f.dataset.id ? db.prophecy.find(x => x.id === f.dataset.id) : null;
+  if (!e) {
+    const d = f.elements.date ? f.elements.date.value : today();
+    e = { id: uid(), date: d, topic: '' }; PROPH.forEach(([k]) => { if (k !== 'topic') e[k] = ''; });
+    db.prophecy.push(e); f.dataset.id = e.id;
+  }
+  if (!(ev.target.name in e) && !PROPH.some(([k]) => k === ev.target.name)) return;
+  e[ev.target.name] = ev.target.value; e.draft = 1; save();
+});
