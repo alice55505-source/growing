@@ -178,6 +178,27 @@ async function feedNow() {
   const wd = d.getUTCDay(), back = (wd + 6) % 7, mon = new Date(d - back * 864e5 + (wd === 0 || wd >= 5 ? 7 * 864e5 : 0) - n * 7 * 864e5);
   return { series: s, anchor: mon.toISOString().slice(0, 10) };
 }
+// 職事文摘：每篇底下的「职事文摘」頁，幾份 PDF＋音檔；連結用 notion 的 signed 網址（點了會轉到檔案）
+async function nDigest(weekPage) {
+  const pg = (await nPage(weekPage)).kids.find(v => v.type === 'page' && /职事文摘|職事文摘/.test(nTxt(v))); if (!pg) return [];
+  const out = []; let cur = null;
+  const url = v => { const src = (((v.properties || {}).source || [])[0] || [])[0] || ''; return src ? `${NH}/signed/${encodeURIComponent(src)}?table=block&id=${v.id}&spaceId=${v.space_id}&cache=v2` : ''; };
+  for (const v of (await nPage(pg.id)).kids) {
+    if (/header/.test(v.type)) out.push(cur = { title: nTxt(v) });
+    else if (v.type === 'file' || v.type === 'pdf' || v.type === 'audio') {
+      if (!cur) out.push(cur = { title: nTxt(v).replace(/\.\w+$/, '') });
+      cur[v.type === 'audio' ? 'audio' : 'pdf'] = url(v);
+    }
+  }
+  return out.filter(x => x.pdf || x.audio);
+}
+async function notionDigest(ctx, series, w) {
+  const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
+  if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';
+  const s = list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0];
+  if (!s || !s.wk[w]) return [];
+  return cached(ctx, 'n-dig:' + s.wk[w], 3 * 3600, () => nDigest(s.wk[w]));
+}
 async function notionMR(ctx, series, w, d) {
   const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
   if (!list.length) throw new Error('備用來源沒有資料');
@@ -198,6 +219,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 export async function onRequestGet(ctx) {
   const q = new URL(ctx.request.url).searchParams;
   try {
+    if (q.get('digest')) return json({ items: await notionDigest(ctx, (q.get('series') || '').trim(), parseInt(q.get('w')) || 1), simp: 1 });
     if (q.get('list')) {
       const fs = await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => []);
       if (fs.length) {

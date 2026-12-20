@@ -853,3 +853,8 @@ dialog.guide{width:min(92vw,380px)}
 .ol-fold>summary::-webkit-details-marker{display:none}
 .ol-fold>summary::after{content:" ▸";color:var(--primary)}
 .ol-fold[open]>summary::after{content:" ▾"}
+
+.dg-item{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:10px 0}
+.dg-t{font-weight:600;color:#2c3a48;margin-bottom:10px;line-height:1.6}
+.dg-item audio{width:100%;height:40px;margin-bottom:8px}
+.dg-pdf{display:inline-block;text-decoration:none}

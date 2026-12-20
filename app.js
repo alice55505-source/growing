@@ -1544,7 +1544,7 @@ function mrReader() {
   return `
   <div class="reader">
     <div class="seg-row">
-      <span class="seg"><button data-act="mr-day" class="${!mrOpt.outline ? 'on' : ''}">本日</button><button data-act="mr-outline" class="${mrOpt.outline ? 'on' : ''}">綱目</button></span>
+      <span class="seg"><button data-act="mr-day" class="${!mrOpt.outline && !mrOpt.dg ? 'on' : ''}">本日</button><button data-act="mr-outline" class="${mrOpt.outline ? 'on' : ''}">綱目</button><button data-act="mr-dg" class="${mrOpt.dg ? 'on' : ''}">職事文摘</button></span>
     </div>
     <div id="mrBody" class="mr-body"><div class="muted small center">載入中…</div></div>
     <button class="more" data-act="rd-open" id="mrMore" hidden>閱讀全文</button>
@@ -1658,6 +1658,7 @@ async function loadMR() {
   const date = mrViewDate();
   const at = mrAt(date);
   const d = mrOpt.outline ? 0 : at.day;
+  if (mrOpt.dg) return loadDigest(body, at);
   try {
     const data = await getMR(at.week, d, at.series);
     if (!document.body.contains(body)) return;
@@ -1674,6 +1675,25 @@ async function loadMR() {
   } catch (e) {
     if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`;
   }
+}
+
+// 職事文摘：這週那篇配的文摘（PDF＋音檔，來源 notion）
+const dgCache = {};
+async function loadDigest(body, at) {
+  const key = `${at.series}|${at.week}`;
+  try {
+    if (!dgCache[key]) {
+      const j = await (await fetch(`api/mr?digest=1&series=${encodeURIComponent(at.series || '')}&w=${at.week}`)).json();
+      const items = j.items || [], tt = items.length ? await toTrad(items.map(x => x.title)) : [];
+      items.forEach((x, i) => { x.title = (tt[i] || x.title).replace(/併/g, '並'); }); dgCache[key] = items;
+    }
+    if (!document.body.contains(body)) return;
+    const items = dgCache[key];
+    body.innerHTML = items.length ? items.map(x => `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
+      ${x.audio ? `<audio controls preload="none" src="${esc(x.audio)}"></audio>` : ''}
+      ${x.pdf ? `<a class="btn ghost dg-pdf" href="${esc(x.pdf)}" target="_blank" rel="noopener">看文摘 PDF</a>` : ''}</div>`).join('')
+      : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
+  } catch (e) { if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${navigator.onLine ? '讀不到職事文摘' : '離線中，無法載入'}</div>`; }
 }
 
 /* 全文閱讀（底部抽屜） */
@@ -2760,8 +2780,9 @@ view.addEventListener('click', ev => {
   }
   if (act === 'bk-toc') return openToc(b.dataset.v);
   if (act.startsWith('mr-')) {
-    if (act === 'mr-day') mrOpt.outline = false;
-    if (act === 'mr-outline') mrOpt.outline = true;
+    if (act === 'mr-day') { mrOpt.outline = false; mrOpt.dg = false; }
+    if (act === 'mr-outline') { mrOpt.outline = true; mrOpt.dg = false; }
+    if (act === 'mr-dg') { mrOpt.outline = false; mrOpt.dg = true; }
     keepScroll = true; return render();
   }
   if (act === 'toggle' && key === 'land') { const c = document.getElementById('landCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const t = c.querySelector('form.land-q:last-of-type textarea'); if (t) t.focus({ preventScroll: true }); } return; }
@@ -2844,6 +2865,7 @@ const TOUR = [
   ['today', '.bell:not(.shr)', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
+  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，可以聽這週配的文摘音檔，或打開 PDF 來讀。', '晨興', 12],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
@@ -2888,7 +2910,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 11;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 12;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
