@@ -273,8 +273,8 @@ function chParas(id, ci) {
   const raw = JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null');
   if (!raw) return null;
   if (Array.isArray(raw)) { const b = shelf().find(x => x.id === id); return b && b.toc && b.toc.length > 1 ? null : raw; }
-  // 舊的抓法把綱目也收進來了 → 重抓（這篇有劃記就不動，劃記是照第幾段記的、又會同步，換了會對不上）
-  if (raw.paras.some(p => /^§§(綱目|纲目)$/.test(p)) && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
+  // 舊的抓法把綱目、開頭的讀經也收進來了 → 重抓（這篇有劃記就不動，劃記是照第幾段記的、又會同步，換了會對不上）
+  if ((raw.paras.some(p => /^§§(綱目|纲目)$/.test(p)) || /^(讀經|读经)\s*[：:]/.test(raw.paras[0] || '')) && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
   return raw.paras;
 }
 const saveCh = (id, ci, paras) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 2, paras })); } catch (e) {} };
