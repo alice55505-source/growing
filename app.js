@@ -325,7 +325,7 @@ function bookPct(b) {
 }
 function bookPreview(b) {
   const started = b.done.length || b.at != null || b.ci;
-  return `<div class="bk-row"><button class="bk-title" data-act="bk-open" data-v="${b.id}">${esc(b.title)}${started ? `<span class="muted small bk-pct">${bookPct(b)}</span>` : ''}<span class="bk-go">›</span></button></div>`;
+  return `<div class="bk-row sw-row" data-bk="${b.id}"><button class="bk-title" data-act="bk-open" data-v="${b.id}">${esc(b.title)}${started ? `<span class="muted small bk-pct">${bookPct(b)}</span>` : ''}<span class="bk-go">›</span></button><button class="sw-del" type="button">刪除</button></div>`;
 }
 let occ = null;
 async function toTrad(arr) {
@@ -434,9 +434,14 @@ async function bkSearch(q) {
     if (tok !== bkQ) return;
     const terms = tq.split(/\s+/).map(bkNorm).filter(Boolean);
     const have = new Set(shelf().map(b => b.url));
-    const hits = idx.map(x => ({ x, n: bkNorm(x.t) })).filter(o => terms.every(t => o.n.includes(t)))
-      .sort((a, b) => (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || a.n.length - b.n.length).slice(0, 30);
+    // 除了書名，也比對來源（李常受文集／李文集、倪柝聲文集／倪文集）和年份
+    const tag = x => x.pdf ? `李常受文集李文集${x.pdf > 1 ? x.pdf : ''}` : x.lee ? '李文集' : /christiansquare/.test(x.u) ? '倪柝聲文集倪文集' : '';
+    const yr = x => x.pdf > 1 ? x.pdf : x.lee ? 1900 + '〇一二三四五六七八九'.indexOf(x.t.match(/一九(.)/)?.[1]) * 10 + '〇一二三四五六七八九'.indexOf(x.t.match(/一九.(.)/)?.[1]) : 9999;
+    const hits = idx.map(x => { const n = bkNorm(x.t); return { x, n, a: bkNorm(n + tag(x)), h: terms.every(t => n.includes(t)) }; }).filter(o => terms.every(t => o.a.includes(t)))
+      .sort((a, b) => (b.h - a.h) || (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || (a.h ? a.n.length - b.n.length : yr(a.x) - yr(b.x) || a.x.u.localeCompare(b.x.u, undefined, { numeric: true }))).slice(0, 60);
+    const more = idx.length && hits.length === 60;
     box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-i="${idx.indexOf(x)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : x.pdf ? `李常受文集${x.pdf > 1 ? ' ' + x.pdf : ''}` : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站', 'www.lightinnj.org': 'lightinnj', 'www.christiansquare.org': '倪柝聲文集' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
+      + (more ? '<div class="muted small">只列前 60 本，多打幾個字可以縮小範圍（例如「李文集 1968」）</div>' : '')
       : '<div class="muted small">找不到，換個關鍵字，或直接貼上連結</div>';
   } catch (e) { if (tok === bkQ) box.innerHTML = `<div class="muted small">${esc(navigator.onLine ? e.message : '離線中，無法搜尋')}</div>`; }
 }
@@ -2459,7 +2464,7 @@ function phAdd(k, text) {
 }
 // 長按：手指旁邊冒出申言稿分類，不放手直接滑過去放開就加入；左滑劃記：出現「刪除」
 var lp = null, swRow = null;
-const lpRow = t => t.closest && (current === 'notebook' ? t.closest('.entry .fav-row, .hist-g .fav-row') : current === 'group' ? t.closest('.gp-col') : null);
+const lpRow = t => t.closest && (current === 'today' ? t.closest('.bk-row[data-bk]') : current === 'notebook' ? t.closest('.entry .fav-row, .hist-g .fav-row') : current === 'group' ? t.closest('.gp-col') : null);
 // 年終數算的靈感 → 蒙恩見證／思考範本哪一題
 const YR_SHORT = ['活動、聚會', '印象深刻的內容', '重要的事、禱告', '認識主是怎樣的神', '進步', '羨慕的人、期許', '感謝'];
 function yrAdd(i, text) {
@@ -2493,8 +2498,8 @@ function lpHit(x, y) { const el = document.elementFromPoint(x, y); const b = el 
 view.addEventListener('touchstart', ev => {
   if (ev.touches.length !== 1) return;
   const t = ev.touches[0], row = lpRow(ev.target);
-  if (swRow && !ev.target.closest('.sw-del')) { swClose(); if (row) return; }
-  if (!row || ev.target.closest('button')) return;
+  if (swRow && !ev.target.closest('.sw-del')) { swClose(); swEat = Date.now(); if (row) return; }
+  if (!row || (ev.target.closest('button') && !row.matches('.bk-row'))) return;
   lp = { row, x: t.clientX, y: t.clientY, st: 'wait', dx: 0, moved: false };
   lp.t = setTimeout(() => { if (lp && lp.st === 'wait') { lp.menu = lpMenu(row, lp.x, lp.y); lp.st = lp.menu ? 'menu' : 'off'; } }, 450);
 }, { passive: true });
@@ -2532,10 +2537,13 @@ view.addEventListener('contextmenu', ev => {   // 長按時瀏覽器自己的選
   if (!document.querySelector('.lp-menu')) lpMenu(row, ev.clientX, ev.clientY);
 });
 document.addEventListener('pointerdown', ev => { if (document.querySelector('.lp-menu') && !ev.target.closest('.lp-menu') && !(lp && lp.st === 'menu')) lpClose(); }, true);
+var swEat = 0;
 view.addEventListener('click', ev => {
+  if (Date.now() - swEat < 500 && !ev.target.closest('.sw-del')) { swEat = 0; ev.preventDefault(); ev.stopPropagation(); return; }   // 點一下收起左滑，不要順便打開
   const d = ev.target.closest('.sw-del'); if (!d) return;
   ev.preventDefault(); ev.stopPropagation();
-  const row = d.closest('.fav-row'); swRow = null;
+  const row = d.closest('.fav-row, .bk-row'); swRow = null;
+  if (row.matches('.bk-row[data-bk]')) { const id = row.dataset.bk, bk = shelf().find(x => x.id === id); if (bk) (bk.toc || []).forEach((x, i) => localStorage.removeItem(chKey(id, i))); db.shelf = shelf().filter(x => x.id !== id); save(); toast('已從書架移除'); keepScroll = true; return render(); }
   if (row.matches('.hl-item[data-hk]')) return delHL(row, true);
   delMo(row.dataset.mo);
 }, true);
@@ -2722,7 +2730,7 @@ const TOUR = [
   ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '點篇名就打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、晨興都能聽朗讀，書報用手機內建語音。打開「朗讀」後，點哪一節、哪一段就從那裡往下念；不用就關掉。讀經念完自動打卡接下一章。音檔線上串流，不佔手機空間。', '生命讀經', 9],
-  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報', 10],
+  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面；李文集可加年份，如「李文集 1968」），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。不讀的書往左滑就能刪除。', '書報', 11],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
   ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上用說的記一則美地（不想說就再點麥克風關掉，改打字）。按住可以拖到旁邊。Android 長按桌面圖示也有「記美地」，可以拖到桌面變成捷徑。', '美地', 6],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
@@ -2754,7 +2762,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 10;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 11;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
