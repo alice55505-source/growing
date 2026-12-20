@@ -137,8 +137,10 @@ function mrAt(date) {
 const dayName = d => d === 0 ? '主日' : '週' + DAYS[d - 1];
 function mrText(date = new Date()) {
   const { week, day } = mrAt(date);
-  return `${db.mr.series ? db.mr.series + ' ' : ''}第${week}週 ${dayName(day)}`;
+  const sr = mrSeries(); return `${sr ? sr + ' ' : ''}第${week}週 ${dayName(day)}`;
 }
+// 實際在讀的系列：自己選的 > 自動模式記下的 > 空（伺服器給最新）
+function mrSeries() { return db.mr.series || db.mr.cur || ''; }
 function mrViewDate() { const d = new Date(); d.setDate(d.getDate() + mrOff); return d; }
 
 function toast(msg) {
@@ -250,7 +252,7 @@ function taskCard(l) {
   const e = todayEntry(l.key);
   const isMR = l.key === 'morning';
   const last = lastEntry(l.key);
-  const sub = isMR ? `晨興聖言 · ${esc(db.mr.series || '最新系列')}`
+  const sub = isMR ? `晨興聖言 · ${esc(mrSeries() || '最新系列')}`
     : e ? '今日已完成' : last && last.progress ? '上次：' + esc(last.progress) : '尚未打卡';
   const s = streak(l.key);
   return `
@@ -1620,18 +1622,18 @@ function blocksHtml(data, lang, limit) {
 
 const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr3') || '{}');
 async function getMR(week, d) {
-  if (!db.mr.series && !mrSeriesList) await loadSeriesList();   // 自動系列：先確認最新是哪一本，避免拿到舊系列的快取
-  const key = `${db.mr.series || (mrSeriesList || [])[0] || '?'}|${week}|${d}`;
+  if (!mrSeries() && !mrSeriesList) await loadSeriesList();   // 自動系列：先確認最新是哪一本，避免拿到舊系列的快取
+  const sr = mrSeries(), key = `${sr || (mrSeriesList || [])[0] || '?'}|${week}|${d}`;
   const cache = mrCache();
   if (cache[key] && !key.startsWith('?')) return cache[key];
-  const r = await fetch(`api/mr?series=${encodeURIComponent(db.mr.series)}&w=${week}&d=${d}`);
+  const r = await fetch(`api/mr?series=${encodeURIComponent(sr)}&w=${week}&d=${d}`);
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || '讀取失敗');
   if (data.simp) {   // 備用來源（notion）是簡體：轉繁體；系列名稱沿用自己選的，劃記和朗讀才對得上
     const ol = data.outline || [], flat = [...data.zh, ...ol.map(o => o.p), ...ol.flatMap(o => o.vs), data.wtitle || '', data.series || ''];
     const tt = await toTrad(flat); let k = 0;
     data.zh = data.zh.map(() => tt[k++].replace(/^晨興[餵喂]養$/, '晨興餧養')); ol.forEach(o => { o.p = tt[k++]; }); ol.forEach(o => { o.vs = o.vs.map(() => tt[k++]); });
-    data.wtitle = tt[k++]; data.series = db.mr.series || tt[k]; delete data.simp;
+    data.wtitle = tt[k++]; data.series = sr || tt[k]; delete data.simp;
   }
   const c2 = mrCache(); const keys = Object.keys(c2); if (keys.length > 40) delete c2[keys[0]];
   c2[key] = data; localStorage.setItem(STORE + '-mr3', JSON.stringify(c2));
@@ -1959,10 +1961,15 @@ async function loadSeriesList() {
   if (mrSeriesList) return;
   try {
     { const L = await (await fetch('api/mr?list=1')).json(); mrSeriesList = L.simp ? await toTrad(L.series || []) : L.series || [];
-      // 自動模式：podcast 換新系列 → 週數從新系列第一週重算
-      const nw = L.now; if (!db.mr.series && nw && nw.anchor && db.mr.auto !== nw.series + nw.anchor) {
-        db.mr.auto = nw.series + nw.anchor; db.mr.week = 1; db.mr.anchor = nw.anchor; save(); keepScroll = true; render();
-      } }
+      // 書的順序固定：新系列開始那週一到了，不論自動或自己選的，都換到新系列第一週
+      const nw = L.now, M = db.mr;
+      if (nw && nw.anchor && M.auto !== nw.series + nw.anchor && (M.series || M.cur) !== nw.series) {
+        if (mondayOf(new Date()) >= parseYmd(nw.anchor)) {
+          if (M.series) M.series = nw.series; M.cur = nw.series; M.auto = nw.series + nw.anchor; M.week = 1; M.anchor = nw.anchor;
+          save(); keepScroll = true; render(); toast('晨興已進到新系列：' + nw.series);
+        } else if (!M.series && !M.cur && mrSeriesList[1]) { M.cur = mrSeriesList[1]; save(); keepScroll = true; render(); }   // 新系列還沒開始：自動模式先讀上一本
+      }
+    }
     const sel = document.getElementById('seriesSel');
     if (sel) sel.innerHTML = seriesOptions();
   } catch (e) {}
@@ -2471,7 +2478,7 @@ view.addEventListener('submit', ev => {
     const h = document.querySelector('#bkRes .bk-hit'); if (h) h.click(); else bkSearch(v); return;
   }
   if (form.id === 'mrForm') {
-    db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())), auto: db.mr.auto, def8: 1 };
+    db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())), auto: db.mr.auto, cur: db.mr.cur, def8: 1 };
     mrOff = 0;
     save(); keepScroll = true; render(); toast('進度已更新');
     return;
@@ -2985,7 +2992,7 @@ grpCapture();
 if (!standalone() && isMobile() && !db.installSeen) showInstall(); else startFlow();
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
-if (!db.mr.series) loadSeriesList();   // 自動系列：開 App 就確認有沒有換新本
+loadSeriesList();   // 開 App 就確認有沒有換新系列
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 /* ---------- 語音打字：每個打字框右下角一個麥克風 ---------- */
