@@ -1427,6 +1427,10 @@ async function auStart(fromIdx) {
       if (tok !== AU.tok) return;
       let r = est(dur || 1800);
       AU.marks = r.marks; if (ts.kind === 'gs') { AU.from = r.marks[0] ? r.marks[0].t : 0; AU.to = r.end; }
+      // 分天讀：這篇有「讀到這裡」的記號 → 從記號那段開始念，不從頭
+      if (fromIdx == null && ts.kind === 'ls' && db.ls.at != null && db.ls.b === ts.data.b && db.ls.m === ts.data.m) {
+        const k = r.marks.findIndex(m => +m.sel.slice(4) >= db.ls.at); if (k > 0) fromIdx = k;
+      }
       at = fromIdx != null && r.marks[fromIdx] ? r.marks[fromIdx].t : AU.from;
       a.currentTime = at; a.play().catch(() => {});
       // 停頓資料到了再把每段的起點對齊到句子之間
@@ -1622,8 +1626,9 @@ function blocksHtml(data, lang, limit) {
     if (limit) bs = bs.slice(0, limit);
     // 綱目：連續的綱目點放在同一張卡裡，照層級縮排，方便一眼掃到要的那一點
     const olLv = t => /^[壹貳參叁叄肆伍陸柒捌玖拾]/.test(t) ? 0 : /^[一二三四五六七八九十]+[\s、　]/.test(t) ? 1 : /^[0-9０-９]+[\s　.]/.test(t) ? 2 : /^[a-zａ-ｚ][\s　.]/.test(t) ? 3 : 1;
-    html += bs.map((b, j) => b.h ? `<h4>${esc(b.h)}</h4>`
-      : (b.kind === 'outline' && (bs[j - 1] || {}).kind !== 'outline' ? '<div class="ol-box">' : '') + `<div class="para ${b.kind}${b.kind === 'outline' ? ' ol-lv' + olLv(b.p) : ''}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span>${(b.vs || []).length ? `<details class="ol-vs"><summary>${b.kind === "outline" ? "" : "經文"}</summary>${b.vs.map(v => `<div>${esc(v)}</div>`).join('')}</details>` : ''}</div>` + (b.kind === 'outline' && (bs[j + 1] || {}).kind !== 'outline' ? '</div>' : '')).join('');
+    const olFold = (b, j) => b.h === '綱目' && (bs[j + 1] || {}).kind === 'outline';   // 當天的綱目預設收合，點開才看
+    html += bs.map((b, j) => b.h ? (olFold(b, j) ? '<details class="ol-fold"><summary>綱目</summary>' : `<h4>${esc(b.h)}</h4>`)
+      : (b.kind === 'outline' && (bs[j - 1] || {}).kind !== 'outline' ? '<div class="ol-box">' : '') + `<div class="para ${b.kind}${b.kind === 'outline' ? ' ol-lv' + olLv(b.p) : ''}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span>${(b.vs || []).length ? `<details class="ol-vs"><summary>${b.kind === "outline" ? "" : "經文"}</summary>${b.vs.map(v => `<div>${esc(v)}</div>`).join('')}</details>` : ''}</div>` + (b.kind === 'outline' && (bs[j + 1] || {}).kind !== 'outline' ? '</div>' + (bs.some((x, k) => k < j && olFold(x, k) && bs.slice(k + 1, j + 1).every(y => y.kind === 'outline')) ? '</details>' : '') : '')).join('');
   }
   return html;
 }

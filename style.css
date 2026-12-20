@@ -847,3 +847,9 @@ dialog.guide{width:min(92vw,380px)}
 .ol-box .ol-vs{display:inline;margin:0}
 .ol-box .ol-vs summary{display:inline;margin-left:6px;white-space:nowrap}
 .ol-box .ol-vs summary::before{content:"📖"}
+
+.ol-fold{margin:14px 0 6px}
+.ol-fold>summary{list-style:none;cursor:pointer;font-size:14px;font-weight:600;color:var(--muted);letter-spacing:.1em;padding:4px 0}
+.ol-fold>summary::-webkit-details-marker{display:none}
+.ol-fold>summary::after{content:" ▸";color:var(--primary)}
+.ol-fold[open]>summary::after{content:" ▾"}
