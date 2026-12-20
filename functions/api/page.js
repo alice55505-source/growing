@@ -32,7 +32,7 @@ function tocLinks(body, base) {
 }
 
 // 拿掉一整個區塊（含裡面巢狀的 div）
-function dropBlock(body, openRe, out) {
+function dropBlock(body, openRe, out, rep) {
   let from = 0;
   for (let k = 0; k < 5000; k++) {
     const re0 = new RegExp(openRe.source, 'gi'); re0.lastIndex = from;
@@ -41,7 +41,8 @@ function dropBlock(body, openRe, out) {
     re.lastIndex = m.index + m[0].length; let depth = 1, t, end = body.length;
     while ((t = re.exec(body))) { depth += t[1] ? -1 : 1; if (!depth) { end = t.index + t[0].length; break; } }
     if (out) out.push(body.slice(m.index, end));
-    body = body.slice(0, m.index) + body.slice(end); from = m.index;
+    const r = rep ? rep() : '';
+    body = body.slice(0, m.index) + r + body.slice(end); from = m.index + r.length;
   }
   return body;
 }
@@ -56,16 +57,43 @@ function extract(html, base) {
   if (toc.weak && strip(body).length > toc.reduce((n, x) => n + x.t.length, 0) * 4 + 800) toc = [];   // 一般文章裡剛好有兩個同樣格式的連結，不是目錄
   // 經文彈出框（點經節跳出的 modal）不要，經節名稱留在原句裡
   body = dropBlock(body, /<div\b[^>]*class\s*=\s*["']?modal\b[^>]*>/i);
-  // 綱目：一行一行是 class="l1"、"l2"…（有的包在 <div id="GM">，有的沒有）→ 從內文拿出來另外給（前端摺起來）
-  const rows = []; body = dropBlock(body, /<div\b[^>]*class\s*=\s*["']?l\d\b[^>]*>/i, rows);
-  const ol = rows.map(r => {
+  // 綱目：「纲目」小標後面緊接的那一整塊（裡面一行一行是 class="l1"、"l2"…，有的還夾每一點的「读经：」）
+  //       → 從內文拿出來另外給（前端摺起來）；找不到小標就只抓 l1/l2 那些列
+  const rowLine = r => {
     const lv = (r.match(/class\s*=\s*["']?l(\d)/i) || [, 1])[1];
     const inner = r.replace(/^<div\b[^>]*>/i, '').replace(/<\/div>\s*$/i, '');
     const cells = inner.split(/<\/?div\b[^>]*>/i).map(strip).filter(t => t && t !== '　');
-    return lv + '|' + cells.join('　');
-  }).filter(x => x.length > 2);
+    return cells.length ? lv + '|' + cells.join('　') : '';
+  };
+  const ol = [];
+  const hm = /<(div|p|h[1-6])\b[^>]*>\s*(?:纲目|綱目)\s*<\/\1>/i.exec(body);
+  if (hm) {
+    const after = body.slice(hm.index + hm[0].length), blk = [];
+    const rest = dropBlock(after.replace(/^\s*(<br\s*\/?>|\s|　|&nbsp;)*/i, ''), /^<div\b[^>]*>/i, blk);
+    if (blk.length) {
+      const rows = []; let g = blk[0].replace(/^<div\b[^>]*>/i, '');
+      g = dropBlock(g, /<div\b[^>]*class\s*=\s*["']?l\d\b[^>]*>/i, rows);
+      // 列換成記號，剩下的（每一點的读经和經文）照順序插回去
+      let k = 0; const src = blk[0].replace(/^<div\b[^>]*>/i, '');
+      const marked0 = dropBlock(src, /<div\b[^>]*class\s*=\s*["']?l\d\b[^>]*>/i, null, () => `\n@@${k++}@@\n`);
+      // 有的網站內文開頭也包在同一塊裡：最後一行綱目之後的都還給內文
+      const cut = k ? marked0.lastIndexOf(`@@${k - 1}@@`) + `@@${k - 1}@@`.length : marked0.length;
+      const marked = marked0.slice(0, cut), tail = marked0.slice(cut);
+      strip(marked.replace(/<\/?(div|p|br|li|tr)\b[^>]*>/gi, '\n')).split(/\n+/).map(t => t.trim()).filter(t => t && t !== '　').forEach(t => {
+        const m = t.match(/^@@(\d+)@@$/);
+        if (m) { const x = rowLine(rows[+m[1]] || ''); if (x) ol.push(x); }
+        else if (/^(读经|讀經)\s*[：:]$/.test(t)) ol.push('v|' + t);
+        else if (ol.length && /^v\|(读经|讀經)\s*[：:]$/.test(ol[ol.length - 1])) ol[ol.length - 1] += t;
+        else ol.push('v|' + t);
+      });
+      body = body.slice(0, hm.index) + (k ? tail : '') + rest;
+    } else body = body.slice(0, hm.index) + after;
+  }
+  if (!ol.length) {
+    const rows = []; body = dropBlock(body, /<div\b[^>]*class\s*=\s*["']?l\d\b[^>]*>/i, rows);
+    rows.map(rowLine).filter(Boolean).forEach(x => ol.push(x));
+  }
   body = dropBlock(body, /<div\b[^>]*\bid\s*=\s*["']?GM\b[^>]*>/i);
-  body = body.replace(/<(div|p|h[1-6])\b[^>]*>\s*(?:纲目|綱目)\s*<\/\1>/gi, '');
   // 小標題裡面還包一層編號（<div class=cn1><div>壹</div>　標題</div>）→ 合成一行
   body = body.replace(/(<div\b[^>]*class\s*=\s*["']?[^"'>]*\bcn\d*\b[^>]*>)\s*<div\b[^>]*>([^<]{1,6})<\/div>/gi, '$1$2　');
   // 小標題：<h1>～<h6>，或 class 像 title／head／cn1 的短區塊 → 前面加 §§ 標記
@@ -79,7 +107,7 @@ function extract(html, base) {
   // 先試 <p>/<h*>；字數夠就用它，否則把區塊標籤當換行
   const ps = [...body.matchAll(/<(p|h[1-6]|li|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => strip(m[2])).flatMap(t => t.split(/\n{2,}/));
   let paras = ps.map(t => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
-  if (paras.join('').length < 300) {
+  if (paras.filter(t => !t.startsWith('§§')).join('').length < 300) {   // 小標題不算：只有小標題是 <p>、內文在 <div> 的網站
     paras = strip(body.replace(/<\/?(div|p|h[1-6]|li|tr|section|article|blockquote|pre)\b[^>]*>/gi, '\n'))
       .split(/\n+/).map(t => t.trim()).filter(Boolean);
   }

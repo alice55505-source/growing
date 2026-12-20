@@ -274,10 +274,10 @@ function chParas(id, ci) {
   if (!raw) return null;
   if (Array.isArray(raw)) { const b = shelf().find(x => x.id === id); return b && b.toc && b.toc.length > 1 ? null : raw; }
   // 舊的抓法（v3 以前）把綱目、開頭的讀經混在內文 → 重抓（這篇有劃記就不動，劃記是照第幾段記的、又會同步，換了會對不上）
-  if ((raw.v || 0) < 5 && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
+  if ((raw.v || 0) < 6 && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
   return raw.paras;
 }
-const saveCh = (id, ci, paras, pre) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 5, paras, pre: pre || null })); } catch (e) {} };
+const saveCh = (id, ci, paras, pre) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 6, paras, pre: pre || null })); } catch (e) {} };
 function chPre(id, ci) { try { return (JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null') || {}).pre || null; } catch (e) { return null; } }
 async function preTrad(p) {   // 讀經、綱目也轉繁體
   if (!p || (!p.read && !(p.ol || []).length)) return null;
@@ -346,7 +346,14 @@ async function addBook(url) {
     const d = await fetchPage(url);
     const id = uid();
     let b;
-    if (d.toc && d.toc.length >= 3) {   // 目錄頁：只留各章連結
+    if (d.toc && d.toc.length >= 2) {   // 目錄頁：只留各章連結
+      // 兩層目錄（書 → 第一輯 → 各篇）：每一章自己又是目錄，就展開成一串
+      const f0 = await fetchPage(d.toc[0].u).catch(() => null);
+      if (f0 && f0.toc && f0.toc.length >= 2) {
+        const subs = [];
+        for (let i = 0; i < d.toc.length; i += 4) subs.push(...await Promise.all(d.toc.slice(i, i + 4).map((x, j) => i + j === 0 ? f0 : fetchPage(x.u).catch(() => null))));
+        d.toc = d.toc.flatMap((x, i) => subs[i] && subs[i].toc && subs[i].toc.length ? subs[i].toc.map(y => ({ t: `${x.t}・${y.t}`, u: y.u })) : [x]);
+      }
       const [title, ...ts2] = await toTrad([d.title || url, ...d.toc.map(x => x.t)]);
       b = { id, url: d.url || url, title: title.trim() || url, toc: d.toc.map((x, i) => ({ t: ts2[i], u: x.u })) };
     } else {
