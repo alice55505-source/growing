@@ -804,4 +804,7 @@ dialog.guide{width:min(92vw,380px)}
 .au-rate{flex:none;border:1px solid var(--primary);background:#fff;color:var(--primary);border-radius:999px;padding:3px 8px;font:600 12px var(--sans);cursor:pointer}
 .au-x{flex:none;border:0;background:none;color:var(--muted,#777);font-size:15px;padding:4px;cursor:pointer}
 h4 > .au-on{background:color-mix(in srgb,var(--primary) 8%,transparent);border-radius:6px}
-.au-on > 
+.au-on > .bk-res{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:300px;overflow-y:auto}
+.bk-res:empty{display:none}
+.bk-hit{width:100%;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:0;background:var(--primary-soft);color:inherit;border-radius:10px;padding:9px 12px;font:15px var(--sans);cursor:pointer}
+.bk-hit span{flex:none}

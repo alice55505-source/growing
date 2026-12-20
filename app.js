@@ -300,14 +300,15 @@ function bookCard() {
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.books}</span>
-      <div class="task-t">書報${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${e ? '今日已完成' : list.length ? `${list.length} 本在讀` : '貼上目錄連結開始讀'}</div></div>
+      <div class="task-t">書報${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${e ? '今日已完成' : list.length ? `${list.length} 本在讀` : '搜尋書名開始讀'}</div></div>
       ${bell('books')}<button class="status" data-act="toggle" data-key="books" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     ${list.map(bookPreview).join('')}
     <form id="bkForm" class="bk-form">
-      <input type="url" name="url" placeholder="貼上書報目錄連結" required ${bookBusy ? 'disabled' : ''}>
+      <input type="search" name="url" placeholder="搜尋書名，或貼上連結" autocomplete="off" required ${bookBusy ? 'disabled' : ''}>
       <button class="btn" type="submit" ${bookBusy ? 'disabled' : ''}>${bookBusy ? '讀取中…' : '加入'}</button>
     </form>
+    <div class="bk-res" id="bkRes"></div>
   </section>`;
 }
 // 今日卡片直接顯示正在讀的那章：從上次讀到的地方往下幾段
@@ -340,7 +341,40 @@ async function fetchPage(url) {
   if (!r.ok) throw new Error(d.error || '讀取失敗');
   return d;
 }
-async function addBook(url) {
+// 書報搜尋：三個網站的書名清單（伺服器每週更新，手機轉成繁體後存一份）
+var bkIdx = null;
+async function bkIndex() {
+  if (bkIdx) return bkIdx;
+  const c = JSON.parse(localStorage.getItem(STORE + '-bks') || 'null');
+  if (c && Date.now() - c.t < 7 * 864e5) return (bkIdx = c.list);
+  const d = await fetch('api/bks').then(r => r.json());
+  if (!d.list) throw new Error(d.error || '書報清單讀取失敗');
+  const tt = await toTrad(d.list.map(x => x.t));
+  bkIdx = d.list.map((x, i) => ({ t: tt[i], u: x.u }));
+  try { localStorage.setItem(STORE + '-bks', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
+  return bkIdx;
+}
+const bkNorm = t => t.replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
+let bkQ = 0;
+async function bkSearch(q) {
+  const box = document.getElementById('bkRes'); if (!box) return;
+  const tok = ++bkQ; q = q.trim();
+  if (!q || /^https?:\/\//i.test(q)) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="muted small">搜尋中…</div>';
+  try {
+    const [idx, [tq]] = await Promise.all([bkIndex(), toTrad([q])]);
+    if (tok !== bkQ) return;
+    const terms = tq.split(/\s+/).map(bkNorm).filter(Boolean);
+    const have = new Set(shelf().map(b => b.url));
+    const hits = idx.map(x => ({ x, n: bkNorm(x.t) })).filter(o => terms.every(t => o.n.includes(t)))
+      .sort((a, b) => (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || a.n.length - b.n.length).slice(0, 30);
+    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-u="${esc(x.u)}" data-t="${esc(x.t)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
+      : '<div class="muted small">找不到，換個關鍵字，或直接貼上連結</div>';
+  } catch (e) { if (tok === bkQ) box.innerHTML = `<div class="muted small">${esc(navigator.onLine ? e.message : '離線中，無法搜尋')}</div>`; }
+}
+let bkTimer = 0;
+document.addEventListener('input', ev => { if (ev.target.matches('#bkForm [name=url]')) { clearTimeout(bkTimer); bkTimer = setTimeout(() => bkSearch(ev.target.value), 250); } });
+async function addBook(url, name) {
   bookBusy = true; keepScroll = true; render();
   try {
     const d = await fetchPage(url);
@@ -354,10 +388,10 @@ async function addBook(url) {
         for (let i = 0; i < d.toc.length; i += 4) subs.push(...await Promise.all(d.toc.slice(i, i + 4).map((x, j) => i + j === 0 ? f0 : fetchPage(x.u).catch(() => null))));
         d.toc = d.toc.flatMap((x, i) => subs[i] && subs[i].toc && subs[i].toc.length ? subs[i].toc.map(y => ({ t: `${x.t}・${y.t}`, u: y.u })) : [x]);
       }
-      const [title, ...ts2] = await toTrad([d.title || url, ...d.toc.map(x => x.t)]);
+      const [title, ...ts2] = await toTrad([name || d.title || url, ...d.toc.map(x => x.t)]);
       b = { id, url: d.url || url, title: title.trim() || url, toc: d.toc.map((x, i) => ({ t: ts2[i], u: x.u })) };
     } else {
-      const [title, ...paras] = await toTrad([d.title || url, ...d.paras]);
+      const [title, ...paras] = await toTrad([name || d.title || url, ...d.paras]);
       saveCh(id, 0, paras, await preTrad(d.pre));
       b = { id, url: d.url || url, title: title.trim() || url, toc: [{ t: title.trim() || url, u: d.url || url }] };
     }
@@ -2249,7 +2283,11 @@ view.addEventListener('submit', ev => {
     db.bp.read = db.bp.read.filter(i => i < from || i >= to || i < pos);   // 這章之後的勾選清掉，重新算
     save(); keepScroll = true; render(); toast('進度已更新'); return;
   }
-  if (form.id === 'bkForm') { if (!bookBusy) addBook(f.url.trim()); return; }
+  if (form.id === 'bkForm') {
+    const v = f.url.trim();
+    if (/^https?:\/\//i.test(v)) { if (!bookBusy) addBook(v); return; }
+    const h = document.querySelector('#bkRes .bk-hit'); if (h) h.click(); else bkSearch(v); return;
+  }
   if (form.id === 'mrForm') {
     db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())) };
     mrOff = 0;
@@ -2500,6 +2538,10 @@ view.addEventListener('click', ev => {
   if (act === 'gs-open') { const g = coToday(); return openCo(g.k, g.n); }
   if (act === 'gs-week') return openGsWeek(coToday().k);
   if (act === 'bk-open') return openBook(b.dataset.v);
+  if (act === 'bk-pick') {
+    const ex = shelf().find(x => x.url === b.dataset.u); if (ex) return openBook(ex.id);
+    if (!bookBusy) addBook(b.dataset.u, b.dataset.t); return;
+  }
   if (act === 'bk-toc') return openToc(b.dataset.v);
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') mrOpt.outline = false;
@@ -2598,7 +2640,7 @@ const TOUR = [
   ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '點篇名就打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、晨興都能聽朗讀，書報用手機內建語音。打開「朗讀」後，點哪一節、哪一段就從那裡往下念；不用就關掉。讀經念完自動打卡接下一章。音檔線上串流，不佔手機空間。', '生命讀經', 9],
-  ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀；一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報'],
+  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站的書都在裡面），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報', 10],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
   ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上用說的記一則美地（不想說就再點麥克風關掉，改打字）。按住可以拖到旁邊。Android 長按桌面圖示也有「記美地」，可以拖到桌面變成捷徑。', '美地', 6],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
@@ -2630,7 +2672,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 9;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 10;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {

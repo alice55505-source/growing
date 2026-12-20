@@ -50,7 +50,10 @@ function extract(html, base) {
   let title = strip((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)/i) || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
   // 去掉標題前的編號、後面的「丨目录」之類
   title = title.replace(/^\d+\s*/, '').replace(/\s*[丨|｜\-–—_]\s*(目[录錄]|首[页頁]|目次)\s*$/, '').trim();
-  let body = (html.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [, html])[1]
+  // 水流職事站：正文夾在固定的註解之間，外面是整站導覽
+  const on = html.match(/<!--\s*begin text for online reading\s*-->([\s\S]*?)<!--\s*end online reading text\s*-->/i);
+  if (on) on[1] = on[1].replace(/<div class="ls-title">[\s\S]*?<\/div>/i, '').replace(/\r?\n[ \t\u3000]*\r?\n/g, '</p><p>');   // 整章在一個 <p> 裡，用空行分段
+  let body = (on || html.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [, html])[1]
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|select|iframe)\b[\s\S]*?<\/\1>/gi, '');
   let toc = tocLinks(body, base);
