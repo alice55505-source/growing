@@ -1064,8 +1064,10 @@ function renderText() {
     }
   } else if (ts.kind === 'dg') {
     title = d.title; sub = '職事文摘';
-    body = d.blocks.map((x, i) => x.h ? (i ? `<h4 id="bp-${i}">${esc(x.h)}</h4>` : `<h4 class="bk-h" id="bp-${i}">${esc(x.h)}</h4>`)
-      : `<div class="para bk-p" id="bp-${i}" data-pid="p${i}"><span class="tx">${hlText(x.p, hlList(marks['p' + i]), 'p' + i)}</span></div>`).join('');
+    const L = ts.list || [];
+    body = (L.length > 1 ? `<div class="seg bk-days">${L.map((y, i) => `<button data-ts="dgi" data-v="${i}" class="${i === ts.i ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '') + d.blocks.map((x, i) => x.h ? (i ? `<h4 id="bp-${i}">${esc(x.h)}</h4>` : `<h4 class="bk-h" id="bp-${i}">${esc(x.h)}</h4>`)
+      : `<div class="para bk-p" id="bp-${i}" data-pid="p${i}"><span class="tx">${hlText(x.p, hlList(marks['p' + i]), 'p' + i)}</span></div>`).join('')
+      + (ts.i < L.length - 1 ? `<div class="bk-nav"><span></span><button class="btn" data-ts="dgi" data-v="${ts.i + 1}">下一篇：${esc(L[ts.i + 1].title.split(/[：:]/)[0].slice(0, 8))} ›</button></div>` : '');
     done = null;
   } else if (ts.view === 'toc') {
     const b = ts.tb;
@@ -1128,6 +1130,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     b.insertAdjacentHTML('beforeend', `<button class="bk-mark" data-ts="bm" data-v="${b.dataset.v}">📍 讀到這裡</button>`);
     return;
   }
+  if (b.dataset.ts === 'dgi') { if (AU.id && AU.id[0] === 'd') auStop(); mrOpt.di = +b.dataset.v; return openDigest(ts.list, +b.dataset.v); }
   if (b.dataset.ts === 'lstoc') return openLSToc(ts.data && ts.data.b);
   if (b.dataset.ts === 'gsweek') return openGsWeek(ts.arg ? ts.arg.k : ts.tw);
   if (b.dataset.ts === 'gsw') return openGsWeek(+b.dataset.v);
@@ -1247,7 +1250,7 @@ function auBar() {
   if (AU.id !== id) return `<div class="au-bar">${sw(false)}</div>`;
   return `<div class="au-bar on">${sw(true)}<button class="au-pp" data-ts="au-pp" aria-label="播放／暫停">${AU.loading ? '…' : AU.playing ? '❚❚' : '▶'}</button>
     <span class="au-t" id="auT"></span><input type="range" id="auR" min="0" max="1000" value="0" aria-label="進度"><span class="au-t" id="auD"></span>
-    <button class="au-rate" data-ts="au-rate">${AU.rate}x</button></div>${AU.hint ? '<div class="muted small au-hint">點哪一節／哪一段，就從那裡往下念</div>' : ''}`;
+    <button class="au-rate" data-ts="au-rate">${AU.rate}x</button></div>${AU.id[0] === 'd' ? '<div class="muted small au-hint">文摘音檔是重點朗讀，不會逐段對照</div>' : AU.hint ? '<div class="muted small au-hint">點哪一節／哪一段，就從那裡往下念</div>' : ''}`;
 }
 var SVG_AU = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 function auEl() {
@@ -1446,6 +1449,11 @@ async function auStart(fromIdx) {
       const k = fromIdx != null && marks[fromIdx] ? fromIdx : 0;
       if (marks[k]) { const go = () => { a.currentTime = Math.max(0, marks[k].t - (k ? 0 : 0.3)); }; if (a.readyState >= 1) go(); else a.addEventListener('loadedmetadata', go, { once: true }); }
     } else {
+      if (ts.kind === 'dg') {   // 職事文摘的音檔是挑重點句念（跳過很多段），對不到段落：只播放，不跟著亮
+        if (!ts.data.audio) throw new Error('這份文摘沒有音檔');
+        src = ts.data.audio; a.src = src; AU.marks = []; a.play().catch(() => {});
+        AU.loading = false; auMedia(); renderTextKeep(); return;
+      }
       const x = ts.kind === 'ls' ? { b: ts.data.b, m: ts.data.m } : ts.kind === 'dg' ? null : ts.arg.x;
       let full = ts.kind === 'ls' || ts.kind === 'dg' ? ts.data : null;
       if ((!full || !full.audio) && x) full = await fetch(`api/ls?b=${x.b}&m=${x.m}`).then(r => r.json());
@@ -1482,7 +1490,7 @@ async function auStart(fromIdx) {
 function auMedia() {
   if (!('mediaSession' in navigator)) return;
   try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: AU.title, artist: AU.id[0] === 'm' ? '晨興聖言' : AU.id[0] === 'b' ? '聖經恢復本' : AU.id[0] === 'k' ? '書報' : '生命讀經', artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: AU.title, artist: AU.id[0] === 'm' ? '晨興聖言' : AU.id[0] === 'b' ? '聖經恢復本' : AU.id[0] === 'k' ? '書報' : AU.id[0] === 'd' ? '職事文摘' : '生命讀經', artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] });
     navigator.mediaSession.setActionHandler('play', () => auPP(true));
     navigator.mediaSession.setActionHandler('pause', () => auPP(false));
     navigator.mediaSession.setActionHandler('seekbackward', () => { if (AU.el) AU.el.currentTime -= 10; });
@@ -1751,11 +1759,12 @@ async function dgLoad(box) {
     box.className = 'dg-body'; box.innerHTML = T.slice(0, 2).map(t => dgHead(t) ? `<h4>${esc(t)}</h4>` : `<div class="para">${esc(t)}</div>`).join('');
   } catch (err) { if (document.body.contains(box)) box.innerHTML = `${navigator.onLine ? '文摘讀取失敗' : '離線中，無法載入'}　<button class="chip ghost" type="button" onclick="dgLoad(this.parentNode)">再試一次</button>`; }
 }
-async function openDigest(x) {
-  ts = { kind: 'dg', arg: x };
+async function openDigest(list, i) {
+  const x = list[i]; if (!x) return;
+  ts = { kind: 'dg', arg: x, list, i };
   const dlg = document.getElementById('textSheet');
   dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
   try {
     const T = await dgTextOf(x.pdf);
     // 音檔開頭會先念標題：標題當第一段，朗讀才對得上
@@ -2850,7 +2859,7 @@ view.addEventListener('click', ev => {
   }
   if (act === 'bk-toc') return openToc(b.dataset.v);
   if (act === 'dg-tab') { mrOpt.di = +b.dataset.v; const m = document.getElementById('mrBody'); if (m) loadDigest(m, mrAt(mrViewDate())); return; }
-  if (act === 'dg-open') { const at = mrAt(mrViewDate()), it = (dgCache[`${at.series}|${at.week}`] || [])[+b.dataset.v]; if (it) openDigest(it); return; }
+  if (act === 'dg-open') { const at = mrAt(mrViewDate()), it = (dgCache[`${at.series}|${at.week}`] || [])[+b.dataset.v]; if (it) openDigest(dgCache[`${at.series}|${at.week}`], +b.dataset.v); return; }
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') { mrOpt.outline = false; mrOpt.dg = false; }
     if (act === 'mr-outline') { mrOpt.outline = true; mrOpt.dg = false; }
@@ -2937,7 +2946,7 @@ const TOUR = [
   ['today', '.bell:not(.shr)', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
-  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，打開「朗讀」可以跟著聽、點段落跳到那裡。', '晨興', 12],
+  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「朗讀」可以聽重點朗讀。', '晨興', 12],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
