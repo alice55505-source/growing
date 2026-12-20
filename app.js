@@ -345,13 +345,16 @@ async function fetchPage(url) {
 var bkIdx = null;
 async function bkIndex() {
   if (bkIdx) return bkIdx;
-  const c = JSON.parse(localStorage.getItem(STORE + '-bks') || 'null');
+  localStorage.removeItem(STORE + '-bks');
+  const c = JSON.parse(localStorage.getItem(STORE + '-bks2') || 'null');
   if (c && Date.now() - c.t < 7 * 864e5) return (bkIdx = c.list);
   const d = await fetch('api/bks').then(r => r.json());
   if (!d.list) throw new Error(d.error || '書報清單讀取失敗');
   const tt = await toTrad(d.list.map(x => x.t));
-  bkIdx = d.list.map((x, i) => ({ t: tt[i], u: x.u }));
-  try { localStorage.setItem(STORE + '-bks', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
+  // 不同網站的同一本書只留一個（清單裡 mana 排前面，內容較完整）
+  const seen = new Set(); bkIdx = [];
+  d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) return; seen.add(k); bkIdx.push({ t: tt[i], u: x.u }); });
+  try { localStorage.setItem(STORE + '-bks2', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
   return bkIdx;
 }
 const bkNorm = t => t.replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
