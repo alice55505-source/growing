@@ -27,6 +27,17 @@ function tocLinks(body, base) {
   return best.length >= 3 ? best : [];
 }
 
+// 拿掉一整個區塊（含裡面巢狀的 div）
+function dropBlock(body, openRe) {
+  for (let k = 0; k < 50; k++) {
+    const m = openRe.exec(body); if (!m) return body;
+    const tag = (m[0].match(/^<(\w+)/) || [, 'div'])[1].toLowerCase(), re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi');
+    re.lastIndex = m.index + m[0].length; let depth = 1, t, end = body.length;
+    while ((t = re.exec(body))) { depth += t[1] ? -1 : 1; if (!depth) { end = t.index + t[0].length; break; } }
+    body = body.slice(0, m.index) + body.slice(end); openRe.lastIndex = 0;
+  }
+  return body;
+}
 function extract(html, base) {
   let title = strip((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)/i) || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
   // 去掉標題前的編號、後面的「丨目录」之類
@@ -35,6 +46,11 @@ function extract(html, base) {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|select|iframe)\b[\s\S]*?<\/\1>/gi, '');
   const toc = tocLinks(body, base);
+  // 綱目：內文後面每一點都會再講一次，重複了 → 整塊拿掉（例：mana.stmn1.com 的 <div id="GM">，前面一個「纲目」小標）
+  body = dropBlock(body, /<div\b[^>]*\bid\s*=\s*["']?GM\b[^>]*>/i);
+  body = body.replace(/<(div|p|h[1-6])\b[^>]*>\s*(?:纲目|綱目)\s*<\/\1>/gi, '');
+  // 小標題裡面還包一層編號（<div class=cn1><div>壹</div>　標題</div>）→ 合成一行
+  body = body.replace(/(<div\b[^>]*class\s*=\s*["']?[^"'>]*\bcn\d*\b[^>]*>)\s*<div\b[^>]*>([^<]{1,6})<\/div>/gi, '$1$2　');
   // 小標題：<h1>～<h6>，或 class 像 title／head／cn1 的短區塊 → 前面加 §§ 標記
   body = body.replace(/<(h[1-6]|div|p)\b([^>]*)>((?:(?!<\/?(?:div|p|h[1-6])\b)[\s\S])*?)<\/\1>/gi, (m, tag, attrs, inner) => {
     const t = strip(inner).replace(/\s+/g, ' ');
