@@ -132,7 +132,9 @@ function extract(html, base) {
   paras = paras.filter((t, i) => !(i < 3 && (/^(书名|書名)\s*[:：]/.test(t) || /^李常受文集.{4,12}[册冊]$/.test(t) || /^倪柝[声聲]文集(\s*[书書]名[:：].*)?$/.test(t) || /^《[^》]*》$/.test(t))));   // 「書名：…」、文集冊名、《書名》那幾行不要
   paras = paras.filter((t, i) => { if (i < 4 && !read && /^(读经|讀經)\s*[：:]/.test(t)) { read = t.replace(/^(读经|讀經)\s*[：:]\s*/, ''); return false; } return true; });
   // 晨興聖言體：一篇是一週，cn1 大標是每一天（週一…週六，或初信讀本每天的課名）→ 給段落位置，前端做成分天的頁籤
-  paras = paras.filter(t => !/^.{0,30}?\s*(>>|<<|»|«)$/.test(t));   // mana 底下「下一篇標題 >>」
+  paras = paras.filter(t => !/^.{0,30}?\s*(>>|<<|»|«)$/.test(t));
+  // 出處「（《屬靈的實際》五、四五至四六頁）。」自己成一段 → 併回上一段
+  paras = paras.reduce((o, t) => { if (o.length && /^[（(]\s*《[^》]{1,40}》[^（）()]{0,40}[）)][。.]?$/.test(t) && !o[o.length - 1].startsWith('§§')) o[o.length - 1] += t; else o.push(t); return o; }, []);   // mana 底下「下一篇標題 >>」
   const di = []; paras = paras.map((t, i) => t.startsWith('§§¶') ? (di.push(i), '§§' + t.slice(3)) : t);
   const days = di.length >= 3 && (/晨[兴興]/.test(title) || di.every(i => /^§§[周週][一二三四五六日]/.test(paras[i]))) ? di : null;
   return { title, paras, toc, pre: read || ol.length || days ? Object.assign({ read, ol }, days ? { days } : {}) : null };

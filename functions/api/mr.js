@@ -14,7 +14,7 @@ const decode = s => s
 
 // 「晨興聖言-亞伯拉罕、以撒、雅各的神-(W9-5)」
 function parseTitle(t) {
-  const m = t.match(/晨興聖言-(.+)-\s*\(\s*W0*(\d+)\s*-\s*([^)]*)\)/);
+  const m = t.match(/晨興聖言-(.+?)-?\s*\(\s*W0*(\d+)\s*-\s*([^)]*)\)/);   // 新系列沒有「-」：晨興聖言-雅歌中所描繪的得勝生活(W1-6)
   if (!m) return null;
   const dm = m[3].match(/\d+/);
   const day = /綱目/.test(m[3]) ? 0 : dm ? +dm[0] : null;
@@ -66,10 +66,11 @@ async function buildIndex(series) {
 }
 
 async function article(id) {
-  const html = await (await fetch(`${BLOG}/mobile/${UID}/${id}`, { headers: UA })).text();
-  const title = decode((html.match(/<div class="article_topic">([^<]*)<\/div>/) || [])[1] || '');
+  let r = await fetch(`${BLOG}/mobile/${UID}/${id}`, { headers: UA }), html = await r.text();
+  if (html.indexOf('<div id="article_show_content">') < 0) { r = await fetch(`${BLOG}/${UID}/${id}`, { headers: UA }); html = await r.text(); }   // 手機版抓不到就改抓電腦版
+  const title = decode((html.match(/<div class="article_topic">([^<]*)<\/div>/) || [])[1] || (html.match(/<title>([^<]*)/) || [])[1] || '');
   const start = html.indexOf('<div id="article_show_content">');
-  if (start < 0) throw new Error('找不到文章內容');
+  if (start < 0) throw new Error(`找不到文章內容（${r.status} ${html.replace(/\s+/g, ' ').slice(0, 160)}）`);
   const end = html.indexOf('</div>', start);
   const lines = decode(html.slice(start, end)
     .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, ''))

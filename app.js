@@ -512,6 +512,7 @@ async function openBook(id, ci) {
   const dlg = document.getElementById('textSheet');
   let paras = chParas(id, ci);
   // 晨興聖言體舊的快取沒有分天：重抓一次
+  if (paras && /晨興/.test(b.title) && paras.some(p => /^[（(]\s*《[^》]{1,40}》[^（）()]{0,40}[）)][。.]?$/.test(p))) paras = null;   // 出處單獨一段的舊快取
   if (paras && !(chPre(id, ci) || {}).days && (paras.filter(p => /^§§[週周][一二三四五六]$/.test(p)).length >= 3 || (/晨興/.test(b.title) && paras.some(p => /^(§§)?學習與光照$/.test(p))))) paras = null;
   if (!paras) {
     ts = { kind: 'book', arg: id, ci, data: null };
