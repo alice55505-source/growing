@@ -132,12 +132,17 @@ function parseYmd(s) { const [y, m, d] = s.split('-'); return new Date(y, m - 1,
 function mrAt(date) {
   const m = db.mr;
   const weeks = Math.round((mondayOf(date) - parseYmd(m.anchor)) / (7 * 864e5));
-  return { week: Math.max(1, m.week + weeks), day: date.getDay() };
+  let week = Math.max(1, m.week + weeks), series = mrSeries();
+  // 往後翻超過這本的週數 → 接到下一本（系列順序、篇數來自伺服器，存在本機）
+  const I = mrInfo(), L = I.list || [], W = I.weeks || {};
+  for (let i = L.indexOf(series || L[0]); i > 0 && W[L[i]] && week > W[L[i]]; i--) { week -= W[L[i]]; series = L[i - 1]; }
+  return { week, day: date.getDay(), series };
 }
+function mrInfo() { try { return JSON.parse(localStorage.getItem(STORE + '-mrinfo') || '{}'); } catch (e) { return {}; } }
 const dayName = d => d === 0 ? '主日' : '週' + DAYS[d - 1];
 function mrText(date = new Date()) {
-  const { week, day } = mrAt(date);
-  const sr = mrSeries(); return `${sr ? sr + ' ' : ''}第${week}週 ${dayName(day)}`;
+  const { week, day, series: sr } = mrAt(date);
+  return `${sr ? sr + ' ' : ''}第${week}週 ${dayName(day)}`;
 }
 // 實際在讀的系列：自己選的 > 自動模式記下的 > 空（伺服器給最新）
 function mrSeries() { return db.mr.series || db.mr.cur || ''; }
@@ -1622,9 +1627,9 @@ function blocksHtml(data, lang, limit) {
 }
 
 const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr3') || '{}');
-async function getMR(week, d) {
-  if (!mrSeries() && !mrSeriesList) await loadSeriesList();   // 自動系列：先確認最新是哪一本，避免拿到舊系列的快取
-  const sr = mrSeries(), key = `${sr || (mrSeriesList || [])[0] || '?'}|${week}|${d}`;
+async function getMR(week, d, sr = mrSeries()) {
+  if (!sr && !mrSeriesList) await loadSeriesList();   // 自動系列：先確認最新是哪一本，避免拿到舊系列的快取
+  const key = `${sr || (mrSeriesList || [])[0] || '?'}|${week}|${d}`;
   const cache = mrCache();
   if (cache[key] && !key.startsWith('?')) return cache[key];
   const r = await fetch(`api/mr?series=${encodeURIComponent(sr)}&w=${week}&d=${d}`);
@@ -1647,14 +1652,14 @@ async function loadMR() {
   const at = mrAt(date);
   const d = mrOpt.outline ? 0 : at.day;
   try {
-    const data = await getMR(at.week, d);
+    const data = await getMR(at.week, d, at.series);
     if (!document.body.contains(body)) return;
     rd.data = data; rd.date = ymd(date);
     body.innerHTML = blocksHtml(data, 'zh', 6);
     document.getElementById('mrMore').hidden = false;
     // 週標題（來自綱目第一行）
-    if (!(rd.outline && rd.outline.week === at.week) && d > 0) {
-      getMR(at.week, 0).then(o => {
+    if (!(rd.outline && rd.outline.week === at.week && rd.outline.series === data.series) && d > 0) {
+      getMR(at.week, 0, at.series).then(o => {
         rd.outline = o; rd.title = (o.zh[0] || '').replace(/\s+/g, ' ').trim();
         if (document.body.contains(body)) body.innerHTML = blocksHtml(rd.data, 'zh', 6);
       }).catch(() => {});
@@ -1963,12 +1968,11 @@ async function loadSeriesList() {
   try {
     { const L = await (await fetch('api/mr?list=1')).json(); mrSeriesList = L.simp ? await toTrad(L.series || []) : L.series || [];
       const nw = L.now, M = db.mr, W = L.weeks || {};
+      if (mrSeriesList.length) localStorage.setItem(STORE + '-mrinfo', JSON.stringify({ list: mrSeriesList, weeks: W }));
       if (M.series) {
         // 自己選的系列：照自己的週數，讀完這本（超過篇數）就接下一本，多出來的週數帶過去
-        let at = mrAt(new Date()), i = mrSeriesList.indexOf(M.series), moved = '';
-        while (i > 0 && W[mrSeriesList[i]] && at.week > W[mrSeriesList[i]]) {
-          const wk = at.week - W[mrSeriesList[i]]; i--; M.series = moved = mrSeriesList[i]; M.week = wk; M.anchor = ymd(mondayOf(new Date())); at = mrAt(new Date());
-        }
+        const at = mrAt(new Date()), moved = at.series !== M.series ? at.series : '';
+        if (moved) { M.series = moved; M.week = at.week; M.anchor = ymd(mondayOf(new Date())); }
         if (moved) { save(); keepScroll = true; render(); toast(`晨興已接到下一本：${moved} 第${M.week}週`); }
       } else if (nw && nw.anchor && M.auto !== nw.series + nw.anchor && M.cur !== nw.series) {
         // 自動：跟 podcast 的進度；新系列開始的那週一到了才換
@@ -2328,7 +2332,7 @@ async function loadLandVerse() {
   const ref = box.querySelector('.lv-ref');
   if (at.day === 0) { ref.textContent = '主日'; return; }
   try {
-    const data = await getMR(at.week, at.day);
+    const data = await getMR(at.week, at.day, at.series);
     const v = blocks(data.zh, 'zh').find(b => b.kind === 'verse');
     if (!v || !document.body.contains(box)) return;
     const m = v.p.match(/^([^『]+?)\s*『/);
@@ -3181,7 +3185,7 @@ function shareDraft0(k) {
 // 今天內容的原始網址（不用進這個網頁也能讀）
 async function shareLink(k) {
   try {
-    if (k === 'morning') { const at = mrAt(new Date()); const d = await getMR(at.week, at.day); return d.url || ''; }
+    if (k === 'morning') { const at = mrAt(new Date()); const d = await getMR(at.week, at.day, at.series); return d.url || ''; }
     if (k === 'bible') { const t = TRACKS.map(([x]) => trackDay(x)).filter(x => !x.finished); return t.map(x => `${x.name}：https://recoveryversion.com.tw/verse/${bookNo(CHAPTERS[x.next][0])}/${CHAPTERS[x.next][1]}`).join('\n'); }
     if (k === 'lifestudy') {
       const lsU = (b, m) => `https://line.twgbr.org/life-study/${b}${m > 1 ? '_' + m : ''}.html`;
@@ -3741,12 +3745,12 @@ function mrVerses(data) {   // 「晨興餧養」下面那幾節經文
 }
 async function phVpShow(box) {
   const f = box.closest('form'), ta = f && f.elements.verses; if (!ta) return;
-  const wd = new Date().getDay(), d = phVpDay || (wd >= 1 && wd <= 6 ? wd : 1), { week } = mrAt(new Date());
+  const wd = new Date().getDay(), d = phVpDay || (wd >= 1 && wd <= 6 ? wd : 1), { week, series: vpS } = mrAt(new Date());
   box.hidden = false; box.dataset.d = d;
   const tabs = `<div class="ph-vp-d"><span class="muted small">晨興經文</span>${[1, 2, 3, 4, 5, 6].map(i => `<button type="button" class="chip ${i === d ? '' : 'ghost'}" data-vpd="${i}">${DAYS[i - 1]}</button>`).join('')}</div>`;
   box.innerHTML = tabs + '<div class="muted small ph-vp-l">讀取中…</div>';
   let vs;
-  try { vs = mrVerses(await getMR(week, d)); } catch (e) { if (+box.dataset.d === d) box.innerHTML = tabs + `<div class="muted small ph-vp-l">${navigator.onLine ? '讀不到這天的晨興' : '離線中，讀不到晨興'}</div>`; return; }
+  try { vs = mrVerses(await getMR(week, d, vpS)); } catch (e) { if (+box.dataset.d === d) box.innerHTML = tabs + `<div class="muted small ph-vp-l">${navigator.onLine ? '讀不到這天的晨興' : '離線中，讀不到晨興'}</div>`; return; }
   if (+box.dataset.d !== d) return;   // 已經切到別天
   const have = ta.value.split('\n').map(x => x.trim());
   box.innerHTML = tabs + (vs.length ? `<div class="ph-vp-l">${vs.map(v => { const q = v.indexOf('『'), ref = q > 0 ? v.slice(0, q) : '', tx = q > 0 ? v.slice(q + 1).replace(/』\s*$/, '') : v;
