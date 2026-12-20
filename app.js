@@ -1719,6 +1719,8 @@ async function loadDigest(body, at) {
       ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}</div>`).join('')
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
+    const om = document.getElementById('dgMore'); if (om) om.remove();
+    if (items.length) { body.classList.remove('open'); body.insertAdjacentHTML('afterend', '<button class="more" data-act="dg-more" id="dgMore">展開全文</button>'); }
   } catch (e) { if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${navigator.onLine ? '讀不到職事文摘' : '離線中，無法載入'}</div>`; }
 }
 
@@ -2821,6 +2823,7 @@ view.addEventListener('click', ev => {
     if (!bookBusy) addBook(it.u, it.t, it); return;
   }
   if (act === 'bk-toc') return openToc(b.dataset.v);
+  if (act === 'dg-more') { const m = document.getElementById('mrBody'), o = m.classList.toggle('open'); b.textContent = o ? '收合' : '展開全文'; if (!o) m.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') { mrOpt.outline = false; mrOpt.dg = false; }
     if (act === 'mr-outline') { mrOpt.outline = true; mrOpt.dg = false; }
