@@ -788,3 +788,5 @@ dialog.guide{width:min(92vw,380px)}
 .bk-foot-b{display:flex;gap:8px}
 .bk-foot-b .btn{white-space:nowrap;padding-left:14px;padding-right:14px}
 .btn.danger-t{color:var(--danger)}
+/* 讀完了：再讀一遍 */
+.again{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:var(--green-soft);color:#3e6b50}

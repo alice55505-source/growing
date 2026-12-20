@@ -511,7 +511,7 @@ function bibleCard() {
     </div>
     <div class="bp-stats">
       ${ts.map(t => { const n = db.bp.read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
-      <button class="bp-go" ${t.finished ? 'disabled' : `data-act="ch-open" data-v="${t.next}"`}>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}${t.finished ? '' : ' ›'}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍' : `下一章 ${BK_SHORT[bookNo(CHAPTERS[t.next][0]) - 1]} ${CHAPTERS[t.next][1]}`}</div></div></button>`; }).join('')}
+      <button class="bp-go" ${t.finished ? `data-act="bp-reset" data-key="${t.k}"` : `data-act="ch-open" data-v="${t.next}"`}>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}${t.finished ? '' : ' ›'}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍・點這裡再讀一遍' : `下一章 ${BK_SHORT[bookNo(CHAPTERS[t.next][0]) - 1]} ${CHAPTERS[t.next][1]}`}</div></div></button>`; }).join('')}
     </div>
     <details class="fold-in mr-set">
       <summary>設定進度</summary>
@@ -875,7 +875,7 @@ function renderText() {
     const bk = bookFix(shelf().find(x => x.id === ts.arg)), N = bk.toc.length;
     if (ts.view === 'toc') {
       title = bk.title; sub = `目錄・共 ${N} 篇`;
-      body = `<div class="toc">${bk.toc.map((x, i) => `<button class="toc-i ${bk.done.includes(i) ? 'done' : ''} ${i === bk.ci ? 'cur' : ''}" id="toc-${i}" data-ts="ch" data-v="${i}">
+      body = (bk.done.length >= N ? `<div class="again"><b>這本讀完了 🎉</b><button class="btn sm" data-ts="bk-reset">再讀一遍</button></div>` : '') + `<div class="toc">${bk.toc.map((x, i) => `<button class="toc-i ${bk.done.includes(i) ? 'done' : ''} ${i === bk.ci ? 'cur' : ''}" id="toc-${i}" data-ts="ch" data-v="${i}">
         <span class="ls-ck">${bk.done.includes(i) ? SVG.check : ''}</span><span class="toc-n">第${zhNum(i + 1)}篇</span><span class="toc-t">${esc(x.t)}</span>${i === bk.ci && (bk.at != null || bk.done.length) ? '<span class="bk-flag">讀到這</span>' : ''}</button>`).join('')}</div>`
         + `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><span class="bk-foot-b"><button class="btn ghost sm" data-ts="bk-reset">重新開始讀</button><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></span></div>`;
       done = null;
@@ -900,7 +900,10 @@ function renderText() {
     body = `<select class="ls-book" data-ts-book>${BOOKS.map(([n], i) => `<option value="${i + 1}" ${b === i + 1 ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <div class="toc">${Array.from({ length: d.total }, (_, i) => { const m = i + 1, k = `${b}_${m}`, dn = lsRead().includes(k), cur = b === db.ls.b && m === db.ls.m, t = db.ls.titles[k];
         return `<button class="toc-i ${dn ? 'done' : ''} ${cur ? 'cur' : ''}" id="toc-${i}" data-ts="lsm" data-v="${m}">
-          <span class="ls-ck">${dn ? SVG.check : ''}</span><span class="toc-n">第${zhNum(m)}篇</span><span class="toc-t">${t ? esc(t.replace(/^第.{1,6}篇\s*/, '')) : ''}</span>${cur ? '<span class="bk-flag">讀到這</span>' : ''}</button>`; }).join('')}</div>`;
+          <span class="ls-ck">${dn ? SVG.check : ''}</span><span class="toc-n">第${zhNum(m)}篇</span><span class="toc-t">${t ? esc(t.replace(/^第.{1,6}篇\s*/, '')) : ''}</span>${cur ? '<span class="bk-flag">讀到這</span>' : ''}</button>`; }).join('')}</div>
+      <div class="bk-foot"><span class="muted small">${Math.min(d.total, lsRead().filter(k => k.startsWith(b + '_')).length)} / ${d.total} 篇</span><button class="btn ghost sm danger-t" data-ts="ls-reset">清除這卷進度</button></div>`;
+    const nd = lsRead().filter(k => k.startsWith(b + '_')).length;
+    if (d.total && nd >= d.total) body = `<div class="again"><b>這卷讀完了 🎉</b><button class="btn sm" data-ts="ls-reset">再讀一遍</button></div>` + body;
     done = null;
   } else {
     const isCur = d.b === db.ls.b && d.m === db.ls.m;
@@ -989,6 +992,13 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     const nb = dlg.querySelector('.rd-body'), el = document.getElementById('bp-' + b.dataset.v);
     nb.scrollTop += el.getBoundingClientRect().top - top;
     return;
+  }
+  if (b.dataset.ts === 'ls-reset') {   // 生命讀經：這一卷讀過的篇清掉，從第一篇重新開始（打卡紀錄保留）
+    const bb = ts.tb;
+    if (!confirm(`清除${lsName(bb)}生命讀經的進度？\n讀過的篇都會清掉，從第一篇重新開始。\n打卡紀錄會保留。`)) return;
+    db.ls.read = lsRead().filter(k => !k.startsWith(bb + '_'));
+    db.ls.b = bb; db.ls.m = 1; db.ls.at = null;
+    save(); toast('已清除，從第一篇重新開始'); renderText(); if (current === 'today') { keepScroll = true; render(); } return;
   }
   if (b.dataset.ts === 'bk-reset') {   // 讀到哪、讀完的篇清掉，從第一篇重新開始（劃記保留）；沒劃記的篇順便重抓
     if (!confirm('清除這本的閱讀紀錄？\n讀到哪、讀完的篇都會清掉，從第一篇重新開始。\n劃記和打卡紀錄會保留。')) return;
