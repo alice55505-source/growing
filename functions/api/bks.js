@@ -76,18 +76,29 @@ async function leeToc(a, b) {
     return { t: !part ? '說明' : !chap || chap === part ? part : `${part}・${chap}`, u };
   }));
 }
+// christiansquare.org 倪柝聲文集：一頁目錄列出三輯共 62 冊（只有 http）
+async function neeColl() {
+  const idx = 'http://www.christiansquare.org/%E5%80%AA%E6%9F%9D%E8%81%B2%E6%96%87%E9%9B%86/%E5%80%AA%E6%9F%9D%E5%A3%B0%E6%96%87%E9%9B%86%E7%9A%84%E7%9B%AE%E5%BD%95.htm';
+  const html = await get(idx), out = [];
+  for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]{0,300}?)<\/a>/gi)) {
+    const t = clean(m[2]).replace(/\s+/g, ''); if (!t) continue;
+    let u; try { u = new URL(decode(m[1]), idx).href; } catch (e) { continue; }
+    if (/%E7%9B%AE%E5%BD%95\.htm$/i.test(u) && u.split('/').length >= 7) out.push({ t, u, s: 'nee' });
+  }
+  return out;
+}
 const SOURCES = [
   manaCxxl, manaLee,
   // mana.stmn1.com 職事書報：各類別一頁
   ...[1, 2, 3, 4, 5, 7, 8].map(c => async () => links(await get(`https://mana.stmn1.com/books/${c}/${c}000.html`), `https://mana.stmn1.com/books/${c}/`, /^\d{4,5}\.html$/, 'mana')),
   // 水流職事站 網上圖書
   async () => links(await get('https://www.lsmchinese.org/books/index.html'), 'https://www.lsmchinese.org/books/', /^\d\d-\d{3}-\d{3}\.html$/, 'lsm'),
-  lightinnj,
+  lightinnj, neeColl,
 ];
 export async function onRequestGet({ request, waitUntil }) {
   const lee = request && new URL(request.url).searchParams.get('lee');
   if (lee) { const [a, b] = lee.split('-').map(Number); if (!(a >= 880000 && b >= a && b < 890000)) return json({ error: '參數錯誤' }, 400); return json({ toc: await leeToc(a, b) }, 200, 30 * 86400); }
-  const key = new Request('https://cache.local/bks3'), cache = caches.default;
+  const key = new Request('https://cache.local/bks4'), cache = caches.default;
   const hit = await cache.match(key); if (hit) return hit;
   const parts = await Promise.all(SOURCES.map(f => f().catch(() => [])));
   const seen = new Set(), list = [];
