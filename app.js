@@ -1062,6 +1062,11 @@ function renderText() {
           </div>` : `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`);
       done = null;
     }
+  } else if (ts.kind === 'dg') {
+    title = d.title; sub = '職事文摘';
+    body = d.blocks.map((x, i) => x.h ? (i ? `<h4 id="bp-${i}">${esc(x.h)}</h4>` : `<h4 class="bk-h" id="bp-${i}">${esc(x.h)}</h4>`)
+      : `<div class="para bk-p" id="bp-${i}" data-pid="p${i}"><span class="tx">${hlText(x.p, hlList(marks['p' + i]), 'p' + i)}</span></div>`).join('');
+    done = null;
   } else if (ts.view === 'toc') {
     const b = ts.tb;
     title = '生命讀經目錄'; sub = `${d.book || lsName(b) + '生命讀經'}・共 ${d.total} 篇`;
@@ -1232,6 +1237,7 @@ function auId() {
   if (ts.kind === 'ls') return `l${ts.data.b}_${ts.data.m}`;
   if (ts.kind === 'gs') return `g${ts.arg.x.b}_${ts.arg.x.m}_${ts.arg.x.p}`;
   if (ts.kind === 'book') return `k${ts.arg}_${ts.ci}`;
+  if (ts.kind === 'dg') return 'd' + ts.data.key;
   return '';
 }
 const auFmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -1440,9 +1446,9 @@ async function auStart(fromIdx) {
       const k = fromIdx != null && marks[fromIdx] ? fromIdx : 0;
       if (marks[k]) { const go = () => { a.currentTime = Math.max(0, marks[k].t - (k ? 0 : 0.3)); }; if (a.readyState >= 1) go(); else a.addEventListener('loadedmetadata', go, { once: true }); }
     } else {
-      const x = ts.kind === 'ls' ? { b: ts.data.b, m: ts.data.m } : ts.arg.x;
-      let full = ts.kind === 'ls' ? ts.data : null;
-      if (!full || !full.audio) full = await fetch(`api/ls?b=${x.b}&m=${x.m}`).then(r => r.json());
+      const x = ts.kind === 'ls' ? { b: ts.data.b, m: ts.data.m } : ts.kind === 'dg' ? null : ts.arg.x;
+      let full = ts.kind === 'ls' || ts.kind === 'dg' ? ts.data : null;
+      if ((!full || !full.audio) && x) full = await fetch(`api/ls?b=${x.b}&m=${x.m}`).then(r => r.json());
       if (tok !== AU.tok) return;
       if (!full.audio) throw new Error('這篇沒有音檔');
       src = full.audio; a.src = src;
@@ -1714,30 +1720,47 @@ async function loadDigest(body, at) {
     }
     if (!document.body.contains(body)) return;
     const items = dgCache[key];
-    body.innerHTML = items.length ? items.map(x => `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
-      ${x.audio ? `<details class="dg-au"><summary>🔊 聽文摘</summary><audio controls preload="none" src="${esc(x.audio)}"></audio></details>` : ''}
-      ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}</div>`).join('')
+    body.innerHTML = items.length ? items.map((x, i) => `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
+      ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
+      <button class="more" data-act="dg-open" data-v="${i}">閱讀全文${x.audio ? '・可朗讀' : ''}</button></div>`).join('')
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
-    const om = document.getElementById('dgMore'); if (om) om.remove();
-    if (items.length) { body.classList.remove('open'); body.insertAdjacentHTML('afterend', '<button class="more" data-act="dg-more" id="dgMore">展開全文</button>'); }
+    body.classList.add('open');
   } catch (e) { if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${navigator.onLine ? '讀不到職事文摘' : '離線中，無法載入'}</div>`; }
 }
 
 // 文摘 PDF：在手機上取出文字、轉繁體，直接顯示
 var dgText = {};
+async function dgTextOf(u) {
+  if (!dgText[u]) {
+    const doc = await pdfDoc(u), lines = await pdfLines(doc, 1, doc.numPages);
+    dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著').replace(/(?<![公千萬鄉鄰故])里(?![程長])/g, '裡'));
+  }
+  return dgText[u];
+}
+const dgHead = t => t.length <= 24 && !/[，。；：、？！」』）)]$/.test(t);   // 短、沒有句讀的行是小標題
+// 今日卡片：每份文摘先直接顯示開頭幾段，「閱讀全文」打開抽屜（可朗讀）
 async function dgLoad(box) {
   const u = box.dataset.pdf;
   try {
-    if (!dgText[u]) {
-      const doc = await pdfDoc(u), lines = await pdfLines(doc, 1, doc.numPages);
-      dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著').replace(/(?<![公千萬鄉鄰故])里(?![程長])/g, '裡'));
-    }
+    const T = (await dgTextOf(u)).filter((t, i) => i || !dgHead(t));
     if (!document.body.contains(box)) return;
-    // 短、沒有句讀的行是小標題（第一行是文摘標題，上面已經有了就略過）
-    const T = dgText[u].filter((t, i) => i || t.length > 24 || /[，。；：、？！」』）)]$/.test(t));
-    box.className = 'dg-body'; box.innerHTML = T.map(t => t.length <= 24 && !/[，。；：、？！」』）)]$/.test(t) ? `<h4>${esc(t)}</h4>` : `<div class="para">${esc(t)}</div>`).join('');
+    box.className = 'dg-body'; box.innerHTML = T.slice(0, 2).map(t => dgHead(t) ? `<h4>${esc(t)}</h4>` : `<div class="para">${esc(t)}</div>`).join('');
   } catch (err) { if (document.body.contains(box)) box.innerHTML = `${navigator.onLine ? '文摘讀取失敗' : '離線中，無法載入'}　<button class="chip ghost" type="button" onclick="dgLoad(this.parentNode)">再試一次</button>`; }
+}
+async function openDigest(x) {
+  ts = { kind: 'dg', arg: x };
+  const dlg = document.getElementById('textSheet');
+  dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
+  dlg.showModal();
+  try {
+    const T = await dgTextOf(x.pdf);
+    // 音檔開頭會先念標題：標題當第一段，朗讀才對得上
+    const blocks = [{ h: x.title }, ...T.filter((t, i) => i || !dgHead(t)).map(t => dgHead(t) ? { h: t } : { p: t })];
+    if (ts.kind !== 'dg' || ts.arg !== x) return;
+    ts.data = { key: (x.audio || x.pdf).replace(/^.*attachment%3A([0-9a-f-]{36}).*$/i, '$1').slice(0, 40), title: x.title, blocks, audio: x.audio || '' };
+    renderText();
+  } catch (e) { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${navigator.onLine ? '文摘讀取失敗' : '離線中，無法載入'}</div>`; }
 }
 
 /* 全文閱讀（底部抽屜） */
@@ -1779,15 +1802,15 @@ function tsKey() {
   const d = ts && ts.data;
   if (!d) return '';
   if (ts.view === 'toc') return '';
-  return ts.kind === 'gs' ? (ts.arg.w ? `gs|${ts.arg.w}|${ts.arg.d}` : `co|${ts.arg.x.b}|${ts.arg.x.m}|${ts.arg.x.p}`) : ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : bookHlKey(ts.arg, ts.ci);
+  return ts.kind === 'gs' ? (ts.arg.w ? `gs|${ts.arg.w}|${ts.arg.d}` : `co|${ts.arg.x.b}|${ts.arg.x.m}|${ts.arg.x.p}`) : ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : ts.kind === 'dg' ? `dg|${d.key}` : bookHlKey(ts.arg, ts.ci);
 }
 function hlCtx() {
   const R = document.getElementById('reader'), T = document.getElementById('textSheet');
   if (R.open && rd.data) return { dlg: R, key: hlKey(rd.data), meta: { kind: 'mr', label: `晨興・${rd.data.day === 0 ? '綱目' : dayName(rd.data.day)}`, date: rd.date, week: rd.data.week, day: rd.data.day }, redraw: renderReader };
   if (T.open && ts && ts.data && ts.view !== 'toc') {
     const d = ts.data;
-    const label = ts.kind === 'gs' ? `共追・${d.title}` : ts.kind === 'bible' ? chName(ts.arg) : ts.kind === 'ls' ? `${d.book} ${d.title}` : (bk => bk.toc.length > 1 ? `${bk.title}・${bk.toc[ts.ci].t}` : bk.title)(bookFix(shelf().find(x => x.id === ts.arg)));
-    return { dlg: T, key: tsKey(), meta: { kind: ts.kind === 'gs' ? 'ls' : ts.kind, label, date: today() }, redraw: () => { const y = T.querySelector('.rd-body').scrollTop; renderText(); T.querySelector('.rd-body').scrollTop = y; } };
+    const label = ts.kind === 'gs' ? `共追・${d.title}` : ts.kind === 'bible' ? chName(ts.arg) : ts.kind === 'ls' ? `${d.book} ${d.title}` : ts.kind === 'dg' ? `職事文摘・${d.title}` : (bk => bk.toc.length > 1 ? `${bk.title}・${bk.toc[ts.ci].t}` : bk.title)(bookFix(shelf().find(x => x.id === ts.arg)));
+    return { dlg: T, key: tsKey(), meta: { kind: ts.kind === 'gs' ? 'ls' : ts.kind === 'dg' ? 'book' : ts.kind, label, date: today() }, redraw: () => { const y = T.querySelector('.rd-body').scrollTop; renderText(); T.querySelector('.rd-body').scrollTop = y; } };
   }
   return null;
 }
@@ -2823,7 +2846,7 @@ view.addEventListener('click', ev => {
     if (!bookBusy) addBook(it.u, it.t, it); return;
   }
   if (act === 'bk-toc') return openToc(b.dataset.v);
-  if (act === 'dg-more') { const m = document.getElementById('mrBody'), o = m.classList.toggle('open'); b.textContent = o ? '收合' : '展開全文'; if (!o) m.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  if (act === 'dg-open') { const at = mrAt(mrViewDate()), it = (dgCache[`${at.series}|${at.week}`] || [])[+b.dataset.v]; if (it) openDigest(it); return; }
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') { mrOpt.outline = false; mrOpt.dg = false; }
     if (act === 'mr-outline') { mrOpt.outline = true; mrOpt.dg = false; }
@@ -2910,7 +2933,7 @@ const TOUR = [
   ['today', '.bell:not(.shr)', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
-  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘內容直接顯示；要聽可以點「🔊 聽文摘」。', '晨興', 12],
+  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，打開「朗讀」可以跟著聽、點段落跳到那裡。', '晨興', 12],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
