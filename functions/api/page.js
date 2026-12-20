@@ -60,6 +60,8 @@ function extract(html, base) {
   if (toc.weak && strip(body).length > toc.reduce((n, x) => n + x.t.length, 0) * 4 + 800) toc = [];   // 一般文章裡剛好有兩個同樣格式的連結，不是目錄
   // 經文彈出框（點經節跳出的 modal）不要，經節名稱留在原句裡
   body = dropBlock(body, /<div\b[^>]*class\s*=\s*["']?modal\b[^>]*>/i);
+  // 段落沒有關（<p> 比 </p> 多，例如 lightinnj）：每個 <p 前面先關掉上一段
+  if ((body.match(/<p\b/gi) || []).length > (body.match(/<\/p>/gi) || []).length * 1.5) body = body.replace(/<p\b/gi, '</p><p');
   // 綱目：「纲目」小標後面緊接的那一整塊（裡面一行一行是 class="l1"、"l2"…，有的還夾每一點的「读经：」）
   //       → 從內文拿出來另外給（前端摺起來）；找不到小標就只抓 l1/l2 那些列
   const rowLine = r => {
@@ -118,6 +120,7 @@ function extract(html, base) {
   paras = paras.filter(t => !/^[\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|書籤|书签|加入書架|加入书架)([\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|書籤|书签))*[\s|｜·•<>《》«»←→]*$/.test(t));
   // 開頭的「讀經：…」另外給（前端摺起來）
   let read = '';
+  paras = paras.filter((t, i) => !(i < 3 && /^(书名|書名)\s*[:：]/.test(t)));   // 「書名：…」那行不要
   paras = paras.filter((t, i) => { if (i < 3 && !read && /^(读经|讀經)\s*[：:]/.test(t)) { read = t.replace(/^(读经|讀經)\s*[：:]\s*/, ''); return false; } return true; });
   return { title, paras, toc, pre: read || ol.length ? { read, ol } : null };
 }
@@ -136,7 +139,6 @@ export async function onRequestGet({ request }) {
     }
     let html;
     try { html = new TextDecoder(cs.toLowerCase()).decode(buf); } catch (e) { html = new TextDecoder('utf-8').decode(buf); }
-    if (new URL(request.url).searchParams.get('rawtmp') && /lightinnj\.org$/.test(new URL(url).hostname)) return new Response(html.slice(0, 6000), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     const { title, paras, toc, pre } = extract(html, r.url || url);
     if (!paras.length && !toc.length && !new URL(request.url).searchParams.get('links')) return json({ error: '這個網頁抓不到文字內容' }, 422);
     // links=1：另外列出頁面上所有連結（書報搜尋整理網站目錄時用）
