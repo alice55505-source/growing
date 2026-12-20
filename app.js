@@ -1328,20 +1328,45 @@ function auSnap(est, P) {
 // 生命讀經／共追：把畫面上的段落對到整篇信息的字數位置
 function auLsMarks(full, view, dur, P) {
   const N = s => norm(s || '');
-  const F = full.blocks.map(x => N(x.p || x.h)), cum = [0]; F.forEach(t => cum.push(cum[cum.length - 1] + t.length));
-  const total = cum[cum.length - 1] || 1, marks = []; let j = 0, last = -1;
+  const F = full.blocks.map(x => N(x.p || x.h)), L = F.map(t => t.length), cum = [0]; L.forEach(n => cum.push(cum[cum.length - 1] + n));
+  const total = cum[cum.length - 1] || 1, nb = F.length;
+  // 音檔開頭先念「感謝主，我們現在來到○○生命讀經第○篇（篇名）」，文字裡沒有 → 先扣掉這段
+  const ic = full.book || full.title ? N('感謝主我們現在來到' + (full.book || '') + (full.title || '')).length : 0;
+  const t0 = ic / (total + ic) * dur, est = cum.map(c => t0 + c / total * (dur - t0));
+  let T = est;
+  if (P && nb > 1) {
+    // 每段的起點對到一個停頓：在估計位置前後 20 秒內挑，讓每段的語速都接近整篇的平均（動態規劃）
+    const r0 = total / (dur - t0);
+    const cands = F.map((_, i) => {
+      if (i === 0) return [{ t: Math.max(0, auSnap(t0, P)), w: 1 }];
+      const c = P.filter(([a, b]) => b > est[i] - 20 && b < est[i] + 20 && b - a >= 0.4).map(([a, b]) => ({ t: b - 0.15, w: Math.min(b - a, 1.5) }));
+      c.push({ t: est[i], w: -0.5 }); return c;
+    });
+    const cost = [cands[0].map(() => 0)], back = [null];
+    for (let i = 1; i < nb; i++) {
+      cost[i] = []; back[i] = [];
+      cands[i].forEach((c, k) => {
+        let bc = 1e9, bk = 0;
+        cands[i - 1].forEach((p, j) => { if (c.t <= p.t + 0.5) return; const v = cost[i - 1][j] + 6 * Math.abs(Math.log(L[i - 1] / (c.t - p.t) / r0)) * Math.sqrt(L[i - 1] / 100) - c.w; if (v < bc) { bc = v; bk = j; } });
+        cost[i][k] = bc; back[i][k] = bk;
+      });
+    }
+    const last = cost[nb - 1]; let k = last.indexOf(Math.min(...last)); T = [];
+    for (let i = nb - 1; i >= 0; i--) { T[i] = cands[i][k].t; k = i ? back[i][k] : 0; }
+    T.push(dur);
+  }
+  const marks = []; let j = 0, lastK = -1;
   view.forEach((x, i) => {
     const t = N(x.p || x.h); if (t.length < 4) return;
     const key = t.slice(0, 12);
-    for (let k = j; k < F.length; k++) { const o = F[k].indexOf(key); if (o >= 0) { j = k; last = k; marks.push({ sel: '#bp-' + i, t: (cum[k] + o) / total * dur }); return; } }
+    for (let k = j; k < F.length; k++) { const o = F[k].indexOf(key); if (o >= 0) { j = k; lastK = k; marks.push({ sel: '#bp-' + i, t: T[k] + (o ? o / (L[k] || 1) * (T[k + 1] - T[k]) : 0) }); return; } }
   });
-  const end = last >= 0 && last + 1 < F.length ? cum[last + 1] / total * dur : dur;
-  if (P) { marks.forEach(m => { m.t = auSnap(m.t, P); }); }
+  const end = lastK >= 0 && lastK + 1 < F.length ? T[lastK + 1] : dur;
   for (let i = 1; i < marks.length; i++) if (marks[i].t < marks[i - 1].t) marks[i].t = marks[i - 1].t;
   // 共追當天開頭列的經節（「14因這緣故…」）：信息裡可能在很前面就引用過，對到那裡會先播一大段畫面上沒有的內容 → 經節不對時間
   const fp = marks.findIndex(m => !/^\d/.test((view[+m.sel.slice(4)] || {}).p || ''));
   if (fp > 0 && marks[fp].t - marks[fp - 1].t > 45) marks.splice(0, fp);
-  return { marks, end: end < dur - 1 && P ? auSnap(end, P) : end };
+  return { marks, end };
 }
 // 晨興：音檔開頭還有別的（報系列、週次等），用「信息選讀」前的長停頓定位兩段，各段內再照字數分
 function mrMarks(view, dur, P) {
@@ -1691,10 +1716,24 @@ async function loadDigest(body, at) {
     const items = dgCache[key];
     body.innerHTML = items.length ? items.map(x => `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
       ${x.audio ? `<audio controls preload="none" src="${esc(x.audio)}"></audio>` : ''}
-      ${x.pdf ? `<a class="btn ghost dg-pdf" href="${esc(x.pdf)}" target="_blank" rel="noopener">看文摘 PDF</a>` : ''}</div>`).join('')
+      ${x.pdf ? `<details class="dg-read" data-pdf="${esc(x.pdf)}"><summary>閱讀文摘</summary><div class="dg-body muted small">載入中…</div></details>` : ''}</div>`).join('')
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
   } catch (e) { if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${navigator.onLine ? '讀不到職事文摘' : '離線中，無法載入'}</div>`; }
 }
+
+// 文摘 PDF：在手機上取出文字、轉繁體，直接顯示
+const dgText = {};
+document.addEventListener('toggle', async e => {
+  const d = e.target; if (!d.classList || !d.classList.contains('dg-read') || !d.open || d.dataset.done) return;
+  d.dataset.done = 1; const box = d.querySelector('.dg-body'), u = d.dataset.pdf;
+  try {
+    if (!dgText[u]) {
+      const doc = await pdfDoc(u), lines = await pdfLines(doc, 1, doc.numPages);
+      dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並'));
+    }
+    box.className = 'dg-body'; box.innerHTML = dgText[u].map(t => `<div class="para">${esc(t)}</div>`).join('');
+  } catch (err) { delete d.dataset.done; box.textContent = navigator.onLine ? '文摘讀取失敗，再點一次試試' : '離線中，無法載入'; }
+}, true);
 
 /* 全文閱讀（底部抽屜） */
 function openReader() {

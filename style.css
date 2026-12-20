@@ -858,3 +858,8 @@ dialog.guide{width:min(92vw,380px)}
 .dg-t{font-weight:600;color:#2c3a48;margin-bottom:10px;line-height:1.6}
 .dg-item audio{width:100%;height:40px;margin-bottom:8px}
 .dg-pdf{display:inline-block;text-decoration:none}
+
+.dg-read>summary{list-style:none;cursor:pointer;display:inline-block;padding:8px 16px;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:14px}
+.dg-read>summary::-webkit-details-marker{display:none}
+.dg-read[open]>summary{margin-bottom:6px}
+.dg-body .para{margin:8px 0}
