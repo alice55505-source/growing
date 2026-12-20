@@ -1102,6 +1102,7 @@ function renderText() {
     ol = `<div class="ol-pop">${heads.map(([i, h, lv]) => `<button class="ol-i lv${lv || 1}" data-ts="jump" data-v="${i}">${esc(h)}</button>`).join('') || '<div class="muted small">這篇沒有小標題</div>'}
       ${multi ? `<button class="btn ghost ol-toc" data-ts="${ts.kind === 'gs' ? 'gsweek' : ts.kind === 'ls' ? 'lstoc' : 'toc'}">${ts.kind === 'gs' ? '本週目錄' : '全書目錄'}</button>` : ''}</div>`;
   }
+  const trBox = document.getElementById('tour'), trIn = trBox && dlg.contains(trBox);
   dlg.innerHTML = `
   <div class="rd-head"><div class="grab"></div>
     <div class="rd-row">${hasOl ? `<button class="ol-btn ${ts.ol ? 'on' : ''}" data-ts="ol">綱目</button>` : ''}<div class="rd-tt"><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><button class="x" data-ts="close" aria-label="關閉">✕</button></div>
@@ -1113,6 +1114,7 @@ function renderText() {
     ${ts.view === 'toc' ? '' : noteHtml()}${foot}
     ${done === null ? '' : `<button class="btn done-btn ${done ? 'ghost' : ''}" data-ts="done">${done ? '已讀完 ✓' : '讀完了'}</button>`}
   </div>`;
+  if (trIn) { dlg.appendChild(trBox); setTimeout(tourPlace, 30); }
   barScroll(dlg);  auAfter();
 }
 document.getElementById('textSheet').addEventListener('click', ev => {
@@ -1841,6 +1843,7 @@ function renderReader() {
   const dayLabel = data.day === 0 ? '綱目' : dayName(data.day);
   const n = Object.values((db.hl[hlKey(data)] || {}).items || {}).flatMap(hlList).length;
   const scroll = dlg.querySelector('.rd-body') ? dlg.querySelector('.rd-body').scrollTop : 0;
+  const trBox = document.getElementById('tour'), trIn = trBox && dlg.contains(trBox);   // 重畫會洗掉導覽框，先記下
   dlg.innerHTML = `
   <div class="rd-head">
     <div class="grab"></div>
@@ -1856,6 +1859,7 @@ function renderReader() {
     ${mrQHtml(data)}
     ${noteHtml()}
   </div>`;
+  if (trIn) { dlg.appendChild(trBox); setTimeout(tourPlace, 30); }
   dlg.querySelector('.rd-body').scrollTop = scroll;
   if (mrQ === null) mrQLoad().then(() => { if (dlg.open && rd.data === data && mrQOf(data).length) renderReader(); });
   (data.day === 0 ? bdLoad(data) : ptsLoad(data)).then(ok => { if (ok && dlg.open && rd.data === data) renderReader(); });
