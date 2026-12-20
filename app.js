@@ -345,19 +345,19 @@ async function fetchPage(url) {
 var bkIdx = null;
 async function bkIndex() {
   if (bkIdx) return bkIdx;
-  localStorage.removeItem(STORE + '-bks'); localStorage.removeItem(STORE + '-bks2');
-  const c = JSON.parse(localStorage.getItem(STORE + '-bks3') || 'null');
+  localStorage.removeItem(STORE + '-bks'); localStorage.removeItem(STORE + '-bks2'); localStorage.removeItem(STORE + '-bks3');
+  const c = JSON.parse(localStorage.getItem(STORE + '-bks4') || 'null');
   if (c && Date.now() - c.t < 7 * 864e5) return (bkIdx = c.list);
   const d = await fetch('api/bks').then(r => r.json());
   if (!d.list) throw new Error(d.error || '書報清單讀取失敗');
   const tt = await toTrad(d.list.map(x => x.t));
   // 不同網站的同一本書只留一個（清單裡 mana 排前面，內容較完整）
   const seen = new Set(); bkIdx = [];
-  d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) return; seen.add(k); bkIdx.push({ t: tt[i], u: x.u }); });
-  try { localStorage.setItem(STORE + '-bks3', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
+  d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) return; seen.add(k); bkIdx.push(Object.assign({ t: tt[i], u: x.u }, x.toc ? { toc: x.toc } : {}, x.lee ? { lee: x.lee } : {})); });
+  try { localStorage.setItem(STORE + '-bks4', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
   return bkIdx;
 }
-const bkNorm = t => t.replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
+const bkNorm = t => t.replace(/[0-9０-９]/g, c => '〇一二三四五六七八九'[(c.charCodeAt(0) - 48) % 65248 % 10]).replace(/[零]/g, '〇').replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
 let bkQ = 0;
 async function bkSearch(q) {
   const box = document.getElementById('bkRes'); if (!box) return;
@@ -371,19 +371,28 @@ async function bkSearch(q) {
     const have = new Set(shelf().map(b => b.url));
     const hits = idx.map(x => ({ x, n: bkNorm(x.t) })).filter(o => terms.every(t => o.n.includes(t)))
       .sort((a, b) => (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || a.n.length - b.n.length).slice(0, 30);
-    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-u="${esc(x.u)}" data-t="${esc(x.t)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站', 'www.lightinnj.org': 'lightinnj' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
+    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-i="${idx.indexOf(x)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站', 'www.lightinnj.org': 'lightinnj' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
       : '<div class="muted small">找不到，換個關鍵字，或直接貼上連結</div>';
   } catch (e) { if (tok === bkQ) box.innerHTML = `<div class="muted small">${esc(navigator.onLine ? e.message : '離線中，無法搜尋')}</div>`; }
 }
 let bkTimer = 0;
 document.addEventListener('input', ev => { if (ev.target.matches('#bkForm [name=url]')) { clearTimeout(bkTimer); bkTimer = setTimeout(() => bkSearch(ev.target.value), 250); } });
-async function addBook(url, name) {
+async function addBook(url, name, it) {
   bookBusy = true; keepScroll = true; render();
   try {
-    const d = await fetchPage(url);
+    let d;
+    if (it && it.toc) d = { url, title: name, toc: it.toc };   // 目錄已經知道（初信餵養）
+    else if (it && it.lee) {   // 李常受文集：一冊是一串連續頁面，分批抓各頁標題
+      const [a, z] = it.lee, toc = [];
+      for (let i = a; i <= z; i += 40) { const r = await fetch(`api/bks?lee=${i}-${Math.min(z, i + 39)}`).then(r => r.json()); if (!r.toc) throw new Error(r.error || '目錄讀取失敗'); toc.push(...r.toc); }
+      d = { url, title: name, toc };
+    } else d = await fetchPage(url);
     const id = uid();
     let b;
-    if (d.toc && d.toc.length >= 2) {   // 目錄頁：只留各章連結
+    if (d.toc && d.toc.length >= 2 && it && (it.toc || it.lee)) {
+      const ts2 = await toTrad(d.toc.map(x => x.t));
+      b = { id, url, title: name, toc: d.toc.map((x, i) => ({ t: ts2[i], u: x.u })) };
+    } else if (d.toc && d.toc.length >= 2) {   // 目錄頁：只留各章連結
       // 兩層目錄（書 → 第一輯 → 各篇）：每一章自己又是目錄，就展開成一串
       const f0 = await fetchPage(d.toc[0].u).catch(() => null);
       if (f0 && f0.toc && f0.toc.length >= 2) {
@@ -2544,8 +2553,9 @@ view.addEventListener('click', ev => {
   if (act === 'gs-week') return openGsWeek(coToday().k);
   if (act === 'bk-open') return openBook(b.dataset.v);
   if (act === 'bk-pick') {
-    const ex = shelf().find(x => x.url === b.dataset.u); if (ex) return openBook(ex.id);
-    if (!bookBusy) addBook(b.dataset.u, b.dataset.t); return;
+    const it = bkIdx && bkIdx[+b.dataset.i]; if (!it) return;
+    const ex = shelf().find(x => x.url === it.u); if (ex) return openBook(ex.id);
+    if (!bookBusy) addBook(it.u, it.t, it); return;
   }
   if (act === 'bk-toc') return openToc(b.dataset.v);
   if (act.startsWith('mr-')) {
@@ -2645,7 +2655,7 @@ const TOUR = [
   ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '點篇名就打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、晨興都能聽朗讀，書報用手機內建語音。打開「朗讀」後，點哪一節、哪一段就從那裡往下念；不用就關掉。讀經念完自動打卡接下一章。音檔線上串流，不佔手機空間。', '生命讀經', 9],
-  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站的書都在裡面），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報', 10],
+  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書都在裡面，含初信餵養、李常受文集），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報', 10],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
   ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上用說的記一則美地（不想說就再點麥克風關掉，改打字）。按住可以拖到旁邊。Android 長按桌面圖示也有「記美地」，可以拖到桌面變成捷徑。', '美地', 6],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],

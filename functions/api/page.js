@@ -120,8 +120,8 @@ function extract(html, base) {
   paras = paras.filter(t => !/^[\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|書籤|书签|加入書架|加入书架)([\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|書籤|书签))*[\s|｜·•<>《》«»←→]*$/.test(t));
   // 開頭的「讀經：…」另外給（前端摺起來）
   let read = '';
-  paras = paras.filter((t, i) => !(i < 3 && /^(书名|書名)\s*[:：]/.test(t)));   // 「書名：…」那行不要
-  paras = paras.filter((t, i) => { if (i < 3 && !read && /^(读经|讀經)\s*[：:]/.test(t)) { read = t.replace(/^(读经|讀經)\s*[：:]\s*/, ''); return false; } return true; });
+  paras = paras.filter((t, i) => !(i < 3 && (/^(书名|書名)\s*[:：]/.test(t) || /^李常受文集.{4,12}[册冊]$/.test(t) || /^《[^》]*》$/.test(t))));   // 「書名：…」、文集冊名、《書名》那幾行不要
+  paras = paras.filter((t, i) => { if (i < 4 && !read && /^(读经|讀經)\s*[：:]/.test(t)) { read = t.replace(/^(读经|讀經)\s*[：:]\s*/, ''); return false; } return true; });
   return { title, paras, toc, pre: read || ol.length ? { read, ol } : null };
 }
 

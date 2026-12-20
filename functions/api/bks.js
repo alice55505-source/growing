@@ -38,15 +38,56 @@ async function lightinnj() {
   }));
   return out;
 }
+// mana 初信餵養：一頁裡分好幾個系列，每系列幾週、每週 8 篇 → 每個系列當一本書，目錄直接給
+async function manaCxxl() {
+  const base = 'https://mana.stmn1.com/cxxl/', html = await get(base + 'index.html');
+  const pages = {}; for (const m of html.matchAll(/<div data-role="page" id="(Gallery\d+)"[\s\S]*?(?=<div data-role="page"|$)/g)) pages[m[1]] = m[0];
+  const main = html.slice(0, html.search(/<div data-role="page" id="Gallery/));
+  const books = []; let cur = null;
+  for (const m of main.matchAll(/<a href="#(Gallery\d+)">([^<]*)<\/a>|>\s*((?:初信|牧養|牧养)[^<>]{1,20}?)\s*</g)) {
+    if (m[3]) { cur = { t: clean(m[3]), u: base + 'index.html#s' + (books.length + 1), s: 'mana', toc: [] }; books.push(cur); continue; }
+    if (!cur || !pages[m[1]]) continue;
+    const wk = clean(m[2]).split(/\s+/)[0];
+    for (const x of pages[m[1]].matchAll(/<a href="(chuxinhtml\/[^"]+)"[^>]*>([^<]*)<\/a>/g)) cur.toc.push({ t: `${wk}・${clean(x[2])}`, u: base + x[1] });
+  }
+  const out = books.filter(b => b.toc.length);
+  // 牧養材料系列：一般的目錄頁
+  for (const m of html.matchAll(/<a href="\.\/(7012\/\d+\/index\d+\.htm)"[^>]*>([^<]*)<\/a>/g)) out.push({ t: '牧養材料・' + clean(m[2]), u: base + m[1], s: 'mana' });
+  return out;
+}
+// mana 李常受文集：每冊是一串連續頁面（沒有目錄頁），給起訖頁號，加入時再抓各頁標題
+async function manaLee() {
+  const base = 'https://mana.stmn1.com/Lee8/', html = await get(base + 'index.html');
+  const vols = []; let year = '';
+  for (const m of html.matchAll(/<a href="(\d{6})\.html"\s*>([^<]*)<\/a>/g)) {
+    const t = clean(m[2]);
+    if (/^李常受文集/.test(t)) { year = t; continue; }
+    vols.push({ t: year + t, n: +m[1] });
+  }
+  const last = +((await get(base + vols[0].n + '.html')).match(/href="(\d{6})\.html"[^>]*>\s*上一页/) || [])[1] || vols[vols.length - 1].n + 80;
+  return vols.map((v, i) => ({ t: v.t, u: `${base}${v.n}.html`, s: 'mana', lee: [v.n, i + 1 < vols.length ? vols[i + 1].n - 1 : last] }));
+}
+// 李常受文集一冊的目錄：GET /api/bks?lee=起-訖（一次最多 40 頁）
+async function leeToc(a, b) {
+  const base = 'https://mana.stmn1.com/Lee8/', ids = []; for (let i = a; i <= b && ids.length < 40; i++) ids.push(i);
+  return Promise.all(ids.map(async i => {
+    const u = `${base}${i}.html`, t = ((await get(u).catch(() => '')).match(/<title>([^<]*)/) || [])[1] || '';
+    const [, part = '', chap = ''] = t.split('|').map(x => x.trim());
+    return { t: !part ? '說明' : !chap || chap === part ? part : `${part}・${chap}`, u };
+  }));
+}
 const SOURCES = [
+  manaCxxl, manaLee,
   // mana.stmn1.com 職事書報：各類別一頁
   ...[1, 2, 3, 4, 5, 7, 8].map(c => async () => links(await get(`https://mana.stmn1.com/books/${c}/${c}000.html`), `https://mana.stmn1.com/books/${c}/`, /^\d{4,5}\.html$/, 'mana')),
   // 水流職事站 網上圖書
   async () => links(await get('https://www.lsmchinese.org/books/index.html'), 'https://www.lsmchinese.org/books/', /^\d\d-\d{3}-\d{3}\.html$/, 'lsm'),
   lightinnj,
 ];
-export async function onRequestGet({ waitUntil }) {
-  const key = new Request('https://cache.local/bks2'), cache = caches.default;
+export async function onRequestGet({ request, waitUntil }) {
+  const lee = request && new URL(request.url).searchParams.get('lee');
+  if (lee) { const [a, b] = lee.split('-').map(Number); if (!(a >= 880000 && b >= a && b < 890000)) return json({ error: '參數錯誤' }, 400); return json({ toc: await leeToc(a, b) }, 200, 30 * 86400); }
+  const key = new Request('https://cache.local/bks3'), cache = caches.default;
   const hit = await cache.match(key); if (hit) return hit;
   const parts = await Promise.all(SOURCES.map(f => f().catch(() => [])));
   const seen = new Set(), list = [];
