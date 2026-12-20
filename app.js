@@ -1974,7 +1974,10 @@ async function loadSeriesList() {
         if (mondayOf(new Date()) >= parseYmd(nw.anchor)) {
           M.cur = nw.series; M.auto = nw.series + nw.anchor; M.week = 1; M.anchor = nw.anchor;
           save(); keepScroll = true; render(); toast('晨興已進到新系列：' + nw.series);
-        } else if (!M.cur && mrSeriesList[1]) { M.cur = mrSeriesList[1]; save(); keepScroll = true; render(); }   // 新系列還沒開始：先讀上一本
+        } else if (!M.cur && mrSeriesList[1]) {   // 新系列還沒開始：這週是上一本的最後一週
+          M.cur = mrSeriesList[1]; if (W[M.cur]) { M.week = W[M.cur]; M.anchor = ymd(mondayOf(new Date())); }
+          save(); keepScroll = true; render();
+        }
       }
     }
     const sel = document.getElementById('seriesSel');
