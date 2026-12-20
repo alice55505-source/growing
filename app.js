@@ -1961,13 +1961,20 @@ async function loadSeriesList() {
   if (mrSeriesList) return;
   try {
     { const L = await (await fetch('api/mr?list=1')).json(); mrSeriesList = L.simp ? await toTrad(L.series || []) : L.series || [];
-      // 書的順序固定：新系列開始那週一到了，不論自動或自己選的，都換到新系列第一週
-      const nw = L.now, M = db.mr;
-      if (nw && nw.anchor && M.auto !== nw.series + nw.anchor && (M.series || M.cur) !== nw.series) {
+      const nw = L.now, M = db.mr, W = L.weeks || {};
+      if (M.series) {
+        // 自己選的系列：照自己的週數，讀完這本（超過篇數）就接下一本，多出來的週數帶過去
+        let at = mrAt(new Date()), i = mrSeriesList.indexOf(M.series), moved = '';
+        while (i > 0 && W[mrSeriesList[i]] && at.week > W[mrSeriesList[i]]) {
+          const wk = at.week - W[mrSeriesList[i]]; i--; M.series = moved = mrSeriesList[i]; M.week = wk; M.anchor = ymd(mondayOf(new Date())); at = mrAt(new Date());
+        }
+        if (moved) { save(); keepScroll = true; render(); toast(`晨興已接到下一本：${moved} 第${M.week}週`); }
+      } else if (nw && nw.anchor && M.auto !== nw.series + nw.anchor && M.cur !== nw.series) {
+        // 自動：跟 podcast 的進度；新系列開始的那週一到了才換
         if (mondayOf(new Date()) >= parseYmd(nw.anchor)) {
-          if (M.series) M.series = nw.series; M.cur = nw.series; M.auto = nw.series + nw.anchor; M.week = 1; M.anchor = nw.anchor;
+          M.cur = nw.series; M.auto = nw.series + nw.anchor; M.week = 1; M.anchor = nw.anchor;
           save(); keepScroll = true; render(); toast('晨興已進到新系列：' + nw.series);
-        } else if (!M.series && !M.cur && mrSeriesList[1]) { M.cur = mrSeriesList[1]; save(); keepScroll = true; render(); }   // 新系列還沒開始：自動模式先讀上一本
+        } else if (!M.cur && mrSeriesList[1]) { M.cur = mrSeriesList[1]; save(); keepScroll = true; render(); }   // 新系列還沒開始：先讀上一本
       }
     }
     const sel = document.getElementById('seriesSel');
@@ -2481,6 +2488,7 @@ view.addEventListener('submit', ev => {
     db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())), auto: db.mr.auto, cur: db.mr.cur, def8: 1 };
     mrOff = 0;
     save(); keepScroll = true; render(); toast('進度已更新');
+    mrSeriesList = null; loadSeriesList();   // 重新檢查要不要接下一本
     return;
   }
   const type = form.dataset.form;

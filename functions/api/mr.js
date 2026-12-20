@@ -200,7 +200,12 @@ export async function onRequestGet(ctx) {
   try {
     if (q.get('list')) {
       const fs = await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => []);
-      if (fs.length) return json({ series: fs.slice(0, 4), now: await cached(ctx, 'feed-now', 3600, feedNow).catch(() => null) });
+      if (fs.length) {
+        // 每個系列有幾週（notion 的篇數），前端用來在讀完一本時接到下一本
+        const ns = await cached(ctx, 'n-series3', 3 * 3600, nSeries).catch(() => []), weeks = {};
+        for (const f of fs.slice(0, 4)) { const m = ns.map(x => [x, nSim(f, x.key)]).sort((a, b) => b[1] - a[1])[0]; if (m && m[1] >= 0.5) weeks[f] = Math.max(...Object.keys(m[0].wk).map(Number)); }
+        return json({ series: fs.slice(0, 4), weeks, now: await cached(ctx, 'feed-now', 3600, feedNow).catch(() => null) });
+      }
       const names = await cached(ctx, 'series-list', 3600, async () => {
         const set = [];
         for (let p = 0; p < 30 && set.length < 4; p++) {
