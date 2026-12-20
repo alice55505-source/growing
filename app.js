@@ -1996,9 +1996,20 @@ function showBar(rect, html, state) {
   if (!bar) { bar = document.createElement('div'); bar.className = 'sel-bar'; dlg.appendChild(bar); }
   bar.innerHTML = html;
   bar.style.position = 'absolute';
-  bar.style.left = Math.min(box.width - 70, Math.max(70, rect.left + rect.width / 2 - box.left)) + 'px';
+  const hw = Math.max(70, bar.offsetWidth / 2 + 8);
+  bar.style.left = Math.min(box.width - hw, Math.max(hw, rect.left + rect.width / 2 - box.left)) + 'px';
   bar.style.top = Math.max(60, rect.top - box.top - 10) + 'px';
   selBar = state;
+}
+// 點劃記 → 把那段文字放進下面的摸著或問題回答
+function hlPut(c, ref, v) {
+  const dlg = c.dlg, t = [...dlg.querySelectorAll(`.hl[data-r="${ref}"]`)].map(e => e.textContent).join('').trim(); if (!t) return;
+  const ta = v === 'n' ? dlg.querySelector('textarea[data-rn=word]') : dlg.querySelectorAll('.mr-q .bk-ans')[+v]; if (!ta) return;
+  const q = ta.closest('details'); if (q) q.open = true;
+  ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + t + '\n';
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  toast(v === 'n' ? '已放進摸著' : '已放進問題' + (dlg.querySelectorAll('.mr-q .bk-ans').length > 1 ? +v + 1 : ''));
 }
 function hideBar() { document.querySelectorAll('.sel-bar').forEach(b => b.remove()); selBar = null; }
 const MARK_BTN = `<button class="mk" data-hl="mark">劃記</button>`;
@@ -2093,6 +2104,7 @@ function sharedClick(ev) {
     barTouch = false;
     if (hb.dataset.hl === 'mark' && selBar && selBar.parts) addHL(selBar.parts);
     if (hb.dataset.hl === 'unmark' && selBar && selBar.ref) removeHL(selBar.ref);
+    if (hb.dataset.hl === 'put' && selBar && selBar.ref) { hlPut(c, selBar.ref, hb.dataset.v); getSelection().removeAllRanges(); hideBar(); return true; }
     getSelection().removeAllRanges(); hideBar();
     c.redraw(); return true;
   }
@@ -2112,7 +2124,10 @@ function sharedClick(ev) {
   if (ev.target.closest('textarea')) return true;
   const h = ev.target.closest('[data-pid] .hl');
   if (h && getSelection().isCollapsed) {
-    showBar(h.getBoundingClientRect(), `<button class="mk" data-hl="unmark">移除劃記</button>`, { kind: 'del', ref: h.dataset.r });
+    const qn = c.dlg.querySelectorAll('.mr-q .bk-ans').length, hasN = !!c.dlg.querySelector('textarea[data-rn=word]');
+    showBar(h.getBoundingClientRect(), (hasN ? `<button class="mk" data-hl="put" data-v="n">放進摸著</button>` : '')
+      + Array.from({ length: qn }, (_, i) => `<button class="mk" data-hl="put" data-v="${i}">問題${qn > 1 ? i + 1 : ''}</button>`).join('')
+      + `<button data-hl="unmark">移除</button>`, { kind: 'del', ref: h.dataset.r });
     return true;
   }
   if (!getSelection().isCollapsed) return true;   // 正在選字，不要觸發段落點擊
@@ -3018,6 +3033,7 @@ const TOUR = [
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
   ['reader', '#reader .fold-row', '綱目與要點', '經文下面的「綱目」「要點」點了才展開，再點一次收起。要點是當天的主題和兩三個重點；「綱目」分頁最上面還有這週的「負擔應用」。', '晨興', 14],
   ['reader', '#reader .mr-q', '晨興問題', '有問題的日子，晨興最後有「問題」，點開來看。回答寫在下面的格子，會自動儲存，不會放進本週摸著。', '晨興', 14],
+  ['reader', '#reader .rnote', '劃記放進摸著', '點一下劃過的句子，會出現「放進摸著」「問題」，按了就把那句加到下面的摸著或問題回答裡。', '晨興', 15],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
   ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
@@ -3060,7 +3076,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 14;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 15;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
