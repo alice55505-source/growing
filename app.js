@@ -1331,6 +1331,9 @@ function auLsMarks(full, view, dur, P) {
   const end = last >= 0 && last + 1 < F.length ? cum[last + 1] / total * dur : dur;
   if (P) { marks.forEach(m => { m.t = auSnap(m.t, P); }); }
   for (let i = 1; i < marks.length; i++) if (marks[i].t < marks[i - 1].t) marks[i].t = marks[i - 1].t;
+  // 共追當天開頭列的經節（「14因這緣故…」）：信息裡可能在很前面就引用過，對到那裡會先播一大段畫面上沒有的內容 → 經節不對時間
+  const fp = marks.findIndex(m => !/^\d/.test((view[+m.sel.slice(4)] || {}).p || ''));
+  if (fp > 0 && marks[fp].t - marks[fp - 1].t > 45) marks.splice(0, fp);
   return { marks, end: end < dur - 1 && P ? auSnap(end, P) : end };
 }
 // 晨興：音檔開頭還有別的（報系列、週次等），用「信息選讀」前的長停頓定位兩段，各段內再照字數分
@@ -1423,7 +1426,7 @@ async function auStart(fromIdx) {
       auPauses(src).then(pz => {
         if (tok !== AU.tok) return;
         const r2 = auLsMarks(full, view, a.duration || pz.dur, pz.P), was = AU.marks.map(m => m.t);
-        AU.marks.forEach((m, i) => { if (r2.marks[i]) m.t = r2.marks[i].t; });
+        const by = {}; r2.marks.forEach(m => { by[m.sel] = m.t; }); AU.marks.forEach(m => { if (by[m.sel] != null) m.t = by[m.sel]; });
         if (ts.kind === 'gs') { AU.from = AU.marks[0] ? AU.marks[0].t : 0; AU.to = r2.end; }
         // 剛按下去還沒念多久：直接跳到對齊後的起點
         const k = fromIdx != null ? fromIdx : 0;
@@ -1615,11 +1618,12 @@ function blocksHtml(data, lang, limit) {
   return html;
 }
 
-const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr2') || '{}');
+const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr3') || '{}');
 async function getMR(week, d) {
-  const key = `${db.mr.series}|${week}|${d}`;
+  if (!db.mr.series && !mrSeriesList) await loadSeriesList();   // 自動系列：先確認最新是哪一本，避免拿到舊系列的快取
+  const key = `${db.mr.series || (mrSeriesList || [])[0] || '?'}|${week}|${d}`;
   const cache = mrCache();
-  if (cache[key]) return cache[key];
+  if (cache[key] && !key.startsWith('?')) return cache[key];
   const r = await fetch(`api/mr?series=${encodeURIComponent(db.mr.series)}&w=${week}&d=${d}`);
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || '讀取失敗');
@@ -1630,7 +1634,7 @@ async function getMR(week, d) {
     data.wtitle = tt[k++]; data.series = db.mr.series || tt[k]; delete data.simp;
   }
   const c2 = mrCache(); const keys = Object.keys(c2); if (keys.length > 40) delete c2[keys[0]];
-  c2[key] = data; localStorage.setItem(STORE + '-mr2', JSON.stringify(c2));
+  c2[key] = data; localStorage.setItem(STORE + '-mr3', JSON.stringify(c2));
   return data;
 }
 
