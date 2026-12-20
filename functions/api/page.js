@@ -28,12 +28,13 @@ function tocLinks(body, base) {
 }
 
 // 拿掉一整個區塊（含裡面巢狀的 div）
-function dropBlock(body, openRe) {
+function dropBlock(body, openRe, out) {
   for (let k = 0; k < 50; k++) {
     const m = openRe.exec(body); if (!m) return body;
     const tag = (m[0].match(/^<(\w+)/) || [, 'div'])[1].toLowerCase(), re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi');
     re.lastIndex = m.index + m[0].length; let depth = 1, t, end = body.length;
     while ((t = re.exec(body))) { depth += t[1] ? -1 : 1; if (!depth) { end = t.index + t[0].length; break; } }
+    if (out) out.push(body.slice(m.index, end));
     body = body.slice(0, m.index) + body.slice(end); openRe.lastIndex = 0;
   }
   return body;
@@ -46,8 +47,16 @@ function extract(html, base) {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|select|iframe)\b[\s\S]*?<\/\1>/gi, '');
   const toc = tocLinks(body, base);
-  // 綱目：內文後面每一點都會再講一次，重複了 → 整塊拿掉（例：mana.stmn1.com 的 <div id="GM">，前面一個「纲目」小標）
-  body = dropBlock(body, /<div\b[^>]*\bid\s*=\s*["']?GM\b[^>]*>/i);
+  // 綱目：從內文拿出來另外給（前端摺起來），例：mana.stmn1.com 的 <div id="GM">，前面一個「纲目」小標
+  const gm = []; body = dropBlock(body, /<div\b[^>]*\bid\s*=\s*["']?GM\b[^>]*>/i, gm);
+  const ol = [];
+  for (const g of gm) {
+    for (const r of g.matchAll(/<div\b[^>]*class\s*=\s*["']?l(\d)\b[^>]*>([\s\S]*?)<\/div>\s*<\/div>/gi)) {
+      const cells = [...r[2].matchAll(/<div\b[^>]*>([\s\S]*?)(?=<\/div>|$)/gi)].map(x => strip(x[1])).filter(Boolean);
+      if (cells.length) ol.push(r[1] + '|' + cells.join('　'));
+    }
+    if (!ol.length) strip(g.replace(/<\/?(div|p|br)\b[^>]*>/gi, '\n')).split(/\n+/).map(t => t.trim()).filter(Boolean).forEach(t => ol.push('1|' + t));
+  }
   body = body.replace(/<(div|p|h[1-6])\b[^>]*>\s*(?:纲目|綱目)\s*<\/\1>/gi, '');
   // 小標題裡面還包一層編號（<div class=cn1><div>壹</div>　標題</div>）→ 合成一行
   body = body.replace(/(<div\b[^>]*class\s*=\s*["']?[^"'>]*\bcn\d*\b[^>]*>)\s*<div\b[^>]*>([^<]{1,6})<\/div>/gi, '$1$2　');
@@ -68,9 +77,10 @@ function extract(html, base) {
   }
   // 去掉上一章、下一章、目錄之類的導覽字
   paras = paras.filter(t => !/^[\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|書籤|书签|加入書架|加入书架)([\s|｜·•<>《》«»←→]*(首頁|首页|上一[章頁页篇]|下一[章頁页篇]|返回|回首[頁页]|回目錄|回目录|目錄|目录|書籤|书签))*[\s|｜·•<>《》«»←→]*$/.test(t));
-  // 開頭的「讀經：…」不要
-  paras = paras.filter((t, i) => !(i < 3 && /^(读经|讀經)\s*[：:]/.test(t)));
-  return { title, paras, toc };
+  // 開頭的「讀經：…」另外給（前端摺起來）
+  let read = '';
+  paras = paras.filter((t, i) => { if (i < 3 && !read && /^(读经|讀經)\s*[：:]/.test(t)) { read = t.replace(/^(读经|讀經)\s*[：:]\s*/, ''); return false; } return true; });
+  return { title, paras, toc, pre: read || ol.length ? { read, ol } : null };
 }
 
 export async function onRequestGet({ request }) {
@@ -87,9 +97,9 @@ export async function onRequestGet({ request }) {
     }
     let html;
     try { html = new TextDecoder(cs.toLowerCase()).decode(buf); } catch (e) { html = new TextDecoder('utf-8').decode(buf); }
-    const { title, paras, toc } = extract(html, r.url || url);
+    const { title, paras, toc, pre } = extract(html, r.url || url);
     if (!paras.length && !toc.length) return json({ error: '這個網頁抓不到文字內容' }, 422);
-    return json({ url: r.url || url, title, paras, toc });
+    return json({ url: r.url || url, title, paras, toc, pre });
   } catch (e) {
     return json({ error: '網頁讀取失敗：' + e.message }, 502);
   }

@@ -273,11 +273,17 @@ function chParas(id, ci) {
   const raw = JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null');
   if (!raw) return null;
   if (Array.isArray(raw)) { const b = shelf().find(x => x.id === id); return b && b.toc && b.toc.length > 1 ? null : raw; }
-  // 舊的抓法把綱目、開頭的讀經也收進來了 → 重抓（這篇有劃記就不動，劃記是照第幾段記的、又會同步，換了會對不上）
-  if ((raw.paras.some(p => /^§§(綱目|纲目)$/.test(p)) || /^(讀經|读经)\s*[：:]/.test(raw.paras[0] || '')) && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
+  // 舊的抓法（v2 以前）把綱目、開頭的讀經混在內文 → 重抓（這篇有劃記就不動，劃記是照第幾段記的、又會同步，換了會對不上）
+  if ((raw.v || 0) < 3 && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
   return raw.paras;
 }
-const saveCh = (id, ci, paras) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 2, paras })); } catch (e) {} };
+const saveCh = (id, ci, paras, pre) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 3, paras, pre: pre || null })); } catch (e) {} };
+function chPre(id, ci) { try { return (JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null') || {}).pre || null; } catch (e) { return null; } }
+async function preTrad(p) {   // 讀經、綱目也轉繁體
+  if (!p || (!p.read && !(p.ol || []).length)) return null;
+  const [read, ...ol] = await toTrad([p.read || '', ...(p.ol || [])]);
+  return { read, ol };
+}
 const bookHlKey = (id, ci) => ci ? `book|${id}|${ci}` : `book|${id}`;
 function bookFix(b) {   // 舊格式（單篇）→ 一章的書
   if (!b.toc) { b.toc = [{ t: b.title, u: b.url }]; b.ci = 0; }
@@ -345,7 +351,7 @@ async function addBook(url) {
       b = { id, url: d.url || url, title: title.trim() || url, toc: d.toc.map((x, i) => ({ t: ts2[i], u: x.u })) };
     } else {
       const [title, ...paras] = await toTrad([d.title || url, ...d.paras]);
-      saveCh(id, 0, paras);
+      saveCh(id, 0, paras, await preTrad(d.pre));
       b = { id, url: d.url || url, title: title.trim() || url, toc: [{ t: title.trim() || url, u: d.url || url }] };
     }
     Object.assign(b, { ci: 0, at: null, done: [], added: today() });
@@ -379,7 +385,7 @@ async function openBook(id, ci) {
       const d = await fetchPage(b.toc[ci].u);
       paras = await toTrad(d.paras);
       chRemap(id, ci, paras);
-      saveCh(id, ci, paras);
+      saveCh(id, ci, paras, await preTrad(d.pre));
     } catch (e) {
       dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`;
       return;
@@ -387,7 +393,7 @@ async function openBook(id, ci) {
   }
   if (ci !== b.ci) { b.ci = ci; b.at = null; }
   b.read = today(); save();
-  ts = { kind: 'book', arg: id, ci, data: { paras } };
+  ts = { kind: 'book', arg: id, ci, data: { paras, pre: chPre(id, ci) } };
   if (!dlg.open) dlg.showModal();
   renderText();
   const at = b.at != null && document.getElementById('bp-' + b.at);
@@ -870,7 +876,10 @@ function renderText() {
       const ci = ts.ci, isCur = ci === bk.ci;
       title = N > 1 ? bk.toc[ci].t : bk.title;
       sub = (N > 1 ? `${bk.title}・第 ${ci + 1} / ${N} 篇` : `共 ${d.paras.length} 段`);
-      body = d.paras.map((p, i) => { const at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; }).join('')
+      const pre = d.pre;
+      body = (pre ? (pre.read ? `<details class="bk-pre"><summary>讀經</summary><div class="bk-pre-b">${esc(pre.read)}</div></details>` : '')
+        + ((pre.ol || []).length ? `<details class="bk-pre"><summary>綱目</summary><div class="bk-pre-b">${pre.ol.map(x => { const k = x.indexOf('|'), l = k > 0 ? +x.slice(0, k) || 1 : 1; return `<div class="bk-ol" style="padding-left:${(Math.min(l, 6) - 1) * 1.1}em">${esc(k > 0 ? x.slice(k + 1) : x)}</div>`; }).join('')}</div></details>` : '') : '')
+        + d.paras.map((p, i) => { const at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; }).join('')
         + (N > 1 ? `<div class="bk-nav">
             ${ci > 0 ? `<button class="btn ghost" data-ts="ch" data-v="${ci - 1}">‹ 上一篇</button>` : '<span></span>'}
             <button class="btn ghost" data-ts="toc">目錄</button>
