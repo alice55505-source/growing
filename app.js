@@ -1651,6 +1651,29 @@ function hlText(text, all, pid, base = 0) {
   }
   return out;
 }
+// 綱目、要點：同一排兩個按鈕，點了在下面展開（再點一次收起）
+var mrPts = {};
+const ptsOf = d => (((mrPts[`${d.series}|${d.week}`] || {}).days || {})[d.day]) || null;
+async function ptsLoad(d) {
+  const k = `${d.series}|${d.week}`, c = mrPts[k];
+  if (c && (c.ok || Date.now() - c.at < 6e5)) return false;
+  try { const j = await (await fetch(`api/mr?pts=1&series=${encodeURIComponent(d.series || '')}&w=${d.week}`)).json(); const ok = Object.keys(j.days || {}).length > 0; mrPts[k] = { days: j.days || {}, ok, at: Date.now() }; return ok; } catch (e) { return false; }
+}
+function foldRow(d, lg) {
+  const P = lg === 'zh' && ptsOf(d);
+  return `<div class="fold-row"><button type="button" class="fold-b ${rd.fold === 'ol' ? 'on' : ''}" data-fold="ol">綱目</button>${P ? `<button type="button" class="fold-b ${rd.fold === 'pt' ? 'on' : ''}" data-fold="pt">要點</button>` : ''}</div>`;
+}
+function ptsPanel(d) {
+  const P = ptsOf(d); if (!P) return '';
+  return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="pts-t">${esc(P.t)}</div>${P.p.map((x, i) => `<div class="pts-i"><b>${i + 1}</b>${esc(x)}</div>`).join('')}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fold]'); if (!b) return;
+  const v = b.dataset.fold; rd.fold = rd.fold === v ? null : v;
+  const box = b.closest('.rd-body, .mr-body') || document;
+  box.querySelectorAll('[data-fold]').forEach(x => x.classList.toggle('on', x.dataset.fold === rd.fold));
+  box.querySelectorAll('[data-fp]').forEach(x => { x.hidden = x.dataset.fp !== rd.fold; });
+});
 function blocksHtml(data, lang, limit) {
   const marks = (db.hl[hlKey(data)] || {}).items || {};
   const langs = lang === 'both' ? ['zh', 'en'] : [lang === 'en' && data.en && data.en.length ? 'en' : 'zh'];
@@ -1666,8 +1689,8 @@ function blocksHtml(data, lang, limit) {
     // 綱目：連續的綱目點放在同一張卡裡，照層級縮排，方便一眼掃到要的那一點
     const olLv = t => /^[壹貳參叁叄肆伍陸柒捌玖拾]/.test(t) ? 0 : /^[一二三四五六七八九十]+[\s、　]/.test(t) ? 1 : /^[0-9０-９]+[\s　.]/.test(t) ? 2 : /^[a-zａ-ｚ][\s　.]/.test(t) ? 3 : 1;
     const olFold = (b, j) => b.h === '綱目' && (bs[j + 1] || {}).kind === 'outline';   // 當天的綱目預設收合，點開才看
-    html += bs.map((b, j) => b.h ? (olFold(b, j) ? '<details class="ol-fold"><summary>綱目</summary>' : `<h4>${esc(b.h)}</h4>`)
-      : (b.kind === 'outline' && (bs[j - 1] || {}).kind !== 'outline' ? '<div class="ol-box">' : '') + `<div class="para ${b.kind}${b.kind === 'outline' ? ' ol-lv' + olLv(b.p) : ''}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span>${(b.vs || []).length ? `<details class="ol-vs"><summary>${b.kind === "outline" ? "" : "經文"}</summary>${b.vs.map(v => `<div>${esc(v)}</div>`).join('')}</details>` : ''}</div>` + (b.kind === 'outline' && (bs[j + 1] || {}).kind !== 'outline' ? '</div>' + (bs.some((x, k) => k < j && olFold(x, k) && bs.slice(k + 1, j + 1).every(y => y.kind === 'outline')) ? '</details>' : '') : '')).join('');
+    html += bs.map((b, j) => b.h ? (olFold(b, j) ? foldRow(data, lg) + (lg === 'zh' ? ptsPanel(data) : '') + `<div class="fold-p" data-fp="ol"${rd.fold === 'ol' ? '' : ' hidden'}>` : `<h4>${esc(b.h)}</h4>`)
+      : (b.kind === 'outline' && (bs[j - 1] || {}).kind !== 'outline' ? '<div class="ol-box">' : '') + `<div class="para ${b.kind}${b.kind === 'outline' ? ' ol-lv' + olLv(b.p) : ''}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span>${(b.vs || []).length ? `<details class="ol-vs"><summary>${b.kind === "outline" ? "" : "經文"}</summary>${b.vs.map(v => `<div>${esc(v)}</div>`).join('')}</details>` : ''}</div>` + (b.kind === 'outline' && (bs[j + 1] || {}).kind !== 'outline' ? '</div>' + (bs.some((x, k) => k < j && olFold(x, k) && bs.slice(k + 1, j + 1).every(y => y.kind === 'outline')) ? '</div>' : '') : '')).join('');
   }
   return html;
 }
@@ -1704,6 +1727,7 @@ async function loadMR() {
     rd.data = data; rd.date = ymd(date);
     body.innerHTML = blocksHtml(data, 'zh', 6);
     document.getElementById('mrMore').hidden = false;
+    ptsLoad(data).then(ok => { if (ok && document.body.contains(body) && rd.data === data) body.innerHTML = blocksHtml(data, 'zh', 6); });
     // 週標題（來自綱目第一行）
     if (!(rd.outline && rd.outline.week === at.week && rd.outline.series === data.series) && d > 0) {
       getMR(at.week, 0, at.series).then(o => {
@@ -1807,6 +1831,7 @@ function renderReader() {
   </div>`;
   dlg.querySelector('.rd-body').scrollTop = scroll;
   if (mrQ === null) mrQLoad().then(() => { if (dlg.open && rd.data === data && mrQOf(data).length) renderReader(); });
+  ptsLoad(data).then(ok => { if (ok && dlg.open && rd.data === data) renderReader(); });
   barScroll(dlg);
   auAfter();
 }
@@ -1854,7 +1879,8 @@ async function mrQLoad() { try { mrQ = await (await fetch('data/mrq.json', { cac
 function mrQOf(d) { return (((mrQ || {})[`${d.series}|${d.week}`] || {})[d.day]) || []; }
 function mrQHtml(d) {
   const Q = mrQOf(d); if (!Q.length) return '';
-  return `<div class="mr-q"><h4>問題</h4>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</div>`;
+  const has = Q.some((q, i) => (db.bkAns || {})[`mr|${d.series}|${d.week}|${d.day}|${i}`]);
+  return `<details class="mr-q fold-q"${has ? ' open' : ''}><summary>問題（${Q.length}）</summary>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</details>`;
 }
 function noteHtml() {
   const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
@@ -2959,7 +2985,8 @@ const TOUR = [
   ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
-  ['reader', '#reader .mr-q', '晨興問題', '有問題的日子，晨興最後會列出幾個問題，幫助釐清思路。回答寫在下面的格子，會自動儲存，不會放進本週摸著。', '晨興', 13],
+  ['reader', '#reader .fold-row', '綱目與要點', '經文下面的「綱目」「要點」點了才展開，再點一次收起。要點是當天的主題和兩三個重點。', '晨興', 14],
+  ['reader', '#reader .mr-q', '晨興問題', '有問題的日子，晨興最後有「問題」，點開來看。回答寫在下面的格子，會自動儲存，不會放進本週摸著。', '晨興', 14],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
   ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
@@ -3002,7 +3029,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 13;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 14;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {

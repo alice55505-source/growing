@@ -204,6 +204,38 @@ async function notionDigest(ctx, series, w) {
   ctx.waitUntil(cache.put(req, new Response(JSON.stringify(items), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${items.length ? 3 * 3600 : 600}` } })));
   return items;
 }
+// 每天的主題與要點：屏東召會部落格「晨興聖言指引」。每天那行的「朗讀」連到 notion 那天的頁面 → 用它對到系列、週、天
+const PTC = 'https://pingtungchurch33.blogspot.com/feeds/posts/default/-/' + encodeURIComponent('[F4]  晨興聖言指引') + '?alt=json&max-results=12';
+const unEnt = t => t.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+function ptcDays(html) {
+  const t = unEnt(html.replace(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g, (m, h, x) => /朗讀/.test(x) ? `${x}[[${h}]]` : x)
+    .replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, ''));
+  const out = {}; let cur = null;
+  for (let l of t.split('\n')) {
+    l = l.trim(); if (!l) continue;
+    const d = l.match(/^\d{1,2}\/\d{1,2}\s*週[一二三四五六日]/);
+    if (d) { const id = (l.match(/notion\.site\/(?:[^\]]*-)?([0-9a-f]{32})/) || [])[1]; cur = id ? (out[id] = { t: '', p: [] }) : null; continue; }
+    if (!cur) continue;
+    const m = l.match(/^主題[：:]\s*(.+)/); if (m) { cur.t = m[1].trim(); continue; }
+    const n = l.match(/^\d{1,2}\s*[.．、]\s*(.+)/); if (n && cur.t) cur.p.push(n[1].trim());
+  }
+  return out;
+}
+async function notionPts(ctx, series, w) {
+  const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
+  if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';
+  const s = list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0];
+  if (!s || !s.wk[w]) return {};
+  const days = await cached(ctx, 'n-days:' + s.wk[w], 3 * 3600, () => nDays(s.wk[w]));
+  const cache = caches.default, req = new Request('https://cache.local/' + encodeURIComponent('ptc-pts1:' + s.wk[w]));
+  const hit = await cache.match(req); if (hit) return hit.json();
+  const j = await (await fetch(PTC, { headers: UA })).json(), all = {};
+  for (const e of (j.feed || {}).entry || []) Object.assign(all, ptcDays(((e.content || {}).$t) || ''));
+  const out = {};
+  for (const [d, id] of Object.entries(days)) { const x = all[id.replace(/-/g, '')]; if (x && x.t) out[d] = x; }
+  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${Object.keys(out).length ? 3 * 3600 : 600}` } })));
+  return out;
+}
 async function notionMR(ctx, series, w, d) {
   const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
   if (!list.length) throw new Error('備用來源沒有資料');
@@ -224,6 +256,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 export async function onRequestGet(ctx) {
   const q = new URL(ctx.request.url).searchParams;
   try {
+    if (q.get('pts')) return json({ days: await notionPts(ctx, (q.get('series') || '').trim(), parseInt(q.get('w')) || 1) });
     if (q.get('digest')) return json({ items: await notionDigest(ctx, (q.get('series') || '').trim(), parseInt(q.get('w')) || 1), simp: 1 });
     if (q.get('list')) {
       const fs = await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => []);
