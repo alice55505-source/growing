@@ -20,14 +20,33 @@ function links(html, base, re, src) {
   }
   return out;
 }
+// lightinnj.org 屬靈書報：6 個分類目錄頁，每本書在分類資料夾底下一層（只有 http）
+const LIJ = 'http://www.lightinnj.org/%E5%B1%9E%E7%81%B5%E4%B9%A6%E6%8A%A5/';
+async function lightinnj() {
+  const first = LIJ + encodeURI('001福音类 目录/001福音类 目录.htm');
+  const all = html => [...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]{0,300}?)<\/a>/gi)];
+  const h0 = await get(first), cats = new Set([first]);
+  for (const m of all(h0)) { try { const u = new URL(decode(m[1]), first).href; if (u.startsWith(LIJ) && /%E7%9B%AE%E5%BD%95\/[^/]+\.htm$/i.test(u) && u.slice(LIJ.length).split('/').length === 2) cats.add(u); } catch (e) {} }
+  const out = [];
+  await Promise.all([...cats].map(async c => {
+    const h = c === first ? h0 : await get(c).catch(() => ''), dir = c.slice(0, c.lastIndexOf('/') + 1);
+    for (const m of all(h)) {
+      const t = clean(m[2]).replace(/\s+/g, ''); if (!t || t.length > 60) continue;
+      let u; try { u = new URL(decode(m[1]), c).href; } catch (e) { continue; }
+      if (u.startsWith(dir) && u.slice(dir.length).split('/').length === 2) out.push({ t, u, s: 'lij' });
+    }
+  }));
+  return out;
+}
 const SOURCES = [
   // mana.stmn1.com 職事書報：各類別一頁
   ...[1, 2, 3, 4, 5, 7, 8].map(c => async () => links(await get(`https://mana.stmn1.com/books/${c}/${c}000.html`), `https://mana.stmn1.com/books/${c}/`, /^\d{4,5}\.html$/, 'mana')),
   // 水流職事站 網上圖書
   async () => links(await get('https://www.lsmchinese.org/books/index.html'), 'https://www.lsmchinese.org/books/', /^\d\d-\d{3}-\d{3}\.html$/, 'lsm'),
+  lightinnj,
 ];
 export async function onRequestGet({ waitUntil }) {
-  const key = new Request('https://cache.local/bks1'), cache = caches.default;
+  const key = new Request('https://cache.local/bks2'), cache = caches.default;
   const hit = await cache.match(key); if (hit) return hit;
   const parts = await Promise.all(SOURCES.map(f => f().catch(() => [])));
   const seen = new Set(), list = [];

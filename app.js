@@ -345,8 +345,8 @@ async function fetchPage(url) {
 var bkIdx = null;
 async function bkIndex() {
   if (bkIdx) return bkIdx;
-  localStorage.removeItem(STORE + '-bks');
-  const c = JSON.parse(localStorage.getItem(STORE + '-bks2') || 'null');
+  localStorage.removeItem(STORE + '-bks'); localStorage.removeItem(STORE + '-bks2');
+  const c = JSON.parse(localStorage.getItem(STORE + '-bks3') || 'null');
   if (c && Date.now() - c.t < 7 * 864e5) return (bkIdx = c.list);
   const d = await fetch('api/bks').then(r => r.json());
   if (!d.list) throw new Error(d.error || '書報清單讀取失敗');
@@ -354,7 +354,7 @@ async function bkIndex() {
   // 不同網站的同一本書只留一個（清單裡 mana 排前面，內容較完整）
   const seen = new Set(); bkIdx = [];
   d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) return; seen.add(k); bkIdx.push({ t: tt[i], u: x.u }); });
-  try { localStorage.setItem(STORE + '-bks2', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
+  try { localStorage.setItem(STORE + '-bks3', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
   return bkIdx;
 }
 const bkNorm = t => t.replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
@@ -371,7 +371,7 @@ async function bkSearch(q) {
     const have = new Set(shelf().map(b => b.url));
     const hits = idx.map(x => ({ x, n: bkNorm(x.t) })).filter(o => terms.every(t => o.n.includes(t)))
       .sort((a, b) => (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || a.n.length - b.n.length).slice(0, 30);
-    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-u="${esc(x.u)}" data-t="${esc(x.t)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
+    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-u="${esc(x.u)}" data-t="${esc(x.t)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站', 'www.lightinnj.org': 'lightinnj' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
       : '<div class="muted small">找不到，換個關鍵字，或直接貼上連結</div>';
   } catch (e) { if (tok === bkQ) box.innerHTML = `<div class="muted small">${esc(navigator.onLine ? e.message : '離線中，無法搜尋')}</div>`; }
 }
