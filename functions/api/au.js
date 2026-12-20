@@ -1,6 +1,6 @@
 // GET /api/au?u=MP3網址&k=第幾段 → 這一段（1MB）每一格 MP3 的音量（global_gain，兩位十六進位一格），拿來找句子之間的停頓
 // 不解碼、只讀每格的標頭；分段做，每次計算量很小。結果存在邊緣快取，同一篇只分析一次。
-const HOSTS = ['line.twgbr.org', 'plan.bible365.today', 'morning-revival.blogspot.com', 'blogger.googleusercontent.com'];
+const HOSTS = ['line.twgbr.org', 'plan.bible365.today', 'morning-revival.twgbr.org'];
 const SEG = 1 << 20;
 const json = (d, s = 200, cache = 0) => new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache ? `public, max-age=${cache}` : 'no-store' } });
 const BR1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], BR2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];

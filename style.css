@@ -792,14 +792,16 @@ dialog.guide{width:min(92vw,380px)}
 .again{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:var(--green-soft);color:#3e6b50}
 /* 朗讀 */
 .au-bar{display:flex;align-items:center;gap:8px;margin-top:8px}
-.au-start{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--primary);background:#fff;color:var(--primary);border-radius:999px;padding:4px 12px;font:600 14px var(--sans);cursor:pointer}
+.au-start{flex:none;display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--primary);padding:4px 2px;font:600 14px var(--sans);cursor:pointer}
+.au-start i{width:34px;height:20px;border-radius:999px;background:#cfd8e2;position:relative;transition:background .2s}
+.au-start i::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
+.au-start.on i{background:var(--primary)}.au-start.on i::after{transform:translateX(14px)}
+.au-hint{margin:4px 2px 0}
 .au-bar.on{background:var(--primary-soft);border-radius:14px;padding:6px 8px}
 .au-pp{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:var(--primary);color:#fff;font-size:14px;cursor:pointer}
 .au-t{flex:none;font-size:12px;color:var(--muted,#777);font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
 .au-bar input[type=range]{flex:1;min-width:0;accent-color:var(--primary)}
 .au-rate{flex:none;border:1px solid var(--primary);background:#fff;color:var(--primary);border-radius:999px;padding:3px 8px;font:600 12px var(--sans);cursor:pointer}
 .au-x{flex:none;border:0;background:none;color:var(--muted,#777);font-size:15px;padding:4px;cursor:pointer}
-.au-go{float:left;margin:3px 6px 0 -2px;width:22px;height:22px;border-radius:50%;border:1px solid color-mix(in srgb,var(--primary) 40%,transparent);background:#fff;color:var(--primary);font-size:9px;line-height:20px;padding:0;cursor:pointer;opacity:.75}
-h4 > .au-go{margin-top:0}
-.au-on{background:color-mix(in srgb,var(--primary) 10%,transparent);border-radius:8px;box-shadow:-4px 0 0 var(--primary)}
-.au-on > .au-go{background:var(--primary);color:#fff;opacity:1}
+h4 > .au-on{background:color-mix(in srgb,var(--primary) 8%,transparent);border-radius:6px}
+.au-on > 
