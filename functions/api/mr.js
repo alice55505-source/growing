@@ -197,7 +197,12 @@ async function notionDigest(ctx, series, w) {
   if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';
   const s = list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0];
   if (!s || !s.wk[w]) return [];
-  return cached(ctx, 'n-dig:' + s.wk[w], 3 * 3600, () => nDigest(s.wk[w]));
+  // 還沒有文摘：只存 10 分鐘，notion 一放上來很快就抓得到；有了就存 3 小時
+  const cache = caches.default, req = new Request('https://cache.local/' + encodeURIComponent('n-dig2:' + s.wk[w]));
+  const hit = await cache.match(req); if (hit) return hit.json();
+  const items = await nDigest(s.wk[w]);
+  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(items), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${items.length ? 3 * 3600 : 600}` } })));
+  return items;
 }
 async function notionMR(ctx, series, w, d) {
   const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);

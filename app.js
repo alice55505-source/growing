@@ -1707,10 +1707,10 @@ const dgCache = {};
 async function loadDigest(body, at) {
   const key = `${at.series}|${at.week}`;
   try {
-    if (!dgCache[key]) {
+    if (!dgCache[key] || (!dgCache[key].length && Date.now() - dgCache[key].at > 6e5)) {   // 沒有文摘的結果 10 分鐘後再問一次
       const j = await (await fetch(`api/mr?digest=1&series=${encodeURIComponent(at.series || '')}&w=${at.week}`)).json();
       const items = j.items || [], tt = items.length ? await toTrad(items.map(x => x.title)) : [];
-      items.forEach((x, i) => { x.title = (tt[i] || x.title).replace(/併/g, '並'); }); dgCache[key] = items;
+      items.forEach((x, i) => { x.title = (tt[i] || x.title).replace(/併/g, '並'); }); items.at = Date.now(); dgCache[key] = items;
     }
     if (!document.body.contains(body)) return;
     const items = dgCache[key];
