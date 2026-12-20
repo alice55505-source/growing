@@ -870,3 +870,6 @@ dialog.guide{width:min(92vw,380px)}
 .dg-au>summary::-webkit-details-marker{display:none}
 .dg-au audio{margin-top:6px}
 .dg-item{background:none;border:0;padding:4px 0}
+
+.dg-tabs{display:flex;flex-wrap:wrap;margin:2px 0 8px}
+.dg-tabs button{font-size:13.5px}

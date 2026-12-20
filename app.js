@@ -1720,9 +1720,12 @@ async function loadDigest(body, at) {
     }
     if (!document.body.contains(body)) return;
     const items = dgCache[key];
-    body.innerHTML = items.length ? items.map((x, i) => `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
+    // 好幾份文摘：上面一排分頁切換，一次只顯示一份
+    const di = Math.min(mrOpt.di || 0, Math.max(0, items.length - 1)), x = items[di];
+    body.innerHTML = items.length ? (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
+      + `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
       ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
-      <button class="more" data-act="dg-open" data-v="${i}">閱讀全文${x.audio ? '・可朗讀' : ''}</button></div>`).join('')
+      <button class="more" data-act="dg-open" data-v="${di}">閱讀全文${x.audio ? '・可朗讀' : ''}</button></div>`
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
     body.classList.add('open');
@@ -2846,6 +2849,7 @@ view.addEventListener('click', ev => {
     if (!bookBusy) addBook(it.u, it.t, it); return;
   }
   if (act === 'bk-toc') return openToc(b.dataset.v);
+  if (act === 'dg-tab') { mrOpt.di = +b.dataset.v; const m = document.getElementById('mrBody'); if (m) loadDigest(m, mrAt(mrViewDate())); return; }
   if (act === 'dg-open') { const at = mrAt(mrViewDate()), it = (dgCache[`${at.series}|${at.week}`] || [])[+b.dataset.v]; if (it) openDigest(it); return; }
   if (act.startsWith('mr-')) {
     if (act === 'mr-day') { mrOpt.outline = false; mrOpt.dg = false; }
