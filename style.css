@@ -825,3 +825,11 @@ dialog.guide{width:min(92vw,380px)}
 .bk-read{margin-bottom:10px;border:1.5px solid var(--line);border-radius:14px;background:#f8fafc;padding:10px 14px}
 .rd-body h4 .bk-hymn{margin-left:10px;font-size:12px;letter-spacing:0;color:var(--muted);font-weight:400}
 .para .vref{color:#34506b;font-weight:600}
+.ol-vs{margin-top:6px}
+.ol-vs summary{font-size:13px;color:var(--primary);cursor:pointer;list-style:none;font-family:var(--sans)}
+.ol-vs summary::-webkit-details-marker{display:none}
+.ol-vs summary::before{content:"📖 "}
+.ol-vs[open] summary{margin-bottom:4px}
+.ol-vs div{font-size:.92em;color:#34506b;background:var(--primary-soft);border-radius:8px;padding:6px 10px;margin-top:4px;line-height:1.7}
+.bk-ans{display:block;width:100%;box-sizing:border-box;margin:-4px 0 14px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:12px;background:#fff;font:400 15px/1.7 var(--sans);color:var(--ink);resize:none;overflow:hidden}
+.bk-ans:focus{outline:none;border-style:solid;border-color:var(--primary)}

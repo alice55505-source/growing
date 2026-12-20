@@ -315,6 +315,15 @@ function bookCard() {
 // 書報進度 %：讀完的篇＋正在讀那篇讀到第幾段（照段落比例）
 // 晨興聖言體的一篇（一週）：綱目＋每天一段。pre.days 是每天大標所在的段落
 const DAYN = ['週一', '週二', '週三', '週四', '週五', '週六'];
+// 初信讀本「學習與光照」：每題下面可以作答（只存在這本書，不進本週摸著）
+const bkAnsHtml = k => `<textarea class="bk-ans" data-ans="${esc(k)}" rows="2" placeholder="寫下你的回答…">${esc((db.bkAns || {})[k] || '')}</textarea>`;
+let bkAnsT = 0;
+document.addEventListener('input', ev => {
+  const t = ev.target; if (!t.matches || !t.matches('textarea.bk-ans')) return;
+  const A = db.bkAns || (db.bkAns = {}); if (t.value.trim()) A[t.dataset.ans] = t.value; else delete A[t.dataset.ans];
+  t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px';
+  clearTimeout(bkAnsT); bkAnsT = setTimeout(save, 600);
+});
 // 晨興聖言體的經節：「林前一2 “…”」或單獨一句引號經文、「禱讀：…」
 const isVerse = t => t.length < 320 && (/^[^\s“”『「]{2,16}\s*[“『「]/.test(t) && /[”』」]$/.test(t) || /^[“『「][\s\S]*[”』」]$/.test(t));
 function bkWeek(paras, pre) {
@@ -1035,7 +1044,7 @@ function renderText() {
         const w = W[ts.wd] || W[0];
         body = `<div class="seg bk-days">${W.map((x, k) => `<button data-ts="wd" data-v="${k}" class="${k === ts.wd ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div>`
           + (w.a == null ? (pre.read ? `<div class="bk-pre-b bk-read"><b>讀經：</b>${esc(pre.read)}</div>` : '') + `<div class="bk-pre-b bk-olw">${olHtml(pre.ol || [])}</div>`
-            : Array.from({ length: w.b - w.a }, (_, j) => w.a + j).filter(i => i > w.a || !/^[週周][一二三四五六日]/.test(unHead(d.paras[i]))).map(paraHtml).join(''));   // 初信讀本：每天的課名留著
+            : Array.from({ length: w.b - w.a }, (_, j) => w.a + j).filter(i => i > w.a || !/^[週周][一二三四五六日]/.test(unHead(d.paras[i]))).map(i => paraHtml(i) + (/學習與光照/.test(w.n) && /[？?]\s*$/.test(d.paras[i]) ? bkAnsHtml(`${bk.id}|${ci}|${i}`) : '')).join(''));   // 初信讀本：每天的課名留著
       } else body = (pre ? (pre.read ? `<details class="bk-pre"><summary>讀經</summary><div class="bk-pre-b">${esc(pre.read)}</div></details>` : '')
         + ((pre.ol || []).length ? `<details class="bk-pre"><summary>綱目</summary><div class="bk-pre-b">${pre.ol.map(x => { const k = x.indexOf('|'), l = k > 0 ? +x.slice(0, k) || 1 : 1; return `<div class="bk-ol" style="padding-left:${(Math.min(l, 6) - 1) * 1.1}em">${esc(k > 0 ? x.slice(k + 1) : x)}</div>`; }).join('')}</div></details>` : '') : '')
         + d.paras.map((p, i) => paraHtml(i)).join('');
@@ -1477,7 +1486,7 @@ function renderTextKeep() { const dlg = auDlg(); if (!dlg.open) return; if (dlg.
 // 朗讀開著的時候：點一節／一段就從那裡往下念（拖曳劃記、點註解、點劃記不算）
 function auTap(ev) {
   if (!AU.id || AU.id !== auId() || !getSelection().isCollapsed) return false;
-  if (ev.target.closest('button,a,sup,input,textarea,select,summary,.note-box,.au-bar,.hl')) return false;
+  if (ev.target.closest('button,a,sup,input,textarea,select,summary,.ol-vs,.note-box,.au-bar,.hl')) return false;
   const i = AU.marks.findIndex(m => { const el = auNode(m); return el && el.contains(ev.target); });
   if (i < 0) return false;
   auGo(i); return true;
@@ -1594,11 +1603,14 @@ function blocksHtml(data, lang, limit) {
   let html = '';
   for (const lg of langs) {
     let bs = blocks(data[lg] || [], lg);
-    if (lg === 'zh' && data.day > 0 && rd.outline && rd.outline.week === data.week) bs = withOutline(bs, rd.outline.zh, data.day);
+    if (lg === 'zh' && data.day > 0 && (data.outline || []).length) {   // 備用來源：當天綱目直接附在資料裡，每點帶經文
+      let i = bs.findIndex(x => x.kind === 'verse'); if (i < 0) i = 0; else while (i < bs.length && bs[i].kind === 'verse') i++;
+      bs = [...bs.slice(0, i), { h: '綱目' }, ...data.outline.map((o, j) => ({ p: o.p, id: `ol-${j}`, kind: 'outline', vs: o.vs })), ...bs.slice(i)];
+    } else if (lg === 'zh' && data.day > 0 && rd.outline && rd.outline.week === data.week) bs = withOutline(bs, rd.outline.zh, data.day);
     if (lang === 'both' && lg === 'en') html += '<div class="lang-sep">English</div>';
     if (limit) bs = bs.slice(0, limit);
     html += bs.map(b => b.h ? `<h4>${esc(b.h)}</h4>`
-      : `<div class="para ${b.kind}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span></div>`).join('');
+      : `<div class="para ${b.kind}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span>${(b.vs || []).length ? `<details class="ol-vs"><summary>經文</summary>${b.vs.map(v => `<div>${esc(v)}</div>`).join('')}</details>` : ''}</div>`).join('');
   }
   return html;
 }
@@ -1611,6 +1623,12 @@ async function getMR(week, d) {
   const r = await fetch(`api/mr?series=${encodeURIComponent(db.mr.series)}&w=${week}&d=${d}`);
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || '讀取失敗');
+  if (data.simp) {   // 備用來源（notion）是簡體：轉繁體；系列名稱沿用自己選的，劃記和朗讀才對得上
+    const ol = data.outline || [], flat = [...data.zh, ...ol.map(o => o.p), ...ol.flatMap(o => o.vs), data.wtitle || '', data.series || ''];
+    const tt = await toTrad(flat); let k = 0;
+    data.zh = data.zh.map(() => tt[k++].replace(/^晨興[餵喂]養$/, '晨興餧養')); ol.forEach(o => { o.p = tt[k++]; }); ol.forEach(o => { o.vs = o.vs.map(() => tt[k++]); });
+    data.wtitle = tt[k++]; data.series = db.mr.series || tt[k]; delete data.simp;
+  }
   const c2 = mrCache(); const keys = Object.keys(c2); if (keys.length > 40) delete c2[keys[0]];
   c2[key] = data; localStorage.setItem(STORE + '-mr2', JSON.stringify(c2));
   return data;
@@ -1658,7 +1676,7 @@ function renderReader() {
   <div class="rd-head">
     <div class="grab"></div>
     <div class="rd-row"><div><div class="rd-t">晨興聖言・${dayLabel}（${dt.getMonth() + 1}/${dt.getDate()}）</div>
-      <div class="muted small">${esc(rd.title || `第${data.week}週`)}</div></div>
+      <div class="muted small">${esc(rd.title || (data.wtitle ? `第${zhNum(data.week)}週 ${data.wtitle}` : `第${data.week}週`))}</div></div>
       <button class="x" data-rd="close" aria-label="關閉">✕</button>
     </div>
     ${auBar()}
@@ -1936,7 +1954,7 @@ document.getElementById('reader').addEventListener('close', () => { if (AU.id[0]
 async function loadSeriesList() {
   if (mrSeriesList) return;
   try {
-    mrSeriesList = (await (await fetch('api/mr?list=1')).json()).series || [];
+    { const L = await (await fetch('api/mr?list=1')).json(); mrSeriesList = L.simp ? await toTrad(L.series || []) : L.series || []; }
     const sel = document.getElementById('seriesSel');
     if (sel) sel.innerHTML = seriesOptions();
   } catch (e) {}

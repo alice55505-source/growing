@@ -82,6 +82,91 @@ async function article(id) {
   return { id, title, url: `${BLOG}/ymch130/${id}`, zh, en };
 }
 
+// ---------- 備用來源：mygoodland.notion.site（簡體；udn 擋伺服器時用） ----------
+// 首頁的 header_4 連到各特會頁 →「總題：…」＋資料庫（第N篇）→ 篇裡的「晨兴喂养」頁 →「第X周 • 周Y」頁
+const NH = 'https://mygoodland.notion.site', NROOT = '117eeafd-2854-4582-8856-f7d6be113607';
+const nPost = async (p, body) => { const r = await fetch(`${NH}/api/v3/${p}`, { method: 'POST', headers: { 'content-type': 'application/json', ...UA }, body: JSON.stringify(body) }); if (!r.ok) throw new Error('notion ' + r.status); return r.json(); };
+const nUn = x => x && (x.value && x.value.value ? x.value.value : x.value);
+const nTxt = v => ((v && v.properties && v.properties.title) || []).map(x => x[0]).join('');
+const nUuid = h => h.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+async function nPage(id) {
+  const j = await nPost('loadPageChunk', { pageId: id, limit: 300, cursor: { stack: [] }, chunkNumber: 0, verticalColumns: false });
+  const B = j.recordMap.block || {}, root = nUn(B[id]) || {};
+  return { root, kids: (root.content || []).map(c => nUn(B[c])).filter(Boolean), coll: j.recordMap.collection || {} };
+}
+const CN = '〇一二三四五六七八九';
+const cn2n = t => { if (/^\d+$/.test(t)) return +t; const m = t.match(/^([一二三四五六七八九]?)(十?)([一二三四五六七八九]?)$/); if (!m) return 0; return m[2] ? (m[1] ? CN.indexOf(m[1]) : 1) * 10 + (m[3] ? CN.indexOf(m[3]) : 0) : CN.indexOf(m[1]); };
+// 特會清單：[{ name(簡體總題), page }]
+async function nSeries() {
+  const { kids } = await nPage(NROOT), out = [];
+  for (const v of kids) {
+    if (v.type !== 'header_4') continue;
+    const link = ((v.properties && v.properties.title) || []).flatMap(x => x[1] || []).find(a => a[0] === 'a');
+    const m = link && link[1].match(/\/p\/([0-9a-f]{32})/); if (!m) continue;
+    const pg = nUuid(m[1]), p = await nPage(pg);
+    const t = p.kids.map(nTxt).find(x => /^总题[：:]/.test(x));
+    const cv = /^collection_view/.test(p.root.type) ? p.root : p.kids.find(x => /^collection_view/.test(x.type));   // 有的連結直接就是資料庫
+    if (!cv) continue;
+    const s = { name: t ? t.replace(/^总题[：:]\s*/, '').trim() : nTxt(v).replace(/^\d{4}年/, ''), coll: cv.collection_id, view: (cv.view_ids || [])[0], space: cv.space_id };
+    const w = await nWeeks(s); s.wk = w.wk; s.wt = w.wt; s.key = s.name + w.titles;   // 比對系列名稱用：總題＋各篇標題
+    out.push(s);
+  }
+  return out;
+}
+// 簡繁不同字：用共同字比例找最像的系列
+const nSim = (a, b) => { const A = [...a.replace(/[\s、，]/g, '')], B = new Set(b); return A.length ? A.filter(c => B.has(c)).length / A.length : 0; };
+async function nWeeks(s) {
+  const j = await nPost('queryCollection?src=initial_load', { source: { type: 'collection', id: s.coll, spaceId: s.space }, collectionView: { id: s.view, spaceId: s.space }, loader: { type: 'reducer', reducers: { collection_group_results: { type: 'results', limit: 100 } }, searchQuery: '', userTimeZone: 'Asia/Taipei' } });
+  const ids = (((j.result || {}).reducerResults || {}).collection_group_results || {}).blockIds || [], B = (j.recordMap || {}).block || {}, wk = {};
+  let titles = ''; const wt = {};
+  ids.forEach(id => { const t = nTxt(nUn(B[id])), m = t.match(/^第(.{1,3})篇/); if (m && cn2n(m[1])) { wk[cn2n(m[1])] = id; wt[cn2n(m[1])] = t.replace(/^第.{1,3}篇\s*/, ''); titles += t; } });
+  return { wk, wt, titles };
+}
+async function nDays(weekPage) {
+  const feed = (await nPage(weekPage)).kids.find(v => v.type === 'page' && /晨兴喂养|晨興餧養/.test(nTxt(v))); if (!feed) return {};
+  const days = {};
+  (await nPage(feed.id)).kids.forEach(v => { const m = nTxt(v).match(/周([一二三四五六日])\s*$/); if (v.type === 'page' && m) days['一二三四五六日'.indexOf(m[1]) + 1] = v.id; });
+  return days;
+}
+// 一天：做成和 udn 一樣的行（晨興餧養、經節、信息選讀、參讀），簡體交給前端轉繁體
+async function nDay(id) {
+  const { root, kids } = await nPage(id), zh = [nTxt(root)], outline = [];
+  // 綱目裡每點後面的「📖 经文」摺疊塊：子區塊沒跟著頁面載入，另外一次抓
+  const tg = kids.filter(v => v.type === 'toggle').flatMap(v => v.content || []), vs = {};
+  if (tg.length) {
+    const j = await nPost('syncRecordValuesMain', { requests: tg.map(x => ({ pointer: { table: 'block', id: x }, version: -1 })) });
+    const B = (j.recordMap || {}).block || {}; tg.forEach(x => { vs[x] = nTxt(nUn(B[x])).trim(); });
+  }
+  let sec = '';
+  for (const v of kids) {
+    const t = nTxt(v).trim();
+    const isSec = v.type === 'sub_header' && /晨兴音频|纲目|綱目|晨兴喂养|信息选读|^[🎵📖]/.test(t);
+    if (isSec && /纲目|綱目/.test(t)) { sec = 'ol'; continue; }
+    if (sec === 'ol' && !isSec) {
+      if (v.type === 'toggle') { if (outline.length) outline[outline.length - 1].vs.push(...(v.content || []).map(x => vs[x]).filter(Boolean)); }
+      else if (t) outline.push({ p: t, vs: [] });
+      continue;
+    }
+    if (v.type === 'sub_header') { sec = /晨兴喂养/.test(t) ? 'feed' : /信息选读/.test(t) ? 'msg' : 'skip'; if (sec === 'feed') zh.push('晨兴喂养'); else if (sec === 'msg') zh.push('📖信息选读'); continue; }
+    if (!t || sec === 'skip' || !sec || v.type === 'toggle' || v.type === 'audio') continue;
+    // 經節「歌一2　愿他…」→ 加『』，前端才認得是經節
+    const vm = sec === 'feed' && !/^[\s　]/.test(nTxt(v)) && t.match(/^(\S{1,14}?\d[\d～~，、上下中]*)　+(.+)$/);
+    zh.push(vm ? `${vm[1]}　『${vm[2]}』` : t);
+  }
+  return { id, title: nTxt(root), url: `${NH}/${id.replace(/-/g, '')}`, zh, en: [], outline, simp: 1 };
+}
+async function notionMR(ctx, series, w, d) {
+  const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
+  if (!list.length) throw new Error('備用來源沒有資料');
+  const s = series ? list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0] : list[list.length - 1];
+  if (!s) return null;
+  const wk = s.wk;
+  if (!wk[w] || !d) return { series: s.name, simp: 1, miss: true };
+  const days = await cached(ctx, 'n-days:' + wk[w], 3 * 3600, () => nDays(wk[w]));
+  if (!days[d]) return { series: s.name, simp: 1, miss: true };
+  return { series: s.name, week: w, day: d, wtitle: (s.wt || {})[w] || '', ...(await cached(ctx, 'n-day:' + days[d], 86400, () => nDay(days[d]))) };
+}
+
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
@@ -99,21 +184,28 @@ export async function onRequestGet(ctx) {
         }
         return set;
       });
-      return json({ series: names });
+      if (names.length) return json({ series: names });
+      const ns = await cached(ctx, 'n-series3', 3 * 3600, nSeries);   // udn 抓不到 → notion 的特會（簡體，前端轉繁體）
+      return json({ series: ns.map(x => x.name).reverse(), simp: 1 });
     }
     const series = (q.get('series') || '').trim();
     const w = parseInt(q.get('w')), d = parseInt(q.get('d'));
     if (!(w > 0) || !(d >= 0 && d <= 7)) return json({ error: '參數錯誤' }, 400);
 
-    let idx = await cached(ctx, 'idx:' + series, 3 * 3600, () => buildIndex(series));
+    if (q.get('src') === 'notion') { const n = await notionMR(ctx, series, w, d); return json(n && n.zh ? n : { error: '找不到', ...n }, n && n.zh ? 200 : 404); }   // 測試用：直接用備用來源
+    let idx = await cached(ctx, 'idx:' + series, 3 * 3600, () => buildIndex(series)).catch(() => ({ series, index: {} }));
     let id = idx.index[`${w}-${d}`];
     if (!id) { // 可能是新貼的文章，重新掃描一次（短快取）
       idx = await cached(ctx, 'idx2:' + series + ':' + Math.floor(Date.now() / 6e5), 600, () => buildIndex(series));
       id = idx.index[`${w}-${d}`];
     }
-    if (!id) return json({ error: `找不到「${idx.series || series}」第${w}週${d ? '週' + '一二三四五六日'[d - 1] : '綱目'}`, series: idx.series }, 404);
-    const art = await cached(ctx, 'art2:' + id, 7 * 86400, () => article(id));
-    return json({ series: idx.series, week: w, day: d, ...art });
+    let art = null;
+    if (id) art = await cached(ctx, 'art2:' + id, 7 * 86400, () => article(id)).catch(() => null);
+    if (art) return json({ series: idx.series, week: w, day: d, ...art });
+    // udn 抓不到（伺服器被擋或還沒貼）→ 改用 notion
+    const n = await notionMR(ctx, series, w, d).catch(e => ({ error: e.message }));
+    if (n && n.zh) return json(n);
+    return json({ error: `找不到「${idx.series || series}」第${w}週${d ? '週' + '一二三四五六日'[d - 1] : '綱目'}`, series: idx.series }, 404);
   } catch (e) {
     return json({ error: '讀取失敗：' + e.message }, 502);
   }
