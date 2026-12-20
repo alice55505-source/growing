@@ -930,6 +930,7 @@ function renderText() {
   dlg.innerHTML = `
   <div class="rd-head"><div class="grab"></div>
     <div class="rd-row">${hasOl ? `<button class="ol-btn ${ts.ol ? 'on' : ''}" data-ts="ol">綱目</button>` : ''}<div class="rd-tt"><div class="rd-t">${esc(title)}</div><div class="muted small">${esc(sub)}</div></div><button class="x" data-ts="close" aria-label="關閉">✕</button></div>
+    ${auBar()}
     ${ol}
     ${ts.view === 'toc' ? '' : penHtml()}
   </div>
@@ -937,7 +938,7 @@ function renderText() {
     ${ts.view === 'toc' ? '' : noteHtml()}${foot}
     ${done === null ? '' : `<button class="btn done-btn ${done ? 'ghost' : ''}" data-ts="done">${done ? '已讀完 ✓' : '讀完了'}</button>`}
   </div>`;
-  barScroll(dlg);
+  barScroll(dlg);  auAfter();
 }
 document.getElementById('textSheet').addEventListener('click', ev => {
   const dlg = ev.currentTarget;
@@ -946,6 +947,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
   const b = ev.target.closest('[data-ts]');
   if (!b) return;
   if (b.dataset.ts === 'close') return dlg.close();
+  if (/^au(-|$)/.test(b.dataset.ts)) return auClick(b);
   if (b.dataset.ts === 'bp') {   // 點段落 → 出現「讀到這裡」按鈕
     if (!getSelection().isCollapsed) return;
     const old = dlg.querySelector('.bk-mark'); if (old) { const same = old.parentNode === b; old.remove(); if (same) return; }
@@ -1043,7 +1045,251 @@ document.getElementById('textSheet').addEventListener('click', ev => {
 document.getElementById('textSheet').addEventListener('change', ev => {
   if (ev.target.matches('[data-ts-book]')) openLSToc(+ev.target.value);
 });
-document.getElementById('textSheet').addEventListener('close', () => { hideBar(); keepScroll = true; render(); });
+document.getElementById('textSheet').addEventListener('close', () => { auStop(); hideBar(); keepScroll = true; render(); });
+
+/* ---------- 朗讀 ---------- */
+// 讀經：恢復本章節 mp3 ＋ 每節時間軸；生命讀經／共追：line.twgbr.org 的 mp3，段落位置按字數估算再對齊句子停頓；書報：手機內建語音
+// 音檔都是串流播放，不存在手機裡
+var AU = { el: null, id: '', mode: '', marks: [], cur: -1, from: 0, to: Infinity, playing: false, loading: false, auto: '', rate: +localStorage.getItem(STORE + '-rate') || 1, tok: 0, ti: 0, userAt: 0, title: '' };
+var AU_EN = ['Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy', 'Joshua', 'Judges', 'Ruth', '1 Samuel', '2 Samuel', '1 Kings', '2 Kings', '1 Chronicles', '2 Chronicles', 'Ezra', 'Nehemiah', 'Esther', 'Job', 'Psalms', 'Proverbs', 'Ecclesiastes', 'Song of Songs', 'Isaiah', 'Jeremiah', 'Lamentations', 'Ezekiel', 'Daniel', 'Hosea', 'Joel', 'Amos', 'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk', 'Zephaniah', 'Haggai', 'Zechariah', 'Malachi', 'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians', '2 Corinthians', 'Galatians', 'Ephesians', 'Philippians', 'Colossians', '1 Thessalonians', '2 Thessalonians', '1 Timothy', '2 Timothy', 'Titus', 'Philemon', 'Hebrews', 'James', '1 Peter', '2 Peter', '1 John', '2 John', '3 John', 'Jude', 'Revelation'];
+var AU_RATES = [0.75, 1, 1.25, 1.5, 2];
+var auPauseMemo = {};
+function auId() {
+  if (!ts || !ts.data || ts.view === 'toc') return '';
+  if (ts.kind === 'bible') return 'b' + ts.arg;
+  if (ts.kind === 'ls') return `l${ts.data.b}_${ts.data.m}`;
+  if (ts.kind === 'gs') return `g${ts.arg.x.b}_${ts.arg.x.m}_${ts.arg.x.p}`;
+  if (ts.kind === 'book') return `k${ts.arg}_${ts.ci}`;
+  return '';
+}
+const auFmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function auBar() {
+  const id = auId(); if (!id) return '';
+  if (AU.id !== id) return `<div class="au-bar"><button class="au-start" data-ts="au">${SVG_AU} 朗讀</button>${ts.kind === 'book' ? '<span class="muted small">用手機內建語音</span>' : ''}</div>`;
+  return `<div class="au-bar on"><button class="au-pp" data-ts="au-pp" aria-label="播放／暫停">${AU.loading ? '…' : AU.playing ? '❚❚' : '▶'}</button>
+    <span class="au-t" id="auT"></span><input type="range" id="auR" min="0" max="1000" value="0" aria-label="進度"><span class="au-t" id="auD"></span>
+    <button class="au-rate" data-ts="au-rate">${AU.rate}x</button><button class="au-x" data-ts="au-x" aria-label="停止">✕</button></div>`;
+}
+var SVG_AU = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+function auEl() {
+  if (AU.el) return AU.el;
+  const a = AU.el = new Audio(); a.preload = 'auto';
+  a.addEventListener('timeupdate', auTick);
+  a.addEventListener('play', () => { AU.playing = true; auSync(); });
+  a.addEventListener('pause', () => { AU.playing = false; auSync(); });
+  a.addEventListener('loadedmetadata', auSync);
+  a.addEventListener('ended', auEnded);
+  a.addEventListener('error', () => { if (AU.mode === 'mp3' && AU.el.src) { toast('音檔載入失敗'); AU.loading = false; AU.playing = false; auSync(); } });
+  return a;
+}
+function auDlg() { return document.getElementById('textSheet'); }
+function auNode(m) { return m && auDlg().querySelector(m.sel); }
+// 每段／每節前面放 ▶（點了從那裡開始播），標出正在念的
+function auAfter() {
+  const dlg = auDlg(), id = auId();
+  if (AU.auto && AU.auto === id) { AU.auto = ''; auStart(); return; }
+  if (!id || AU.id !== id) return;
+  AU.marks.forEach((m, i) => { const el = auNode(m); if (!el || el.querySelector(':scope > .au-go')) return; el.insertAdjacentHTML('afterbegin', `<button class="au-go" data-ts="au-go" data-v="${i}" aria-label="從這裡播">▶</button>`); });
+  const body = dlg.querySelector('.rd-body');
+  if (body && !body.dataset.au) { body.dataset.au = 1; ['touchmove', 'wheel'].forEach(e => body.addEventListener(e, () => { AU.userAt = Date.now(); }, { passive: true })); }
+  auMark(true); auSync();
+}
+function auMark(force) {
+  const dlg = auDlg();
+  dlg.querySelectorAll('.au-on').forEach(x => x.classList.remove('au-on'));
+  const el = auNode(AU.marks[AU.cur]); if (!el) return;
+  el.classList.add('au-on');
+  if (!force && Date.now() - AU.userAt > 5000) {
+    const body = dlg.querySelector('.rd-body'), r = el.getBoundingClientRect(), b = body.getBoundingClientRect();
+    if (r.top < b.top + 40 || r.bottom > b.bottom - 40) body.scrollTo({ top: body.scrollTop + r.top - b.top - b.height * 0.3, behavior: 'smooth' });
+  }
+}
+function auSync() {
+  const dlg = auDlg(); if (!dlg.open || AU.id !== auId()) return;
+  const pp = dlg.querySelector('.au-pp'); if (pp) pp.textContent = AU.loading ? '…' : AU.playing ? '❚❚' : '▶';
+  const T = dlg.querySelector('#auT'), D = dlg.querySelector('#auD'), R = dlg.querySelector('#auR');
+  if (!T) return;
+  if (AU.mode === 'tts') { const n = AU.marks.length; T.textContent = `${Math.min(n, AU.cur + 1)}/${n}`; D.textContent = '段'; if (document.activeElement !== R) R.value = n ? Math.round(Math.max(0, AU.cur) / n * 1000) : 0; return; }
+  const a = AU.el, end = Math.min(AU.to, a && a.duration || AU.to), len = end - AU.from;
+  const t = a ? a.currentTime : 0;
+  T.textContent = auFmt(t - AU.from); D.textContent = isFinite(len) ? auFmt(len) : '';
+  if (document.activeElement !== R && isFinite(len) && len > 0) R.value = Math.round((t - AU.from) / len * 1000);
+}
+function auTick() {
+  const t = AU.el.currentTime;
+  if (t >= AU.to && AU.playing) { AU.el.pause(); toast('這段念完了'); }
+  let c = -1; for (let i = 0; i < AU.marks.length; i++) { if (AU.marks[i].t <= t + 0.05) c = i; else break; }
+  if (c !== AU.cur) { AU.cur = c; if (auDlg().open && AU.id === auId()) auMark(); }
+  auSync();
+}
+function auEnded() {
+  AU.playing = false; auSync();
+  if (AU.id[0] !== 'b') return;
+  const arg = +AU.id.slice(1);
+  if (!db.bp.read.includes(arg)) { readChapter(arg, true); toast(`${chName(arg)} 已打卡`); }
+  if (arg + 1 < CHAPTERS.length && auDlg().open && ts && ts.kind === 'bible' && ts.arg === arg) { AU.auto = 'b' + (arg + 1); openText('bible', arg + 1); }
+}
+function auStop() {
+  AU.tok++; AU.playing = false; AU.loading = false; AU.id = ''; AU.marks = []; AU.cur = -1;
+  if (AU.el) { AU.el.pause(); AU.el.removeAttribute('src'); AU.el.load(); }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+}
+// 停頓：伺服器分段算每格音量，低音量連續 0.3 秒以上當作句子之間的停頓
+async function auPauses(src) {
+  if (auPauseMemo[src]) return auPauseMemo[src];
+  const get = k => fetch(`api/au?k=${k}&u=${encodeURIComponent(src)}`).then(r => r.json()).then(j => { if (j.error) throw new Error(j.error); return j; });
+  const j0 = await get(0), rest = await Promise.all(Array.from({ length: j0.segs - 1 }, (_, i) => get(i + 1)));
+  const hex = [j0, ...rest].map(j => j.g).join(''), step = j0.step, n = hex.length >> 1, g = new Uint8Array(n);
+  for (let i = 0; i < n; i++) g[i] = parseInt(hex.substr(i * 2, 2), 16);
+  const hist = new Uint32Array(256); g.forEach(v => hist[v]++);
+  let acc = 0, th = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.15) { th = v + 1; break; } }
+  const P = [], minRun = Math.ceil(0.3 / step); let s = -1;
+  for (let i = 0; i <= n; i++) { const q = i < n && g[i] <= th; if (q && s < 0) s = i; else if (!q && s >= 0) { if (i - s >= minRun) P.push([s * step, i * step]); s = -1; } }
+  return (auPauseMemo[src] = { P, dur: n * step });
+}
+function auSnap(est, P) {
+  let best = null, sc = 1e9;
+  for (const [a, b] of P) { if (b < est - 8) continue; if (b > est + 4) break; const v = Math.abs(b - est) - 2 * Math.min(b - a, 1.5); if (v < sc) { sc = v; best = b; } }
+  return best == null ? est : Math.max(0, best - 0.15);
+}
+// 生命讀經／共追：把畫面上的段落對到整篇信息的字數位置
+function auLsMarks(full, view, dur, P) {
+  const N = s => norm(s || '');
+  const F = full.blocks.map(x => N(x.p || x.h)), cum = [0]; F.forEach(t => cum.push(cum[cum.length - 1] + t.length));
+  const total = cum[cum.length - 1] || 1, marks = []; let j = 0, last = -1;
+  view.forEach((x, i) => {
+    const t = N(x.p || x.h); if (t.length < 4) return;
+    const key = t.slice(0, 12);
+    for (let k = j; k < F.length; k++) { const o = F[k].indexOf(key); if (o >= 0) { j = k; last = k; marks.push({ sel: '#bp-' + i, t: (cum[k] + o) / total * dur }); return; } }
+  });
+  const end = last >= 0 && last + 1 < F.length ? cum[last + 1] / total * dur : dur;
+  if (P) { marks.forEach(m => { m.t = auSnap(m.t, P); }); }
+  for (let i = 1; i < marks.length; i++) if (marks[i].t < marks[i - 1].t) marks[i].t = marks[i - 1].t;
+  return { marks, end: end < dur - 1 && P ? auSnap(end, P) : end };
+}
+async function auStart(fromIdx) {
+  const id = auId(); if (!id) return;
+  auStop(); const tok = AU.tok;
+  Object.assign(AU, { id, loading: true, from: 0, to: Infinity, cur: -1, title: document.querySelector('#textSheet .rd-t') ? document.querySelector('#textSheet .rd-t').textContent : '' });
+  renderTextKeep();
+  try {
+    if (ts.kind === 'book') return auTts(fromIdx);
+    const a = auEl(); a.playbackRate = AU.rate; AU.mode = 'mp3';
+    let src, marks = [], at = 0;
+    if (ts.kind === 'bible') {
+      const b = bookNo(CHAPTERS[ts.arg][0]), c = CHAPTERS[ts.arg][1];
+      src = `https://plan.bible365.today/plan/mp3/bible/${String(b).padStart(2, '0')}/${String(c).padStart(b === 19 ? 3 : 2, '0')}-${encodeURIComponent(AU_EN[b - 1])}.mp3`;
+      a.src = src; a.play().catch(() => {});
+      const tl = await fetch(`api/tl?b=${b}&c=${c}`).then(r => r.json()).catch(() => ({ v: [] }));
+      if (tok !== AU.tok) return;
+      const map = {}; (tl.v || []).forEach(([v, t]) => { map[v] = t; });
+      marks = ts.data.verses.map((v, vi) => ({ sel: `[data-pid="v${vi}"]`, t: map[+v.v] })).filter(m => m.t != null);
+      AU.marks = marks;
+      if (fromIdx != null && marks[fromIdx]) a.currentTime = marks[fromIdx].t;
+    } else {
+      const x = ts.kind === 'ls' ? { b: ts.data.b, m: ts.data.m } : ts.arg.x;
+      let full = ts.kind === 'ls' ? ts.data : null;
+      if (!full || !full.audio) full = await fetch(`api/ls?b=${x.b}&m=${x.m}`).then(r => r.json());
+      if (tok !== AU.tok) return;
+      if (!full.audio) throw new Error('這篇沒有音檔');
+      src = full.audio; a.src = src;
+      const view = ts.data.blocks;
+      const est = d => auLsMarks(full, view, d, null);
+      const dur = await new Promise(res => { if (a.duration) return res(a.duration); a.addEventListener('loadedmetadata', () => res(a.duration), { once: true }); setTimeout(() => res(a.duration || 0), 8000); });
+      if (tok !== AU.tok) return;
+      let r = est(dur || 1800);
+      AU.marks = r.marks; if (ts.kind === 'gs') { AU.from = r.marks[0] ? r.marks[0].t : 0; AU.to = r.end; }
+      at = fromIdx != null && r.marks[fromIdx] ? r.marks[fromIdx].t : AU.from;
+      a.currentTime = at; a.play().catch(() => {});
+      // 停頓資料到了再把每段的起點對齊到句子之間
+      auPauses(src).then(pz => {
+        if (tok !== AU.tok) return;
+        const r2 = auLsMarks(full, view, a.duration || pz.dur, pz.P), was = AU.marks.map(m => m.t);
+        AU.marks.forEach((m, i) => { if (r2.marks[i]) m.t = r2.marks[i].t; });
+        if (ts.kind === 'gs') { AU.from = AU.marks[0] ? AU.marks[0].t : 0; AU.to = r2.end; }
+        // 剛按下去還沒念多久：直接跳到對齊後的起點
+        const k = fromIdx != null ? fromIdx : 0;
+        if (AU.marks[k] && Math.abs(a.currentTime - was[k]) < 6) a.currentTime = AU.marks[k].t;
+      }).catch(() => {});
+    }
+    AU.loading = false;
+    auMedia(); renderTextKeep();
+  } catch (e) { if (tok === AU.tok) { toast(e.message || '朗讀失敗'); auStop(); renderTextKeep(); } }
+}
+function auMedia() {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: AU.title, artist: ts.kind === 'bible' ? '聖經恢復本' : '生命讀經' , artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] });
+    navigator.mediaSession.setActionHandler('play', () => auPP(true));
+    navigator.mediaSession.setActionHandler('pause', () => auPP(false));
+    navigator.mediaSession.setActionHandler('seekbackward', () => { if (AU.el) AU.el.currentTime -= 10; });
+    navigator.mediaSession.setActionHandler('seekforward', () => { if (AU.el) AU.el.currentTime += 10; });
+  } catch (e) {}
+}
+// 書報：手機內建語音，一段一段念（長段落切成句子，避免被系統截斷）
+var auVoice = null;
+function auPickVoice() {
+  if (!window.speechSynthesis) return null;
+  const vs = speechSynthesis.getVoices();
+  return vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || vs.find(v => /^zh|cmn/i.test(v.lang)) || null;
+}
+function auTts(fromIdx) {
+  if (!window.speechSynthesis) throw new Error('這支手機不支援語音朗讀');
+  AU.mode = 'tts'; AU.loading = false;
+  AU.marks = ts.data.paras.map((p, i) => ({ sel: '#bp-' + i, text: unHead(p) }));
+  AU.cur = fromIdx != null ? fromIdx : Math.max(0, (bookFix(shelf().find(x => x.id === ts.arg)).ci === ts.ci && bookFix(shelf().find(x => x.id === ts.arg)).at) || 0);
+  auVoice = auPickVoice();
+  renderTextKeep(); auSay();
+}
+function auSay() {
+  const tok = ++AU.tok, m = AU.marks[AU.cur];
+  speechSynthesis.cancel();
+  if (!m) { AU.playing = false; auSync(); toast('這篇念完了'); return; }
+  AU.playing = true; auMark(); auSync();
+  const parts = m.text.match(/[^。！？；!?;]+[。！？；!?;」』”]*|.+$/g) || [m.text];
+  let k = 0;
+  const next = () => {
+    if (tok !== AU.tok) return;
+    if (k >= parts.length) { AU.cur++; return auSay(); }
+    const u = new SpeechSynthesisUtterance(parts[k++]);
+    u.lang = auVoice ? auVoice.lang : 'zh-TW'; if (auVoice) u.voice = auVoice; u.rate = AU.rate;
+    u.onend = next; u.onerror = e => { if (tok === AU.tok && e.error !== 'interrupted' && e.error !== 'canceled') next(); };
+    speechSynthesis.speak(u);
+  };
+  next();
+}
+function auPP(play) {
+  if (AU.mode === 'tts') { if (play == null) play = !AU.playing; if (play) auSay(); else { AU.tok++; speechSynthesis.cancel(); AU.playing = false; auSync(); } return; }
+  const a = AU.el; if (!a) return;
+  if (play == null) play = a.paused;
+  if (play) { if (a.currentTime >= AU.to - 0.3) a.currentTime = AU.from; a.play().catch(() => {}); } else a.pause();
+}
+function renderTextKeep() { const dlg = auDlg(); if (!dlg.open || !ts || !ts.data) return; const b = dlg.querySelector('.rd-body'), y = b ? b.scrollTop : 0; renderText(); const nb = dlg.querySelector('.rd-body'); if (nb) nb.scrollTop = y; }
+function auClick(b) {
+  const k = b.dataset.ts;
+  if (k === 'au') return auStart();
+  if (k === 'au-x') { auStop(); return renderTextKeep(); }
+  if (k === 'au-pp') return auPP();
+  if (k === 'au-rate') {
+    AU.rate = AU_RATES[(AU_RATES.indexOf(AU.rate) + 1) % AU_RATES.length]; localStorage.setItem(STORE + '-rate', AU.rate);
+    if (AU.el) AU.el.playbackRate = AU.rate; b.textContent = AU.rate + 'x';
+    if (AU.mode === 'tts' && AU.playing) auSay();
+    return;
+  }
+  if (k === 'au-go') {
+    const i = +b.dataset.v, m = AU.marks[i]; if (!m) return;
+    AU.userAt = 0;
+    if (AU.mode === 'tts') { AU.cur = i; return auSay(); }
+    AU.el.currentTime = m.t; AU.cur = i; auMark(true); AU.el.play().catch(() => {});
+  }
+}
+document.getElementById('textSheet').addEventListener('input', ev => {
+  if (ev.target.id !== 'auR') return;
+  const v = +ev.target.value / 1000;
+  if (AU.mode === 'tts') { AU.cur = Math.min(AU.marks.length - 1, Math.floor(v * AU.marks.length)); auSync(); if (AU.playing) auSay(); else auMark(); return; }
+  const a = AU.el; if (!a) return; const end = Math.min(AU.to, a.duration || AU.to);
+  if (isFinite(end)) a.currentTime = AU.from + v * (end - AU.from);
+});
 
 /* ---------- 晨興聖言閱讀 ---------- */
 const PEN_COLORS = ['#f2c94c', '#6fbf73', '#5aa9e6', '#e88aa0', '#f0a04b', '#a98bd6'];
@@ -2318,6 +2564,7 @@ const TOUR = [
   ['today:self', '[data-act=ls-toc]', '自己讀：選篇', '從目錄選卷、選篇。', '生命讀經'],
   ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '點篇名就打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
+  ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、共追都能聽朗讀：按「朗讀」開始，每段前面的 ▶ 點了就從那段播；可以調速度。讀經念完自動打卡接下一章。書報用手機內建語音念。音檔是線上串流，不佔手機空間。', '生命讀經', 9],
   ['today', '#bkForm', '書報', '貼上書報目錄的連結，就能分章閱讀；一樣點段落按「📍 讀到這裡」記住讀到哪。', '書報'],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
   ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上用說的記一則美地（不想說就再點麥克風關掉，改打字）。按住可以拖到旁邊。Android 長按桌面圖示也有「記美地」，可以拖到桌面變成捷徑。', '美地', 6],
@@ -2350,7 +2597,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 8;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 9;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {

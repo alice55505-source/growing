@@ -31,7 +31,7 @@ async function toc(ctx, b) {
   });
 }
 async function message(ctx, b, m) {
-  return cached(ctx, `msg${b}_${m}`, 30 * 86400, async () => {
+  return cached(ctx, `msg2_${b}_${m}`, 30 * 86400, async () => {
     const html = await page(m === 1 ? `${b}.html` : `${b}_${m}.html`);
     const start = html.search(/<h3 id="C\d+/);
     if (start < 0) throw new Error('找不到內容');
@@ -45,7 +45,8 @@ async function message(ctx, b, m) {
       if (x[1] !== undefined) { const t = text(x[1]); if (t) blocks.push({ p: t }); }
       else { const t = text(x[3]); if (t) blocks.push({ h: t, lv: +x[2] }); }
     }
-    return { title, blocks };
+    const a = html.match(/(?:https?:\/\/line\.twgbr\.org\/life-study\/)?(mp3\/(?:ot|nt)\/[\w-]+\.mp3)/);
+    return { title, blocks, audio: a ? 'https://line.twgbr.org/life-study/' + a[1] : '' };
   });
 }
 
