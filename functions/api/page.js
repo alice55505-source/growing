@@ -23,19 +23,25 @@ function tocLinks(body, base) {
   }
   // 先找「網址只差數字」的一組（最準），找不到再用同資料夾的一組
   const pick = pre => Object.entries(groups).filter(([k]) => k.startsWith(pre)).map(([, v]) => v).sort((a, b) => b.length - a.length)[0] || [];
+  // 只有兩篇的書：網址格式跟目錄頁本身不一樣（例：2001.html → 2001-1.html、2001-2.html）也算目錄
+  const selfP = 'p:' + new URL(base).pathname.replace(/\d+/g, '#') + '?' + [...new URL(base).searchParams.keys()].sort().join('&');
+  const p2 = Object.entries(groups).filter(([k, v]) => k.startsWith('p:') && k !== selfP && v.length >= 2).sort((a, b) => b[1].length - a[1].length)[0];
+  if (pick('p:').length < 3 && p2) { const l = p2[1].slice(); l.weak = true; return l; }
   const best = pick('p:').length >= 3 ? pick('p:') : pick('d:');
   return best.length >= 3 ? best : [];
 }
 
 // 拿掉一整個區塊（含裡面巢狀的 div）
 function dropBlock(body, openRe, out) {
-  for (let k = 0; k < 50; k++) {
-    const m = openRe.exec(body); if (!m) return body;
+  let from = 0;
+  for (let k = 0; k < 5000; k++) {
+    const re0 = new RegExp(openRe.source, 'gi'); re0.lastIndex = from;
+    const m = re0.exec(body); if (!m) return body;
     const tag = (m[0].match(/^<(\w+)/) || [, 'div'])[1].toLowerCase(), re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi');
     re.lastIndex = m.index + m[0].length; let depth = 1, t, end = body.length;
     while ((t = re.exec(body))) { depth += t[1] ? -1 : 1; if (!depth) { end = t.index + t[0].length; break; } }
     if (out) out.push(body.slice(m.index, end));
-    body = body.slice(0, m.index) + body.slice(end); openRe.lastIndex = 0;
+    body = body.slice(0, m.index) + body.slice(end); from = m.index;
   }
   return body;
 }
@@ -46,7 +52,8 @@ function extract(html, base) {
   let body = (html.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [, html])[1]
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|select|iframe)\b[\s\S]*?<\/\1>/gi, '');
-  const toc = tocLinks(body, base);
+  let toc = tocLinks(body, base);
+  if (toc.weak && strip(body).length > toc.reduce((n, x) => n + x.t.length, 0) * 4 + 800) toc = [];   // 一般文章裡剛好有兩個同樣格式的連結，不是目錄
   // 經文彈出框（點經節跳出的 modal）不要，經節名稱留在原句裡
   body = dropBlock(body, /<div\b[^>]*class\s*=\s*["']?modal\b[^>]*>/i);
   // 綱目：一行一行是 class="l1"、"l2"…（有的包在 <div id="GM">，有的沒有）→ 從內文拿出來另外給（前端摺起來）

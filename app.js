@@ -274,10 +274,10 @@ function chParas(id, ci) {
   if (!raw) return null;
   if (Array.isArray(raw)) { const b = shelf().find(x => x.id === id); return b && b.toc && b.toc.length > 1 ? null : raw; }
   // 舊的抓法（v3 以前）把綱目、開頭的讀經混在內文 → 重抓（這篇有劃記就不動，劃記是照第幾段記的、又會同步，換了會對不上）
-  if ((raw.v || 0) < 4 && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
+  if ((raw.v || 0) < 5 && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
   return raw.paras;
 }
-const saveCh = (id, ci, paras, pre) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 4, paras, pre: pre || null })); } catch (e) {} };
+const saveCh = (id, ci, paras, pre) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 5, paras, pre: pre || null })); } catch (e) {} };
 function chPre(id, ci) { try { return (JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null') || {}).pre || null; } catch (e) { return null; } }
 async function preTrad(p) {   // 讀經、綱目也轉繁體
   if (!p || (!p.read && !(p.ol || []).length)) return null;
