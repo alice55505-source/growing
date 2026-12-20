@@ -1241,7 +1241,9 @@ async function auStart(fromIdx) {
       const map = {}; (tl.v || []).forEach(([v, t]) => { map[v] = t; });
       marks = ts.data.verses.map((v, vi) => ({ sel: `[data-pid="v${vi}"]`, t: map[+v.v] })).filter(m => m.t != null);
       AU.marks = marks;
-      if (fromIdx != null && marks[fromIdx]) a.currentTime = marks[fromIdx].t;
+      // 音檔開頭先念書名、本章綱目（畫面上沒有），直接從第 1 節開始
+      const k = fromIdx != null && marks[fromIdx] ? fromIdx : 0;
+      if (marks[k]) { const go = () => { a.currentTime = Math.max(0, marks[k].t - (k ? 0 : 0.3)); }; if (a.readyState >= 1) go(); else a.addEventListener('loadedmetadata', go, { once: true }); }
     } else {
       const x = ts.kind === 'ls' ? { b: ts.data.b, m: ts.data.m } : ts.arg.x;
       let full = ts.kind === 'ls' ? ts.data : null;
