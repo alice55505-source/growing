@@ -137,7 +137,13 @@ export async function onRequestGet({ request }) {
     let html;
     try { html = new TextDecoder(cs.toLowerCase()).decode(buf); } catch (e) { html = new TextDecoder('utf-8').decode(buf); }
     const { title, paras, toc, pre } = extract(html, r.url || url);
-    if (!paras.length && !toc.length) return json({ error: '這個網頁抓不到文字內容' }, 422);
+    if (!paras.length && !toc.length && !new URL(request.url).searchParams.get('links')) return json({ error: '這個網頁抓不到文字內容' }, 422);
+    // links=1：另外列出頁面上所有連結（書報搜尋整理網站目錄時用）
+    if (new URL(request.url).searchParams.get('links')) {
+      const links = [];
+      for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]{0,300}?)<\/a>/gi)) { try { links.push({ t: strip(m[2]), u: new URL(m[1].replace(/&amp;/g, '&'), r.url || url).href }); } catch (e) {} }
+      return json({ url: r.url || url, title, links });
+    }
     return json({ url: r.url || url, title, paras, toc, pre });
   } catch (e) {
     return json({ error: '網頁讀取失敗：' + e.message }, 502);
