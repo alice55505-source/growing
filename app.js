@@ -1958,7 +1958,11 @@ document.getElementById('reader').addEventListener('close', () => { if (AU.id[0]
 async function loadSeriesList() {
   if (mrSeriesList) return;
   try {
-    { const L = await (await fetch('api/mr?list=1')).json(); mrSeriesList = L.simp ? await toTrad(L.series || []) : L.series || []; }
+    { const L = await (await fetch('api/mr?list=1')).json(); mrSeriesList = L.simp ? await toTrad(L.series || []) : L.series || [];
+      // 自動模式：podcast 換新系列 → 週數從新系列第一週重算
+      const nw = L.now; if (!db.mr.series && nw && nw.anchor && db.mr.auto !== nw.series + nw.anchor) {
+        db.mr.auto = nw.series + nw.anchor; db.mr.week = 1; db.mr.anchor = nw.anchor; save(); keepScroll = true; render();
+      } }
     const sel = document.getElementById('seriesSel');
     if (sel) sel.innerHTML = seriesOptions();
   } catch (e) {}
@@ -2467,7 +2471,7 @@ view.addEventListener('submit', ev => {
     const h = document.querySelector('#bkRes .bk-hit'); if (h) h.click(); else bkSearch(v); return;
   }
   if (form.id === 'mrForm') {
-    db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())) };
+    db.mr = { series: (f.series || '').trim(), week: Math.max(1, parseInt(f.week) || 1), anchor: ymd(mondayOf(new Date())), auto: db.mr.auto, def8: 1 };
     mrOff = 0;
     save(); keepScroll = true; render(); toast('進度已更新');
     return;
@@ -2981,6 +2985,7 @@ grpCapture();
 if (!standalone() && isMobile() && !db.installSeen) showInstall(); else startFlow();
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
+if (!db.mr.series) loadSeriesList();   // 自動系列：開 App 就確認有沒有換新本
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 /* ---------- 語音打字：每個打字框右下角一個麥克風 ---------- */

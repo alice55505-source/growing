@@ -163,6 +163,21 @@ async function feedSeries() {
   for (const m of x.matchAll(/<title>[^<]*?【([^】]+)】/g)) if (!out.includes(m[1].trim())) out.push(m[1].trim());
   return out;
 }
+// 最新系列從哪個週一開始：取該系列第一週最早一集的發布日；週五～週日發的算下一週
+async function feedNow() {
+  const x = await (await fetch('https://feeds.feedburner.com/morning-revival', { headers: UA })).text();
+  const items = [...x.matchAll(/<item>[\s\S]*?<\/item>/g)].map(m => {
+    const t = (m[0].match(/<title>([^<]*)/) || [])[1] || '', p = (m[0].match(/<pubDate>([^<]*)/) || [])[1] || '';
+    const s = (t.match(/【([^】]+)】/) || [])[1], w = (t.match(/第(.)週/) || [])[1];
+    return s ? { s: s.trim(), w, t: Date.parse(p) } : null;
+  }).filter(Boolean);
+  if (!items.length) return null;
+  const s = items[0].s, L = items.filter(i => i.s === s && i.t && '一二三四五六七八九十'.includes(i.w)).sort((a, b) => a.t - b.t);
+  if (!L.length) return { series: s };
+  const n = '一二三四五六七八九十'.indexOf(L[0].w), d = new Date(L[0].t + 8 * 3600e3);   // 台灣時間
+  const wd = d.getUTCDay(), back = (wd + 6) % 7, mon = new Date(d - back * 864e5 + (wd === 0 || wd >= 5 ? 7 * 864e5 : 0) - n * 7 * 864e5);
+  return { series: s, anchor: mon.toISOString().slice(0, 10) };
+}
 async function notionMR(ctx, series, w, d) {
   const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
   if (!list.length) throw new Error('備用來源沒有資料');
@@ -185,7 +200,7 @@ export async function onRequestGet(ctx) {
   try {
     if (q.get('list')) {
       const fs = await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => []);
-      if (fs.length) return json({ series: fs.slice(0, 4) });
+      if (fs.length) return json({ series: fs.slice(0, 4), now: await cached(ctx, 'feed-now', 3600, feedNow).catch(() => null) });
       const names = await cached(ctx, 'series-list', 3600, async () => {
         const set = [];
         for (let p = 0; p < 30 && set.length < 4; p++) {
