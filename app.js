@@ -273,6 +273,8 @@ function chParas(id, ci) {
   const raw = JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null');
   if (!raw) return null;
   if (Array.isArray(raw)) { const b = shelf().find(x => x.id === id); return b && b.toc && b.toc.length > 1 ? null : raw; }
+  // 舊的抓法把綱目也收進來了 → 重抓（這篇有劃記就不動，劃記是照第幾段記的、又會同步，換了會對不上）
+  if (raw.paras.some(p => /^§§(綱目|纲目)$/.test(p)) && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
   return raw.paras;
 }
 const saveCh = (id, ci, paras) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 2, paras })); } catch (e) {} };
@@ -376,6 +378,7 @@ async function openBook(id, ci) {
     try {
       const d = await fetchPage(b.toc[ci].u);
       paras = await toTrad(d.paras);
+      chRemap(id, ci, paras);
       saveCh(id, ci, paras);
     } catch (e) {
       dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`;
@@ -389,6 +392,15 @@ async function openBook(id, ci) {
   renderText();
   const at = b.at != null && document.getElementById('bp-' + b.at);
   if (at) at.scrollIntoView({ block: 'center' }); else dlg.querySelector('.rd-body').scrollTop = 0;
+}
+// 重抓同一篇後段落編號變了：讀到哪照文字對到新的段落
+function chRemap(id, ci, paras) {
+  let old; try { old = (JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null') || {}).paras; } catch (e) {}
+  if (!Array.isArray(old)) return;
+  const map = i => { const t = old[i]; if (t == null) return -1; const j = paras.indexOf(t); if (j >= 0) return j; const h = t.slice(0, 15); return h.length >= 8 ? paras.findIndex(p => p.startsWith(h)) : -1; };
+  const b = shelf().find(x => x.id === id);
+  if (b && b.ci === ci && b.at != null) { const j = map(b.at); b.at = j >= 0 ? j : null; b.atN = paras.length; }
+  save();
 }
 // 短、沒有句讀的行當小標題
 const HEAD = '§§';   // 伺服器標記的小標題
