@@ -260,8 +260,19 @@ async function notionMR(ctx, series, w, d) {
   const s = series ? list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0] : list[list.length - 1];
   if (!s) return null;
   const wk = s.wk;
-  if (!wk[w] || !d) return { series: s.name, simp: 1, miss: true };
+  if (!wk[w]) return { series: s.name, simp: 1, miss: true };
   const days = await cached(ctx, 'n-days:' + wk[w], 3 * 3600, () => nDays(wk[w]));
+  if (!d) {   // 綱目（主日）：把週一到週六每天的綱目接起來，篇題、讀經只留一次
+    const ol0 = [], top = [];
+    for (let k = 1; k <= 6; k++) {
+      if (!days[k]) continue;
+      const x = await cached(ctx, 'n-day2:' + days[k], 86400, () => nDay(days[k]));
+      const items = (x.outline || []).filter(o => { if (/^第.{1,3}篇|^读经[：:]|^讀經[：:]/.test(o.p)) { if (k === Object.keys(days).map(Number).sort((a, b) => a - b)[0]) top.push(o); return false; } return true; });
+      ol0.push({ d: k, items });
+    }
+    if (!ol0.length) return { series: s.name, simp: 1, miss: true };
+    return { series: series || s.name, week: w, day: 0, wtitle: (s.wt || {})[w] || '', id: wk[w], title: `第${w}篇`, url: `${NH}/${wk[w].replace(/-/g, '')}`, zh: top.map(o => o.p), en: [], ol0, simp: 1 };
+  }
   if (!days[d]) return { series: s.name, simp: 1, miss: true };
   return { series: series || s.name, week: w, day: d, wtitle: (s.wt || {})[w] || '', ...(await cached(ctx, 'n-day2:' + days[d], 86400, () => nDay(days[d]))) };
 }

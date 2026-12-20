@@ -1699,7 +1699,9 @@ function blocksHtml(data, lang, limit) {
   let html = '';
   for (const lg of langs) {
     let bs = blocks(data[lg] || [], lg);
-    if (lg === 'zh' && data.day > 0 && (data.outline || []).length) {   // 備用來源：當天綱目直接附在資料裡，每點帶經文
+    if (lg === 'zh' && data.day === 0 && (data.ol0 || []).length) {   // 綱目分頁（notion）：每天一段，分層排版，每點可展開經文
+      bs = [...bs, ...data.ol0.flatMap(g => [{ h: '【' + dayName(g.d) + '】' }, ...g.items.map((o, j) => ({ p: o.p, id: `o${g.d}-${j}`, kind: 'outline', vs: o.vs }))])];
+    } else if (lg === 'zh' && data.day > 0 && (data.outline || []).length) {   // 備用來源：當天綱目直接附在資料裡，每點帶經文
       const i = 0;   // 綱目、要點放在禱讀上面
       bs = [...bs.slice(0, i), { h: '綱目' }, ...data.outline.map((o, j) => ({ p: o.p, id: `ol-${j}`, kind: 'outline', vs: o.vs })), ...bs.slice(i)];
     } else if (lg === 'zh' && data.day > 0 && rd.outline && rd.outline.week === data.week) bs = withOutline(bs, rd.outline.zh, data.day);
@@ -1715,7 +1717,7 @@ function blocksHtml(data, lang, limit) {
   return html;
 }
 
-const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr3') || '{}');
+const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr4') || '{}');
 async function getMR(week, d, sr = mrSeries()) {
   if (!sr && !mrSeriesList) await loadSeriesList();   // 自動系列：先確認最新是哪一本，避免拿到舊系列的快取
   const key = `${sr || (mrSeriesList || [])[0] || '?'}|${week}|${d}`;
@@ -1725,13 +1727,13 @@ async function getMR(week, d, sr = mrSeries()) {
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || '讀取失敗');
   if (data.simp) {   // 備用來源（notion）是簡體：轉繁體；系列名稱沿用自己選的，劃記和朗讀才對得上
-    const ol = data.outline || [], flat = [...data.zh, ...ol.map(o => o.p), ...ol.flatMap(o => o.vs), data.wtitle || '', data.series || ''];
+    const ol = [...(data.outline || []), ...(data.ol0 || []).flatMap(g => g.items)], flat = [...data.zh, ...ol.map(o => o.p), ...ol.flatMap(o => o.vs), data.wtitle || '', data.series || ''];
     const tt = await toTrad(flat); let k = 0;
     data.zh = data.zh.map(() => tt[k++].replace(/^晨興[餵喂]養$/, '晨興餧養')); ol.forEach(o => { o.p = tt[k++]; }); ol.forEach(o => { o.vs = o.vs.map(() => tt[k++]); });
     data.wtitle = tt[k++]; data.series = sr || tt[k]; delete data.simp;
   }
   const c2 = mrCache(); const keys = Object.keys(c2); if (keys.length > 40) delete c2[keys[0]];
-  c2[key] = data; localStorage.setItem(STORE + '-mr3', JSON.stringify(c2));
+  c2[key] = data; localStorage.setItem(STORE + '-mr4', JSON.stringify(c2));
   return data;
 }
 
