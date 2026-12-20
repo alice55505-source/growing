@@ -1711,7 +1711,7 @@ function blocksHtml(data, lang, limit) {
     } else if (lg === 'zh' && data.day > 0 && rd.outline && rd.outline.week === data.week) bs = withOutline(bs, rd.outline.zh, data.day);
     if (lg === 'zh' && data.day === 0) html += bdHtml(data);   // 綱目分頁最上面：負擔應用（收合）
     if (lang === 'both' && lg === 'en') html += '<div class="lang-sep">English</div>';
-    if (limit) bs = bs.slice(0, limit);
+    if (limit) { let n = 0, k = 0; for (; k < bs.length && n < limit; k++) if (bs[k].kind !== 'outline' || data.day === 0) n++; bs = bs.slice(0, k); }   // 收合的綱目不算預覽份量
     // 綱目：連續的綱目點放在同一張卡裡，照層級縮排，方便一眼掃到要的那一點
     const olLv = t => /^[壹貳參叁叄肆伍陸柒捌玖拾]/.test(t) ? 0 : /^[一二三四五六七八九十]+[\s、　]/.test(t) ? 1 : /^[0-9０-９]+[\s　.]/.test(t) ? 2 : /^[a-zａ-ｚ][\s　.]/.test(t) ? 3 : 1;
     const olFold = (b, j) => b.h === '綱目' && (bs[j + 1] || {}).kind === 'outline';   // 當天的綱目預設收合，點開才看
