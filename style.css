@@ -135,7 +135,7 @@ details.fold-in{margin-top:10px;padding-top:10px;border-top:1px solid var(--line
 .seg button.on{background:var(--primary);color:#fff}
 .seg-link{margin-left:auto;font-size:13px;color:var(--primary);text-decoration:none}
 .seg-link::after{content:" ›"}
-.mr-body{position:relative;max-height:640px;overflow:hidden;margin-top:12px}
+.mr-body{position:relative;max-height:400px;overflow:hidden;margin-top:12px}
 .mr-body.open{max-height:none}
 .mr-body:not(.open)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:80px;background:linear-gradient(rgba(255,255,255,0),#fff)}
 .mr-body h4{font-size:13px;font-weight:500;letter-spacing:.3em;color:var(--primary);margin:16px 0 4px}
