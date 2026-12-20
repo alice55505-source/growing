@@ -1854,7 +1854,7 @@ async function mrQLoad() { try { mrQ = await (await fetch('data/mrq.json', { cac
 function mrQOf(d) { return (((mrQ || {})[`${d.series}|${d.week}`] || {})[d.day]) || []; }
 function mrQHtml(d) {
   const Q = mrQOf(d); if (!Q.length) return '';
-  return `<div class="mr-q"><h4>問題</h4>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/（(P[^）]+)）$/, ''))}${/（P[^）]+）$/.test(q) ? `<span class="bk-hymn">${esc(q.match(/（(P[^）]+)）$/)[1])}</span>` : ''}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</div>`;
+  return `<div class="mr-q"><h4>問題</h4>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</div>`;
 }
 function noteHtml() {
   const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
