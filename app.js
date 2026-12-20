@@ -1700,7 +1700,9 @@ function blocksHtml(data, lang, limit) {
   for (const lg of langs) {
     let bs = blocks(data[lg] || [], lg);
     if (lg === 'zh' && data.day === 0 && (data.ol0 || []).length) {   // 綱目分頁（notion）：每天一段，分層排版，每點可展開經文
-      bs = [...bs, ...data.ol0.flatMap(g => [{ h: '【' + dayName(g.d) + '】' }, ...g.items.map((o, j) => ({ p: o.p, id: `o${g.d}-${j}`, kind: 'outline', vs: o.vs }))])];
+      // 篇題做成標題；讀經那行附經文（收合）
+      const top = (data.top || []).map((o, j) => /^第.{1,3}篇/.test(o.p) ? { h: o.p.replace(/^(第.{1,3}篇)[\s　]*(.*)$/, (m, a, t) => a + '　' + t.replace(/[\s　]+/g, '')), cls: 'bk-h ol-title' } : { p: o.p, id: `top-${j}`, kind: 'meta ol-read', vs: o.vs });
+      bs = [...bs, ...top, ...data.ol0.flatMap(g => [{ h: '【' + dayName(g.d) + '】' }, ...g.items.map((o, j) => ({ p: o.p, id: `o${g.d}-${j}`, kind: 'outline', vs: o.vs }))])];
     } else if (lg === 'zh' && data.day > 0 && (data.outline || []).length) {   // 備用來源：當天綱目直接附在資料裡，每點帶經文
       const i = 0;   // 綱目、要點放在禱讀上面
       bs = [...bs.slice(0, i), { h: '綱目' }, ...data.outline.map((o, j) => ({ p: o.p, id: `ol-${j}`, kind: 'outline', vs: o.vs })), ...bs.slice(i)];
@@ -1711,13 +1713,13 @@ function blocksHtml(data, lang, limit) {
     // 綱目：連續的綱目點放在同一張卡裡，照層級縮排，方便一眼掃到要的那一點
     const olLv = t => /^[壹貳參叁叄肆伍陸柒捌玖拾]/.test(t) ? 0 : /^[一二三四五六七八九十]+[\s、　]/.test(t) ? 1 : /^[0-9０-９]+[\s　.]/.test(t) ? 2 : /^[a-zａ-ｚ][\s　.]/.test(t) ? 3 : 1;
     const olFold = (b, j) => b.h === '綱目' && (bs[j + 1] || {}).kind === 'outline';   // 當天的綱目預設收合，點開才看
-    html += bs.map((b, j) => b.h ? (olFold(b, j) ? foldRow(data, lg) + (lg === 'zh' ? ptsPanel(data) : '') + `<div class="fold-p" data-fp="ol"${rd.fold === 'ol' ? '' : ' hidden'}>` : `<h4>${esc(b.h)}</h4>`)
+    html += bs.map((b, j) => b.h ? (olFold(b, j) ? foldRow(data, lg) + (lg === 'zh' ? ptsPanel(data) : '') + `<div class="fold-p" data-fp="ol"${rd.fold === 'ol' ? '' : ' hidden'}>` : `<h4${b.cls ? ` class="${b.cls}"` : ''}>${esc(b.h)}</h4>`)
       : (b.kind === 'outline' && (bs[j - 1] || {}).kind !== 'outline' ? '<div class="ol-box">' : '') + `<div class="para ${b.kind}${b.kind === 'outline' ? ' ol-lv' + olLv(b.p) : ''}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span>${(b.vs || []).length ? `<details class="ol-vs"><summary>${b.kind === "outline" ? "" : "經文"}</summary>${b.vs.map(v => `<div>${esc(v)}</div>`).join('')}</details>` : ''}</div>` + (b.kind === 'outline' && (bs[j + 1] || {}).kind !== 'outline' ? '</div>' + (bs.some((x, k) => k < j && olFold(x, k) && bs.slice(k + 1, j + 1).every(y => y.kind === 'outline')) ? '</div>' : '') : '')).join('');
   }
   return html;
 }
 
-const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr4') || '{}');
+const mrCache = () => JSON.parse(localStorage.getItem(STORE + '-mr5') || '{}');
 async function getMR(week, d, sr = mrSeries()) {
   if (!sr && !mrSeriesList) await loadSeriesList();   // 自動系列：先確認最新是哪一本，避免拿到舊系列的快取
   const key = `${sr || (mrSeriesList || [])[0] || '?'}|${week}|${d}`;
@@ -1727,13 +1729,13 @@ async function getMR(week, d, sr = mrSeries()) {
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || '讀取失敗');
   if (data.simp) {   // 備用來源（notion）是簡體：轉繁體；系列名稱沿用自己選的，劃記和朗讀才對得上
-    const ol = [...(data.outline || []), ...(data.ol0 || []).flatMap(g => g.items)], flat = [...data.zh, ...ol.map(o => o.p), ...ol.flatMap(o => o.vs), data.wtitle || '', data.series || ''];
+    const ol = [...(data.outline || []), ...(data.top || []), ...(data.ol0 || []).flatMap(g => g.items)], flat = [...data.zh, ...ol.map(o => o.p), ...ol.flatMap(o => o.vs), data.wtitle || '', data.series || ''];
     const tt = await toTrad(flat); let k = 0;
     data.zh = data.zh.map(() => tt[k++].replace(/^晨興[餵喂]養$/, '晨興餧養')); ol.forEach(o => { o.p = tt[k++]; }); ol.forEach(o => { o.vs = o.vs.map(() => tt[k++]); });
     data.wtitle = tt[k++]; data.series = sr || tt[k]; delete data.simp;
   }
   const c2 = mrCache(); const keys = Object.keys(c2); if (keys.length > 40) delete c2[keys[0]];
-  c2[key] = data; localStorage.setItem(STORE + '-mr4', JSON.stringify(c2));
+  c2[key] = data; localStorage.setItem(STORE + '-mr5', JSON.stringify(c2));
   return data;
 }
 

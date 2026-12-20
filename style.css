@@ -897,3 +897,7 @@ dialog.guide{width:min(92vw,380px)}
 .bd{background:#fbf8f1;border:1px solid #efe6d3;border-radius:18px;padding:10px 16px;margin:8px 0 12px}
 .bd .bd-h{font-weight:600;color:#5a4526;margin:10px 0 4px}
 .bd p{margin:4px 0 8px;font-size:15px;line-height:1.85;color:#2c3a48}
+
+.rd-body h4.ol-title,.mr-body h4.ol-title{font-size:19px;margin:6px 4px 10px}
+.para.ol-read{font-size:14.5px}
+.para.ol-read .ol-vs summary{font-size:13px}

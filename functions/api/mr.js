@@ -271,7 +271,7 @@ async function notionMR(ctx, series, w, d) {
       ol0.push({ d: k, items });
     }
     if (!ol0.length) return { series: s.name, simp: 1, miss: true };
-    return { series: series || s.name, week: w, day: 0, wtitle: (s.wt || {})[w] || '', id: wk[w], title: `第${w}篇`, url: `${NH}/${wk[w].replace(/-/g, '')}`, zh: top.map(o => o.p), en: [], ol0, simp: 1 };
+    return { series: series || s.name, week: w, day: 0, wtitle: (s.wt || {})[w] || '', id: wk[w], title: `第${w}篇`, url: `${NH}/${wk[w].replace(/-/g, '')}`, zh: [], top, en: [], ol0, simp: 1 };
   }
   if (!days[d]) return { series: s.name, simp: 1, miss: true };
   return { series: series || s.name, week: w, day: d, wtitle: (s.wt || {})[w] || '', ...(await cached(ctx, 'n-day2:' + days[d], 86400, () => nDay(days[d]))) };
