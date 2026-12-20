@@ -1749,14 +1749,14 @@ async function loadMR() {
     const data = await getMR(at.week, d, at.series);
     if (!document.body.contains(body)) return;
     rd.data = data; rd.date = ymd(date);
-    body.innerHTML = blocksHtml(data, 'zh', 6);
-    document.getElementById('mrMore').hidden = false;
-    (data.day === 0 ? bdLoad(data) : ptsLoad(data)).then(ok => { if (ok && document.body.contains(body) && rd.data === data) body.innerHTML = blocksHtml(data, 'zh', 6); });
+    body.innerHTML = blocksHtml(data, 'zh', 10);
+    const mm = document.getElementById('mrMore'); mm.hidden = false; mm.dataset.act = 'rd-open'; mm.textContent = '閱讀全文';
+    (data.day === 0 ? bdLoad(data) : ptsLoad(data)).then(ok => { if (ok && document.body.contains(body) && rd.data === data) body.innerHTML = blocksHtml(data, 'zh', 10); });
     // 週標題（來自綱目第一行）
     if (!(rd.outline && rd.outline.week === at.week && rd.outline.series === data.series) && d > 0) {
       getMR(at.week, 0, at.series).then(o => {
         rd.outline = o; rd.title = (o.zh[0] || '').replace(/\s+/g, ' ').trim();
-        if (document.body.contains(body)) body.innerHTML = blocksHtml(rd.data, 'zh', 6);
+        if (document.body.contains(body)) body.innerHTML = blocksHtml(rd.data, 'zh', 10);
       }).catch(() => {});
     }
   } catch (e) {
@@ -1781,10 +1781,13 @@ async function loadDigest(body, at) {
     body.innerHTML = items.length ? (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
       + `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
       ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
-      <button class="more" data-act="dg-open" data-v="${di}">閱讀全文${x.audio ? '・五分鐘文摘' : ''}</button></div>`
+</div>`
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
-    body.classList.add('open');
+    // 預覽高度跟本日、綱目一樣；「閱讀全文」用卡片下面那顆
+    body.classList.remove('open');
+    const mm = document.getElementById('mrMore');
+    if (mm) { mm.hidden = !items.length; mm.dataset.act = 'dg-open'; mm.dataset.v = di; mm.textContent = '閱讀全文' + (x && x.audio ? '・五分鐘文摘' : ''); }
   } catch (e) { if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${navigator.onLine ? '讀不到職事文摘' : '離線中，無法載入'}</div>`; }
 }
 
@@ -1804,7 +1807,7 @@ async function dgLoad(box) {
   try {
     const T = (await dgTextOf(u)).filter((t, i) => i || !dgHead(t));
     if (!document.body.contains(box)) return;
-    box.className = 'dg-body'; box.innerHTML = T.slice(0, 2).map(t => dgHead(t) ? `<h4>${esc(t)}</h4>` : `<div class="para">${esc(t)}</div>`).join('');
+    box.className = 'dg-body'; box.innerHTML = T.slice(0, 3).map(t => dgHead(t) ? `<h4>${esc(t)}</h4>` : `<div class="para">${esc(t)}</div>`).join('');
   } catch (err) { if (document.body.contains(box)) box.innerHTML = `${navigator.onLine ? '文摘讀取失敗' : '離線中，無法載入'}　<button class="chip ghost" type="button" onclick="dgLoad(this.parentNode)">再試一次</button>`; }
 }
 async function openDigest(list, i) {
