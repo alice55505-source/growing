@@ -877,7 +877,7 @@ function renderText() {
       title = bk.title; sub = `目錄・共 ${N} 篇`;
       body = `<div class="toc">${bk.toc.map((x, i) => `<button class="toc-i ${bk.done.includes(i) ? 'done' : ''} ${i === bk.ci ? 'cur' : ''}" id="toc-${i}" data-ts="ch" data-v="${i}">
         <span class="ls-ck">${bk.done.includes(i) ? SVG.check : ''}</span><span class="toc-n">第${zhNum(i + 1)}篇</span><span class="toc-t">${esc(x.t)}</span>${i === bk.ci && (bk.at != null || bk.done.length) ? '<span class="bk-flag">讀到這</span>' : ''}</button>`).join('')}</div>`
-        + `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`;
+        + `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><span class="bk-foot-b"><button class="btn ghost sm" data-ts="bk-reset">重新開始讀</button><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></span></div>`;
       done = null;
     } else {
       const ci = ts.ci, isCur = ci === bk.ci;
@@ -989,6 +989,13 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     const nb = dlg.querySelector('.rd-body'), el = document.getElementById('bp-' + b.dataset.v);
     nb.scrollTop += el.getBoundingClientRect().top - top;
     return;
+  }
+  if (b.dataset.ts === 'bk-reset') {   // 讀到哪、讀完的篇清掉，從第一篇重新開始（劃記保留）；沒劃記的篇順便重抓
+    if (!confirm('清除這本的閱讀紀錄？\n讀到哪、讀完的篇都會清掉，從第一篇重新開始。\n劃記和打卡紀錄會保留。')) return;
+    const bk = bookFix(shelf().find(x => x.id === ts.arg));
+    bk.done = []; bk.ci = 0; bk.at = null; delete bk.atN;
+    bk.toc.forEach((x, i) => { if (!Object.keys((db.hl[bookHlKey(ts.arg, i)] || {}).items || {}).length) localStorage.removeItem(chKey(ts.arg, i)); });
+    save(); toast('已清除，從第一篇重新開始'); renderText(); return;
   }
   if (b.dataset.ts === 'bk-del') {
     if (!confirm('從書架移除這本？（打卡紀錄會保留）')) return;

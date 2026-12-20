@@ -785,3 +785,5 @@ dialog.guide{width:min(92vw,380px)}
 .bk-pre-b{padding:0 14px 12px;font-size:.95em;line-height:1.75}
 .bk-ol{text-indent:-1.2em;margin-left:1.2em}
 .bk-ol+.bk-ol{margin-top:3px}
+.bk-foot-b{display:flex;gap:8px}
+.bk-foot-b .btn{white-space:nowrap;padding-left:14px;padding-right:14px}
