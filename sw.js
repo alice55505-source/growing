@@ -1,4 +1,4 @@
-const CACHE = 'ariel-v198';
+const CACHE = 'ariel-v199';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/leaves.svg', 'icons/land-96.png', 'icons/land-192.png'];
 
 self.addEventListener('install', e => {

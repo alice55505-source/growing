@@ -1729,9 +1729,10 @@ document.addEventListener('toggle', async e => {
   try {
     if (!dgText[u]) {
       const doc = await pdfDoc(u), lines = await pdfLines(doc, 1, doc.numPages);
-      dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並'));
+      dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著').replace(/(?<![公千萬鄉鄰故])里(?![程長])/g, '裡'));
     }
-    box.className = 'dg-body'; box.innerHTML = dgText[u].map(t => `<div class="para">${esc(t)}</div>`).join('');
+    // 短、沒有句讀的行是小標題
+    box.className = 'dg-body'; box.innerHTML = dgText[u].map((t, i) => t.length <= 24 && !/[，。；：、？！」』）)]$/.test(t) ? `<h4${i ? '' : ' class="bk-h"'}>${esc(t)}</h4>` : `<div class="para">${esc(t)}</div>`).join('');
   } catch (err) { delete d.dataset.done; box.textContent = navigator.onLine ? '文摘讀取失敗，再點一次試試' : '離線中，無法載入'; }
 }, true);
 
