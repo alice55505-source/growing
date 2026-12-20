@@ -1554,8 +1554,9 @@ function hlStyle(h) {
 // 把文章拆成段落區塊：{h:標題} 或 {p:內容, id, kind}
 function blocks(lines, lang) {
   const out = []; let i = 0;
-  for (const l of lines) {
-    if (/^(第.+週.*週.|WEEK\s+\d+\s*[—-]\s*DAY\s*\d+)$/i.test(l)) continue;
+  for (let l of lines) {
+    l = l.replace(/^📖\s*(信息選讀)$/, '$1');   // notion 來源的標題帶圖示
+    if (/^(第.+[週周].*[週周].|WEEK\s+\d+\s*[—-]\s*DAY\s*\d+)$/i.test(l)) continue;
     if (/^(晨興餧養|信息選讀|Morning Nourishment|Today'?s Reading)$/i.test(l) || /^【週.】$/.test(l)) { out.push({ h: l }); continue; }
     if (/^(詩歌|讀經|Hymns?|Scripture Reading)[:：]/i.test(l)) { out.push({ p: l, id: `${lang}-${i++}`, kind: 'meta' }); continue; }
     const kind = /^(參讀|Further Reading)/i.test(l) ? 'ref'
