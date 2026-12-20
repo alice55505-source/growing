@@ -280,9 +280,9 @@ function chParas(id, ci) {
 const saveCh = (id, ci, paras, pre) => { try { localStorage.setItem(chKey(id, ci), JSON.stringify({ v: 6, paras, pre: pre || null })); } catch (e) {} };
 function chPre(id, ci) { try { return (JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null') || {}).pre || null; } catch (e) { return null; } }
 async function preTrad(p) {   // 讀經、綱目也轉繁體
-  if (!p || (!p.read && !(p.ol || []).length)) return null;
+  if (!p || (!p.read && !(p.ol || []).length && !p.days)) return null;
   const [read, ...ol] = await toTrad([p.read || '', ...(p.ol || [])]);
-  return { read, ol };
+  return Object.assign({ read, ol }, p.days ? { days: p.days } : {});
 }
 const bookHlKey = (id, ci) => ci ? `book|${id}|${ci}` : `book|${id}`;
 function bookFix(b) {   // 舊格式（單篇）→ 一章的書
@@ -313,6 +313,14 @@ function bookCard() {
 }
 // 今日卡片直接顯示正在讀的那章：從上次讀到的地方往下幾段
 // 書報進度 %：讀完的篇＋正在讀那篇讀到第幾段（照段落比例）
+// 晨興聖言體的一篇（一週）：綱目＋每天一段。pre.days 是每天大標所在的段落
+const DAYN = ['週一', '週二', '週三', '週四', '週五', '週六'];
+function bkWeek(paras, pre) {
+  const ds = pre && pre.days; if (!ds || ds.length < 3) return null;
+  const W = (pre.ol || []).length || pre.read ? [{ n: '綱目' }] : [];
+  ds.forEach((a, k) => { const t = unHead(paras[a] || ''); W.push({ n: /^[週周][一二三四五六日]/.test(t) ? t.replace(/周/g, '週') : k < 6 ? DAYN[k] : t.slice(0, 6), a, b: k + 1 < ds.length ? ds[k + 1] : paras.length }); });
+  return W;
+}
 function bookPct(b) {
   bookFix(b);
   let part = 0;
@@ -503,6 +511,8 @@ async function openBook(id, ci) {
   if (ci == null) ci = b.ci;
   const dlg = document.getElementById('textSheet');
   let paras = chParas(id, ci);
+  // 晨興聖言體舊的快取沒有分天：重抓一次
+  if (paras && !(chPre(id, ci) || {}).days && (paras.filter(p => /^§§[週周][一二三四五六]$/.test(p)).length >= 3 || (/晨興/.test(b.title) && paras.some(p => /^(§§)?學習與光照$/.test(p))))) paras = null;
   if (!paras) {
     ts = { kind: 'book', arg: id, ci, data: null };
     dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">${esc(b.toc[ci].t)}</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
@@ -1009,14 +1019,22 @@ function renderText() {
       const ci = ts.ci, isCur = ci === bk.ci;
       title = N > 1 ? bk.toc[ci].t : bk.title;
       sub = (N > 1 ? `${bk.title}・第 ${ci + 1} / ${N} 篇` : `共 ${d.paras.length} 段`);
-      const pre = d.pre;
-      body = (pre ? (pre.read ? `<details class="bk-pre"><summary>讀經</summary><div class="bk-pre-b">${esc(pre.read)}</div></details>` : '')
+      const pre = d.pre, W = bkWeek(d.paras, pre);
+      const olHtml = ol => ol.map(x => { const k = x.indexOf('|'), l = k > 0 ? +x.slice(0, k) : 1; if (l === 0) return `<div class="bk-ol-d">${esc(x.slice(k + 1))}</div>`; return `<div class="bk-ol" style="padding-left:${(Math.min(l || 1, 6) - 1) * 1.1}em">${esc(k > 0 ? x.slice(k + 1) : x)}</div>`; }).join('');
+      const paraHtml = i => { const p = d.paras[i], at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; };
+      if (W) {   // 晨興聖言體：綱目／週一…週六 分頁
+        if (ts.wd == null) ts.wd = isCur && bk.at != null ? Math.max(0, W.findIndex(w => w.a != null && bk.at >= w.a && bk.at < w.b)) : 0;
+        const w = W[ts.wd] || W[0];
+        body = `<div class="seg bk-days">${W.map((x, k) => `<button data-ts="wd" data-v="${k}" class="${k === ts.wd ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div>`
+          + (w.a == null ? (pre.read ? `<div class="bk-pre-b bk-read"><b>讀經：</b>${esc(pre.read)}</div>` : '') + `<div class="bk-pre-b bk-olw">${olHtml(pre.ol || [])}</div>`
+            : Array.from({ length: w.b - w.a }, (_, j) => w.a + j).filter(i => i > w.a || !/^[週周][一二三四五六日]/.test(unHead(d.paras[i]))).map(paraHtml).join(''));   // 初信讀本：每天的課名留著
+      } else body = (pre ? (pre.read ? `<details class="bk-pre"><summary>讀經</summary><div class="bk-pre-b">${esc(pre.read)}</div></details>` : '')
         + ((pre.ol || []).length ? `<details class="bk-pre"><summary>綱目</summary><div class="bk-pre-b">${pre.ol.map(x => { const k = x.indexOf('|'), l = k > 0 ? +x.slice(0, k) || 1 : 1; return `<div class="bk-ol" style="padding-left:${(Math.min(l, 6) - 1) * 1.1}em">${esc(k > 0 ? x.slice(k + 1) : x)}</div>`; }).join('')}</div></details>` : '') : '')
-        + d.paras.map((p, i) => { const at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; }).join('')
-        + (N > 1 ? `<div class="bk-nav">
+        + d.paras.map((p, i) => paraHtml(i)).join('');
+      body += (N > 1 ? `<div class="bk-nav">
             ${ci > 0 ? `<button class="btn ghost" data-ts="ch" data-v="${ci - 1}">‹ 上一篇</button>` : '<span></span>'}
             <button class="btn ghost" data-ts="toc">目錄</button>
-            ${ci < N - 1 ? `<button class="btn" data-ts="next">讀完・下一篇 ›</button>` : `<button class="btn" data-ts="next">${bk.done.includes(ci) ? '已讀完 ✓' : '讀完這本'}</button>`}
+            ${W && ts.wd < W.length - 1 ? `<button class="btn" data-ts="wd" data-v="${ts.wd + 1}">${esc(W[ts.wd + 1].n)} ›</button>` : ci < N - 1 ? `<button class="btn" data-ts="next">讀完・下一篇 ›</button>` : `<button class="btn" data-ts="next">${bk.done.includes(ci) ? '已讀完 ✓' : '讀完這本'}</button>`}
           </div>` : `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`);
       done = null;
     }
@@ -1145,6 +1163,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
   }
   if (b.dataset.ts === 'toc') return openToc(ts.arg);
   if (b.dataset.ts === 'ch') return openBook(ts.arg, +b.dataset.v);
+  if (b.dataset.ts === 'wd') { ts.wd = +b.dataset.v; renderText(); document.querySelector('#textSheet .rd-body').scrollTop = 0; return; }
   if (b.dataset.ts === 'next') {
     const bk = bookFix(shelf().find(x => x.id === ts.arg)), ci = ts.ci;
     if (!bk.done.includes(ci)) bk.done.push(ci);

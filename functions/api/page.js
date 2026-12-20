@@ -41,7 +41,7 @@ function dropBlock(body, openRe, out, rep) {
     re.lastIndex = m.index + m[0].length; let depth = 1, t, end = body.length;
     while ((t = re.exec(body))) { depth += t[1] ? -1 : 1; if (!depth) { end = t.index + t[0].length; break; } }
     if (out) out.push(body.slice(m.index, end));
-    const r = rep ? rep() : '';
+    const r = rep ? rep(body.slice(m.index, end)) : '';
     body = body.slice(0, m.index) + r + body.slice(end); from = m.index + r.length;
   }
   return body;
@@ -95,7 +95,16 @@ function extract(html, base) {
     } else body = body.slice(0, hm.index) + after;
   }
   if (!ol.length) {
-    const rows = []; body = dropBlock(body, /<div\b[^>]*class\s*=\s*["']?l\d\b[^>]*>/i, rows);
+    // 晨興聖言體（mana 初信餵養／初信讀本）：綱目在第一個 cn1 小標之前，裡面夾「周一」「周二、周三」→ 記成 0|周一；後面內文的 l1/l2 不算綱目
+    const cn = body.search(/<div\b[^>]*class\s*=\s*["']?cn1\b/i);
+    const cut = cn > 0 && /class\s*=\s*["']?l\d/i.test(body.slice(0, cn)) ? cn : body.length;
+    let head = body.slice(0, cut); const tail = body.slice(cut), D = '[周週][一二三四五六日]';
+    if (tail) head = head.replace(new RegExp(`(>\\s*)(${D}(?:、${D})*)(?=\\s*<)`, 'g'), (m, a, d) => `${a}<div class=l0>${d}</div>`);
+    const rows = [];
+    if (cn > 0 && !tail && /晨[兴興]/.test(title)) {   // 初信讀本：l1/l2 是最後「學習與光照」的問題，留在內文、一題一行
+      head = dropBlock(head, /<div\b[^>]*class\s*=\s*["']?l\d\b[^>]*>/i, null, r => `<div>${rowLine(r).replace(/^\d\|/, '')}</div>`);
+    } else head = dropBlock(head, /<div\b[^>]*class\s*=\s*["']?l\d\b[^>]*>/i, rows);
+    body = head + tail;
     rows.map(rowLine).filter(Boolean).forEach(x => ol.push(x));
   }
   body = dropBlock(body, /<div\b[^>]*\bid\s*=\s*["']?GM\b[^>]*>/i);
@@ -105,7 +114,7 @@ function extract(html, base) {
   body = body.replace(/<(h[1-6]|div|p)\b([^>]*)>((?:(?!<\/?(?:div|p|h[1-6])\b)[\s\S])*?)<\/\1>/gi, (m, tag, attrs, inner) => {
     const t = strip(inner).replace(/\s+/g, ' ');
     const headish = /^h/i.test(tag) || /class\s*=\s*["']?[^"'>]*\b(cn\d*|title|subtitle|sub-?title|heading|head|subhead)\b/i.test(attrs);
-    return headish && t && t.length <= 40 ? `<p>§§${t}</p>` : m;
+    return headish && t && t.length <= 40 ? `<p>§§${/class\s*=\s*["']?cn1\b/i.test(attrs) ? '¶' : ''}${t}</p>` : m;
   });
   const art = body.match(/<article\b[\s\S]*?<\/article>/gi);
   if (art && strip(art.join('')).length > 300) body = art.join('\n');
@@ -122,7 +131,11 @@ function extract(html, base) {
   let read = '';
   paras = paras.filter((t, i) => !(i < 3 && (/^(书名|書名)\s*[:：]/.test(t) || /^李常受文集.{4,12}[册冊]$/.test(t) || /^倪柝[声聲]文集(\s*[书書]名[:：].*)?$/.test(t) || /^《[^》]*》$/.test(t))));   // 「書名：…」、文集冊名、《書名》那幾行不要
   paras = paras.filter((t, i) => { if (i < 4 && !read && /^(读经|讀經)\s*[：:]/.test(t)) { read = t.replace(/^(读经|讀經)\s*[：:]\s*/, ''); return false; } return true; });
-  return { title, paras, toc, pre: read || ol.length ? { read, ol } : null };
+  // 晨興聖言體：一篇是一週，cn1 大標是每一天（週一…週六，或初信讀本每天的課名）→ 給段落位置，前端做成分天的頁籤
+  paras = paras.filter(t => !/^.{0,30}?\s*(>>|<<|»|«)$/.test(t));   // mana 底下「下一篇標題 >>」
+  const di = []; paras = paras.map((t, i) => t.startsWith('§§¶') ? (di.push(i), '§§' + t.slice(3)) : t);
+  const days = di.length >= 3 && (/晨[兴興]/.test(title) || di.every(i => /^§§[周週][一二三四五六日]/.test(paras[i]))) ? di : null;
+  return { title, paras, toc, pre: read || ol.length || days ? Object.assign({ read, ol }, days ? { days } : {}) : null };
 }
 
 export async function onRequestGet({ request }) {
