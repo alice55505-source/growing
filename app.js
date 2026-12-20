@@ -1802,9 +1802,11 @@ function renderReader() {
   </div>
   <div class="rd-body ${pm ? 'pm' : ''}">
     ${blocksHtml(data, 'zh')}
+    ${mrQHtml(data)}
     ${noteHtml()}
   </div>`;
   dlg.querySelector('.rd-body').scrollTop = scroll;
+  if (mrQ === null) mrQLoad().then(() => { if (dlg.open && rd.data === data && mrQOf(data).length) renderReader(); });
   barScroll(dlg);
   auAfter();
 }
@@ -1846,6 +1848,14 @@ function penHtml() {
 }
 // 讀的時候寫的摸著，存在 db.rnote[key]（舊的「筆記」併進摸著）
 const touchText = r => [r.note, r.word].filter(x => x && x.trim()).join('\n');
+// 晨興每天的問題：幫助釐清思路，回答存在 db.bkAns（不進本週摸著）
+var mrQ = null;
+async function mrQLoad() { try { mrQ = await (await fetch('data/mrq.json', { cache: 'no-cache' })).json(); } catch (e) { mrQ = mrQ || {}; } }
+function mrQOf(d) { return (((mrQ || {})[`${d.series}|${d.week}`] || {})[d.day]) || []; }
+function mrQHtml(d) {
+  const Q = mrQOf(d); if (!Q.length) return '';
+  return `<div class="mr-q"><h4>問題</h4>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/（(P[^）]+)）$/, ''))}${/（P[^）]+）$/.test(q) ? `<span class="bk-hymn">${esc(q.match(/（(P[^）]+)）$/)[1])}</span>` : ''}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</div>`;
+}
 function noteHtml() {
   const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
   return `<div class="card rnote">
@@ -2949,6 +2959,7 @@ const TOUR = [
   ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
+  ['reader', '#reader .mr-q', '晨興問題', '有問題的日子，晨興最後會列出幾個問題，幫助釐清思路。回答寫在下面的格子，會自動儲存，不會放進本週摸著。', '晨興', 13],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
   ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
@@ -2991,7 +3002,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 12;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 13;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
