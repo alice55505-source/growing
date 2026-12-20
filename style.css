@@ -863,3 +863,10 @@ dialog.guide{width:min(92vw,380px)}
 .dg-read>summary::-webkit-details-marker{display:none}
 .dg-read[open]>summary{margin-bottom:6px}
 .dg-body .para{margin:8px 0}
+
+.dg-item .dg-t{font-size:17px;color:#b0703f;border-left:4px solid #e2b48c;padding-left:10px}
+.dg-au{margin:0 0 6px}
+.dg-au>summary{list-style:none;cursor:pointer;display:inline-block;font-size:13px;color:var(--muted);padding:2px 0}
+.dg-au>summary::-webkit-details-marker{display:none}
+.dg-au audio{margin-top:6px}
+.dg-item{background:none;border:0;padding:4px 0}

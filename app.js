@@ -1715,26 +1715,28 @@ async function loadDigest(body, at) {
     if (!document.body.contains(body)) return;
     const items = dgCache[key];
     body.innerHTML = items.length ? items.map(x => `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
-      ${x.audio ? `<audio controls preload="none" src="${esc(x.audio)}"></audio>` : ''}
-      ${x.pdf ? `<details class="dg-read" data-pdf="${esc(x.pdf)}"><summary>閱讀文摘</summary><div class="dg-body muted small">載入中…</div></details>` : ''}</div>`).join('')
+      ${x.audio ? `<details class="dg-au"><summary>🔊 聽文摘</summary><audio controls preload="none" src="${esc(x.audio)}"></audio></details>` : ''}
+      ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}</div>`).join('')
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
+    body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
   } catch (e) { if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${navigator.onLine ? '讀不到職事文摘' : '離線中，無法載入'}</div>`; }
 }
 
 // 文摘 PDF：在手機上取出文字、轉繁體，直接顯示
-const dgText = {};
-document.addEventListener('toggle', async e => {
-  const d = e.target; if (!d.classList || !d.classList.contains('dg-read') || !d.open || d.dataset.done) return;
-  d.dataset.done = 1; const box = d.querySelector('.dg-body'), u = d.dataset.pdf;
+var dgText = {};
+async function dgLoad(box) {
+  const u = box.dataset.pdf;
   try {
     if (!dgText[u]) {
       const doc = await pdfDoc(u), lines = await pdfLines(doc, 1, doc.numPages);
       dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著').replace(/(?<![公千萬鄉鄰故])里(?![程長])/g, '裡'));
     }
-    // 短、沒有句讀的行是小標題
-    box.className = 'dg-body'; box.innerHTML = dgText[u].map((t, i) => t.length <= 24 && !/[，。；：、？！」』）)]$/.test(t) ? `<h4${i ? '' : ' class="bk-h"'}>${esc(t)}</h4>` : `<div class="para">${esc(t)}</div>`).join('');
-  } catch (err) { delete d.dataset.done; box.textContent = navigator.onLine ? '文摘讀取失敗，再點一次試試' : '離線中，無法載入'; }
-}, true);
+    if (!document.body.contains(box)) return;
+    // 短、沒有句讀的行是小標題（第一行是文摘標題，上面已經有了就略過）
+    const T = dgText[u].filter((t, i) => i || t.length > 24 || /[，。；：、？！」』）)]$/.test(t));
+    box.className = 'dg-body'; box.innerHTML = T.map(t => t.length <= 24 && !/[，。；：、？！」』）)]$/.test(t) ? `<h4>${esc(t)}</h4>` : `<div class="para">${esc(t)}</div>`).join('');
+  } catch (err) { if (document.body.contains(box)) box.innerHTML = `${navigator.onLine ? '文摘讀取失敗' : '離線中，無法載入'}　<button class="chip ghost" type="button" onclick="dgLoad(this.parentNode)">再試一次</button>`; }
+}
 
 /* 全文閱讀（底部抽屜） */
 function openReader() {
@@ -2905,7 +2907,7 @@ const TOUR = [
   ['today', '.bell:not(.shr)', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
-  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，可以聽這週配的文摘音檔，或點「閱讀文摘」直接讀內容。', '晨興', 12],
+  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘內容直接顯示；要聽可以點「🔊 聽文摘」。', '晨興', 12],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
