@@ -375,6 +375,14 @@ dialog.sheet[open]{animation:up .28s ease}
 .toc-i.done .ls-ck{background:var(--green);border-color:var(--green);color:#fff}
 .toc-i.cur{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft)}
 .toc-i .bk-flag{margin:0}
+.toc-g{border:1px solid var(--line);border-radius:16px;background:#f8fafc}
+.toc-g>summary{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;list-style:none;font:600 16px/1.4 var(--sans)}
+.toc-g>summary::-webkit-details-marker{display:none}
+.toc-g>summary::after{content:"›";margin-left:auto;color:var(--muted);transition:transform .15s}
+.toc-g[open]>summary::after{transform:rotate(90deg)}
+.toc-g .toc-gt{flex:1}
+.toc-g>summary .muted{flex:none}
+.toc-g .toc-i{margin:0 8px 8px;width:calc(100% - 16px)}
 .bk-nav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:18px 0 8px}
 .bk-nav .btn{padding-left:14px;padding-right:14px}
 .bk-btns{display:flex;gap:8px;margin-top:6px}

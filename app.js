@@ -409,8 +409,8 @@ async function pdfChapter(url, e) {
 var bkIdx = null;
 async function bkIndex() {
   if (bkIdx) return bkIdx;
-  localStorage.removeItem(STORE + '-bks'); localStorage.removeItem(STORE + '-bks2'); localStorage.removeItem(STORE + '-bks3'); localStorage.removeItem(STORE + '-bks4'); localStorage.removeItem(STORE + '-bks5');
-  const c = JSON.parse(localStorage.getItem(STORE + '-bks6') || 'null');
+  localStorage.removeItem(STORE + '-bks'); localStorage.removeItem(STORE + '-bks2'); localStorage.removeItem(STORE + '-bks3'); localStorage.removeItem(STORE + '-bks4'); localStorage.removeItem(STORE + '-bks5'); localStorage.removeItem(STORE + '-bks6');
+  const c = JSON.parse(localStorage.getItem(STORE + '-bks7') || 'null');
   if (c && Date.now() - c.t < 7 * 864e5) return (bkIdx = c.list);
   const [d, lee] = await Promise.all([fetch('api/bks').then(r => r.json()), fetch('data/lee.json').then(r => r.json()).catch(() => [])]);
   if (!d.list) throw new Error(d.error || '書報清單讀取失敗');
@@ -418,11 +418,12 @@ async function bkIndex() {
   const tt = await toTrad(d.list.map(x => x.t));
   // 不同網站的同一本書只留一個（清單裡 mana 排前面，內容較完整）
   const seen = new Set(); bkIdx = [];
-  d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) return; seen.add(k); bkIdx.push(Object.assign({ t: tt[i], u: x.u }, x.toc ? { toc: x.toc } : {}, x.lee ? { lee: x.lee } : {}, x.pdf ? { pdf: x.pdf } : {})); });
-  try { localStorage.setItem(STORE + '-bks6', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
+  const kept = {};
+  d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) { if (x.s === 'nee') kept[k].nee = 1; return; } seen.add(k); bkIdx.push(kept[k] = Object.assign({ t: tt[i], u: x.u }, x.toc ? { toc: x.toc } : {}, x.lee ? { lee: x.lee } : {}, x.pdf ? { pdf: x.pdf } : {}, x.s === 'nee' ? { nee: 1 } : {})); });
+  try { localStorage.setItem(STORE + '-bks7', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
   return bkIdx;
 }
-const bkNorm = t => t.replace(/[0-9０-９]/g, c => '〇一二三四五六七八九'[(c.charCodeAt(0) - 48) % 65248 % 10]).replace(/[零]/g, '〇').replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
+const bkNorm = t => t.replace(/[0-9０-９]/g, c => '〇一二三四五六七八九'[(c.charCodeAt(0) - 48) % 65248 % 10]).replace(/[零]/g, '〇').replace(/脩/g, '修').replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
 let bkQ = 0;
 async function bkSearch(q) {
   const box = document.getElementById('bkRes'); if (!box) return;
@@ -435,7 +436,7 @@ async function bkSearch(q) {
     const terms = tq.split(/\s+/).map(bkNorm).filter(Boolean);
     const have = new Set(shelf().map(b => b.url));
     // 除了書名，也比對來源（李常受文集／李文集、倪柝聲文集／倪文集）和年份
-    const tag = x => x.pdf ? `李常受文集李文集${x.pdf > 1 ? x.pdf : ''}` : x.lee ? '李文集' : /christiansquare/.test(x.u) ? '倪柝聲文集倪文集' : '';
+    const tag = x => x.pdf ? `李常受文集李文集${x.pdf > 1 ? x.pdf : ''}` : x.lee ? '李文集' : x.nee || /christiansquare/.test(x.u) ? '倪柝聲文集倪文集' : '';
     const yr = x => x.pdf > 1 ? x.pdf : x.lee ? 1900 + '〇一二三四五六七八九'.indexOf(x.t.match(/一九(.)/)?.[1]) * 10 + '〇一二三四五六七八九'.indexOf(x.t.match(/一九.(.)/)?.[1]) : 9999;
     const hits = idx.map(x => { const n = bkNorm(x.t); return { x, n, a: bkNorm(n + tag(x)), h: terms.every(t => n.includes(t)) }; }).filter(o => terms.every(t => o.a.includes(t)))
       .sort((a, b) => (b.h - a.h) || (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || (a.h ? a.n.length - b.n.length : yr(a.x) - yr(b.x) || a.x.u.localeCompare(b.x.u, undefined, { numeric: true }))).slice(0, 60);
@@ -993,8 +994,15 @@ function renderText() {
     const bk = bookFix(shelf().find(x => x.id === ts.arg)), N = bk.toc.length;
     if (ts.view === 'toc') {
       title = bk.title; sub = `目錄・共 ${N} 篇`;
-      body = (bk.done.length >= N ? `<div class="again"><b>這本讀完了 🎉</b><button class="btn sm" data-ts="bk-reset">再讀一遍</button></div>` : '') + `<div class="toc">${bk.toc.map((x, i) => `<button class="toc-i ${bk.done.includes(i) ? 'done' : ''} ${i === bk.ci ? 'cur' : ''}" id="toc-${i}" data-ts="ch" data-v="${i}">
-        <span class="ls-ck">${bk.done.includes(i) ? SVG.check : ''}</span><span class="toc-n">第${zhNum(i + 1)}篇</span><span class="toc-t">${esc(x.t)}</span>${i === bk.ci && (bk.at != null || bk.done.length) ? '<span class="bk-flag">讀到這</span>' : ''}</button>`).join('')}</div>`
+      const tocBtn = (x, i, n, t) => `<button class="toc-i ${bk.done.includes(i) ? 'done' : ''} ${i === bk.ci ? 'cur' : ''}" id="toc-${i}" data-ts="ch" data-v="${i}">
+        <span class="ls-ck">${bk.done.includes(i) ? SVG.check : ''}</span>${n < 0 ? '' : `<span class="toc-n">第${zhNum(n + 1)}篇</span>`}<span class="toc-t">${esc(t)}</span>${i === bk.ci && (bk.at != null || bk.done.length) ? '<span class="bk-flag">讀到這</span>' : ''}</button>`;
+      // 篇數多又分冊（標題「第一冊 靈修指微・序」）：照冊收合，點開才列各篇
+      const grp = [];
+      bk.toc.forEach((x, i) => { const m = x.t.match(/^(.+?)・(.+)$/), k = m ? m[1] : ''; const g = grp[grp.length - 1]; if (g && g.k === k) g.it.push(i); else grp.push({ k, it: [i] }); });
+      const grouped = N > 30 && grp.length >= 3 && grp.length <= N / 3 && grp.every(g => g.k);
+      body = (bk.done.length >= N ? `<div class="again"><b>這本讀完了 🎉</b><button class="btn sm" data-ts="bk-reset">再讀一遍</button></div>` : '') + `<div class="toc">${grouped
+        ? grp.map(g => { const dn = g.it.filter(i => bk.done.includes(i)).length; return `<details class="toc-g"${g.it.includes(bk.ci) ? ' open' : ''}><summary><span class="toc-gt">${esc(g.k)}</span><span class="muted small">${dn ? `${dn} / ` : ''}${g.it.length} 篇</span></summary>${g.it.map(i => tocBtn(bk.toc[i], i, -1, bk.toc[i].t.slice(g.k.length + 1))).join('')}</details>`; }).join('')
+        : bk.toc.map((x, i) => tocBtn(x, i, i, x.t)).join('')}</div>`
         + `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><span class="bk-foot-b"><button class="btn ghost sm" data-ts="bk-reset">重新開始讀</button><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></span></div>`;
       done = null;
     } else {
