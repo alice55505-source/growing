@@ -47,16 +47,17 @@ function extract(html, base) {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|select|iframe)\b[\s\S]*?<\/\1>/gi, '');
   const toc = tocLinks(body, base);
-  // 綱目：從內文拿出來另外給（前端摺起來），例：mana.stmn1.com 的 <div id="GM">，前面一個「纲目」小標
-  const gm = []; body = dropBlock(body, /<div\b[^>]*\bid\s*=\s*["']?GM\b[^>]*>/i, gm);
-  const ol = [];
-  for (const g of gm) {
-    for (const r of g.matchAll(/<div\b[^>]*class\s*=\s*["']?l(\d)\b[^>]*>([\s\S]*?)<\/div>\s*<\/div>/gi)) {
-      const cells = [...r[2].matchAll(/<div\b[^>]*>([\s\S]*?)(?=<\/div>|$)/gi)].map(x => strip(x[1])).filter(Boolean);
-      if (cells.length) ol.push(r[1] + '|' + cells.join('　'));
-    }
-    if (!ol.length) strip(g.replace(/<\/?(div|p|br)\b[^>]*>/gi, '\n')).split(/\n+/).map(t => t.trim()).filter(Boolean).forEach(t => ol.push('1|' + t));
-  }
+  // 經文彈出框（點經節跳出的 modal）不要，經節名稱留在原句裡
+  body = dropBlock(body, /<div\b[^>]*class\s*=\s*["']?modal\b[^>]*>/i);
+  // 綱目：一行一行是 class="l1"、"l2"…（有的包在 <div id="GM">，有的沒有）→ 從內文拿出來另外給（前端摺起來）
+  const rows = []; body = dropBlock(body, /<div\b[^>]*class\s*=\s*["']?l\d\b[^>]*>/i, rows);
+  const ol = rows.map(r => {
+    const lv = (r.match(/class\s*=\s*["']?l(\d)/i) || [, 1])[1];
+    const inner = r.replace(/^<div\b[^>]*>/i, '').replace(/<\/div>\s*$/i, '');
+    const cells = inner.split(/<\/?div\b[^>]*>/i).map(strip).filter(t => t && t !== '　');
+    return lv + '|' + cells.join('　');
+  }).filter(x => x.length > 2);
+  body = dropBlock(body, /<div\b[^>]*\bid\s*=\s*["']?GM\b[^>]*>/i);
   body = body.replace(/<(div|p|h[1-6])\b[^>]*>\s*(?:纲目|綱目)\s*<\/\1>/gi, '');
   // 小標題裡面還包一層編號（<div class=cn1><div>壹</div>　標題</div>）→ 合成一行
   body = body.replace(/(<div\b[^>]*class\s*=\s*["']?[^"'>]*\bcn\d*\b[^>]*>)\s*<div\b[^>]*>([^<]{1,6})<\/div>/gi, '$1$2　');
