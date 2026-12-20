@@ -341,20 +341,85 @@ async function fetchPage(url) {
   if (!r.ok) throw new Error(d.error || '讀取失敗');
   return d;
 }
+/* ---------- PDF 書（李常受文集，rucoc.com）：在手機上取出文字、按「回目錄」切章 ---------- */
+var pdfLib = null, pdfDocs = {};
+const LEE_BASE = 'http://www.rucoc.com/Selbooks/WitnessLeeCollection/';
+async function pdfDoc(url) {
+  if (!pdfLib) { pdfLib = await import('./vendor/pdfjs/pdf.min.mjs'); pdfLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.mjs'; }
+  if (!pdfDocs[url]) pdfDocs[url] = pdfLib.getDocument({ url: 'api/pdf?u=' + encodeURIComponent(url), disableRange: true, disableStream: true, isEvalSupported: false, verbosity: 0 }).promise.catch(e => { delete pdfDocs[url]; throw new Error('PDF 讀取失敗'); });
+  return pdfDocs[url];
+}
+async function pdfLines(doc, a, b) {
+  const lines = [];
+  for (let p = a; p <= b; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent();
+    let cur = null;
+    for (const it of tc.items) {
+      if (!('str' in it) || !it.str) continue;
+      const x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+      if (!cur || Math.abs(cur.y - y) > h * 0.5) { cur = { p, y, x0: x, x1: x + it.width, s: '', h }; lines.push(cur); }
+      cur.s += it.str; cur.x1 = Math.max(cur.x1, x + it.width); cur.x0 = Math.min(cur.x0, x);
+    }
+  }
+  lines.forEach(l => { l.s = l.s.replace(/\s+/g, ' ').trim(); });
+  return lines.filter(l => l.s);
+}
+var pdfIsNav = s => { const t = s.replace(/\s/g, ''); return /回目[錄录]/.test(t) && !t.replace(/上一篇|下一篇|回目[錄录]/g, ''); };
+var pdfCjk = s => s.replace(/([\u3000-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u9fff\uff00-\uffef])/g, '$1');
+var pdfTitle = s => pdfCjk(s).replace(/^(第[一二三四五六七八九十百〇零\d]{1,6}[章篇])\s*(?=\S)/, '$1　');
+// 每一章的開頭：「回目錄」導覽列上面那一行是章名
+function pdfStarts(lines) {
+  const out = [];
+  lines.forEach((l, i) => { if (!pdfIsNav(l.s)) return; let j = i - 1; while (j >= 0 && /^\d{1,4}$/.test(lines[j].s)) j--; if (j >= 0 && !pdfIsNav(lines[j].s)) out.push({ ti: j, ni: i, p: lines[j].p, t: pdfTitle(lines[j].s) }); });
+  return out;
+}
+// 行 → 段落：行尾沒到右邊界、下一行縮排、置中的短行（小標題）都算斷段
+function pdfParas(lines) {
+  const body = lines.filter(l => !pdfIsNav(l.s) && !/^\d{1,4}$/.test(l.s));
+  if (!body.length) return [];
+  const long = body.filter(l => l.s.length > 12), q = (arr, f) => { const v = arr.slice().sort((x, y) => x - y); return v[Math.floor(v.length * f)] || 0; };
+  const R = q(long.map(l => l.x1), 0.9), L = q(long.map(l => l.x0), 0.1);
+  const out = []; let buf = '';
+  body.forEach((l, i) => {
+    const h = l.h, nx = body[i + 1], head = l.x0 > L + h * 2.5 && l.s.length < 40;
+    if (head) { if (buf) out.push(buf); out.push(pdfCjk(l.s)); buf = ''; return; }
+    buf += pdfCjk(l.s);
+    // 右邊界看前後幾行（同一頁、非小標題），比它們短一個字以上就是段尾
+    let r = 0; for (let k = Math.max(0, i - 3); k <= Math.min(body.length - 1, i + 3); k++) { const m = body[k]; if (m.p === l.p && m.x0 <= L + h * 2.5) r = Math.max(r, m.x1); }
+    if (l.x1 < Math.min(r, R) - h * 1.2 || !nx || nx.x0 > L + h * 1.5) { out.push(buf); buf = ''; }
+  });
+  if (buf) out.push(buf);
+  return out.filter(Boolean);
+}
+// 整本：目錄（每章起訖頁、在起始頁是第幾個開頭）
+async function pdfBook(url) {
+  const doc = await pdfDoc(url), lines = await pdfLines(doc, 1, doc.numPages), st = pdfStarts(lines);
+  if (!st.length) return [{ t: '全文', pg: [1, doc.numPages], j: -1 }];
+  return st.map((x, i) => ({ t: x.t, pg: [x.p, st[i + 1] ? st[i + 1].p : doc.numPages], j: st.filter(y => y.p === x.p).indexOf(x) }));
+}
+// 一章：只解析這章所在的頁
+async function pdfChapter(url, e) {
+  const doc = await pdfDoc(url), lines = await pdfLines(doc, e.pg[0], e.pg[1]), st = pdfStarts(lines);
+  if (e.j < 0) return { paras: pdfParas(lines.filter(l => l.p > 1 || !/^目[錄录]$/.test(l.s))) };
+  const mine = st.filter(x => x.p === e.pg[0]), s = mine[e.j] || st[0], k = st.indexOf(s), nx = st[k + 1];
+  return { paras: pdfParas(lines.slice(s ? s.ni + 1 : 0, nx ? nx.ti : lines.length)) };
+}
+
 // 書報搜尋：三個網站的書名清單（伺服器每週更新，手機轉成繁體後存一份）
 var bkIdx = null;
 async function bkIndex() {
   if (bkIdx) return bkIdx;
-  localStorage.removeItem(STORE + '-bks'); localStorage.removeItem(STORE + '-bks2'); localStorage.removeItem(STORE + '-bks3');
-  const c = JSON.parse(localStorage.getItem(STORE + '-bks4') || 'null');
+  localStorage.removeItem(STORE + '-bks'); localStorage.removeItem(STORE + '-bks2'); localStorage.removeItem(STORE + '-bks3'); localStorage.removeItem(STORE + '-bks4');
+  const c = JSON.parse(localStorage.getItem(STORE + '-bks5') || 'null');
   if (c && Date.now() - c.t < 7 * 864e5) return (bkIdx = c.list);
-  const d = await fetch('api/bks').then(r => r.json());
+  const [d, lee] = await Promise.all([fetch('api/bks').then(r => r.json()), fetch('data/lee.json').then(r => r.json()).catch(() => [])]);
   if (!d.list) throw new Error(d.error || '書報清單讀取失敗');
+  d.list.push(...lee.map(([t, u, y]) => ({ t, u: LEE_BASE + u, pdf: y || 1 })));   // 李常受文集（rucoc.com 的 PDF）
   const tt = await toTrad(d.list.map(x => x.t));
   // 不同網站的同一本書只留一個（清單裡 mana 排前面，內容較完整）
   const seen = new Set(); bkIdx = [];
-  d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) return; seen.add(k); bkIdx.push(Object.assign({ t: tt[i], u: x.u }, x.toc ? { toc: x.toc } : {}, x.lee ? { lee: x.lee } : {})); });
-  try { localStorage.setItem(STORE + '-bks4', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
+  d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) return; seen.add(k); bkIdx.push(Object.assign({ t: tt[i], u: x.u }, x.toc ? { toc: x.toc } : {}, x.lee ? { lee: x.lee } : {}, x.pdf ? { pdf: x.pdf } : {})); });
+  try { localStorage.setItem(STORE + '-bks5', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
   return bkIdx;
 }
 const bkNorm = t => t.replace(/[0-9０-９]/g, c => '〇一二三四五六七八九'[(c.charCodeAt(0) - 48) % 65248 % 10]).replace(/[零]/g, '〇').replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
@@ -371,7 +436,7 @@ async function bkSearch(q) {
     const have = new Set(shelf().map(b => b.url));
     const hits = idx.map(x => ({ x, n: bkNorm(x.t) })).filter(o => terms.every(t => o.n.includes(t)))
       .sort((a, b) => (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || a.n.length - b.n.length).slice(0, 30);
-    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-i="${idx.indexOf(x)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站', 'www.lightinnj.org': 'lightinnj' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
+    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-i="${idx.indexOf(x)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : x.pdf ? `李常受文集${x.pdf > 1 ? ' ' + x.pdf : ''}` : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站', 'www.lightinnj.org': 'lightinnj' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
       : '<div class="muted small">找不到，換個關鍵字，或直接貼上連結</div>';
   } catch (e) { if (tok === bkQ) box.innerHTML = `<div class="muted small">${esc(navigator.onLine ? e.message : '離線中，無法搜尋')}</div>`; }
 }
@@ -381,7 +446,8 @@ async function addBook(url, name, it) {
   bookBusy = true; keepScroll = true; render();
   try {
     let d;
-    if (it && it.toc) d = { url, title: name, toc: it.toc };   // 目錄已經知道（初信餵養）
+    if (it && it.pdf) d = { url, title: name, toc: (await pdfBook(url)).map((x, i) => ({ ...x, u: `${url}#${i}` })) };   // PDF：手機上切章
+    else if (it && it.toc) d = { url, title: name, toc: it.toc };   // 目錄已經知道（初信餵養）
     else if (it && it.lee) {   // 李常受文集：一冊是一串連續頁面，分批抓各頁標題
       const [a, z] = it.lee, toc = [];
       for (let i = a; i <= z; i += 40) { const r = await fetch(`api/bks?lee=${i}-${Math.min(z, i + 39)}`).then(r => r.json()); if (!r.toc) throw new Error(r.error || '目錄讀取失敗'); toc.push(...r.toc); }
@@ -389,9 +455,10 @@ async function addBook(url, name, it) {
     } else d = await fetchPage(url);
     const id = uid();
     let b;
-    if (d.toc && d.toc.length >= 2 && it && (it.toc || it.lee)) {
+    if (d.toc && d.toc.length && it && (it.toc || it.lee || it.pdf)) {
       const ts2 = await toTrad(d.toc.map(x => x.t));
-      b = { id, url, title: name, toc: d.toc.map((x, i) => ({ t: ts2[i], u: x.u })) };
+      b = { id, url, title: name, toc: d.toc.map((x, i) => Object.assign({ t: ts2[i], u: x.u }, x.pg ? { pg: x.pg, j: x.j } : {})) };
+      if (it.pdf) b.pdf = 1;
     } else if (d.toc && d.toc.length >= 2) {   // 目錄頁：只留各章連結
       // 兩層目錄（書 → 第一輯 → 各篇）：每一章自己又是目錄，就展開成一串
       const f0 = await fetchPage(d.toc[0].u).catch(() => null);
@@ -435,7 +502,7 @@ async function openBook(id, ci) {
     dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">${esc(b.toc[ci].t)}</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
     if (!dlg.open) dlg.showModal();
     try {
-      const d = await fetchPage(b.toc[ci].u);
+      const e = b.toc[ci], d = e.pg ? await pdfChapter(b.url, e) : await fetchPage(e.u);
       paras = await toTrad(d.paras);
       chRemap(id, ci, paras);
       saveCh(id, ci, paras, await preTrad(d.pre));
