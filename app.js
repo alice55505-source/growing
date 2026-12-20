@@ -1734,7 +1734,7 @@ var dgText = {};
 async function dgTextOf(u) {
   if (!dgText[u]) {
     const doc = await pdfDoc(u), lines = await pdfLines(doc, 1, doc.numPages);
-    dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著').replace(/(?<![公千萬鄉鄰故])里(?![程長])/g, '裡'));
+    dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著').replace(/(?<![公千萬鄉鄰故])里(?!程)/g, '裡'));
   }
   return dgText[u];
 }
