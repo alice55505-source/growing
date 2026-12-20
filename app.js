@@ -1246,11 +1246,11 @@ function auId() {
 const auFmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function auBar() {
   const id = auId(); if (!id) return '';
-  const sw = on => `<button class="au-start ${on ? 'on' : ''}" data-ts="${on ? 'au-x' : 'au'}" role="switch" aria-checked="${on}">${SVG_AU} 朗讀<i></i></button>`;
+  const sw = on => `<button class="au-start ${on ? 'on' : ''}" data-ts="${on ? 'au-x' : 'au'}" role="switch" aria-checked="${on}">${SVG_AU} ${id[0] === 'd' ? '五分鐘文摘' : '朗讀'}<i></i></button>`;
   if (AU.id !== id) return `<div class="au-bar">${sw(false)}</div>`;
   return `<div class="au-bar on">${sw(true)}<button class="au-pp" data-ts="au-pp" aria-label="播放／暫停">${AU.loading ? '…' : AU.playing ? '❚❚' : '▶'}</button>
     <span class="au-t" id="auT"></span><input type="range" id="auR" min="0" max="1000" value="0" aria-label="進度"><span class="au-t" id="auD"></span>
-    <button class="au-rate" data-ts="au-rate">${AU.rate}x</button></div>${AU.id[0] === 'd' ? '<div class="muted small au-hint">文摘音檔是重點朗讀，不會逐段對照</div>' : AU.hint ? '<div class="muted small au-hint">點哪一節／哪一段，就從那裡往下念</div>' : ''}`;
+    <button class="au-rate" data-ts="au-rate">${AU.rate}x</button></div>${AU.id[0] === 'd' ? '' : AU.hint ? '<div class="muted small au-hint">點哪一節／哪一段，就從那裡往下念</div>' : ''}`;
 }
 var SVG_AU = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 function auEl() {
@@ -1733,7 +1733,7 @@ async function loadDigest(body, at) {
     body.innerHTML = items.length ? (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
       + `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
       ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
-      <button class="more" data-act="dg-open" data-v="${di}">閱讀全文${x.audio ? '・可朗讀' : ''}</button></div>`
+      <button class="more" data-act="dg-open" data-v="${di}">閱讀全文${x.audio ? '・五分鐘文摘' : ''}</button></div>`
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
     body.classList.add('open');
@@ -2946,7 +2946,7 @@ const TOUR = [
   ['today', '.bell:not(.shr)', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
-  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「朗讀」可以聽重點朗讀。', '晨興', 12],
+  ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
