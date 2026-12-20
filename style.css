@@ -901,3 +901,11 @@ dialog.guide{width:min(92vw,380px)}
 .rd-body h4.ol-title,.mr-body h4.ol-title{font-size:19px;margin:6px 4px 10px}
 .para.ol-read{font-size:14.5px}
 .para.ol-read .ol-vs summary{font-size:13px}
+
+/* 點劃記：放進摸著／問題（輕量清單） */
+.sel-bar.put{flex-direction:column;align-items:stretch;gap:0;padding:4px;border-radius:12px;background:#fff;border:1px solid var(--line,#e3e8ef);box-shadow:0 4px 14px rgba(0,0,0,.12);width:min(260px,calc(100vw - 32px))}
+.sel-bar.put .pt-l{font-size:11px;color:var(--muted);padding:4px 8px 2px;letter-spacing:.1em}
+.sel-bar.put button.pt{background:none;color:var(--ink,#2f3f52);font:400 13px/1.45 var(--sans);text-align:left;padding:7px 8px;border-radius:8px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sel-bar.put button.pt:active{background:#eef3f8}
+.sel-bar.put .pt-n{display:inline-block;min-width:1.4em;color:var(--primary);font-weight:600}
+.sel-bar.put button.pt-del{color:var(--muted);font-size:12px;border-top:1px solid var(--line,#e3e8ef);border-radius:0 0 8px 8px;margin-top:2px}

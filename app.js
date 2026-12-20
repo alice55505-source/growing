@@ -1994,11 +1994,13 @@ function showBar(rect, html, state) {
   const dlg = c.dlg, box = dlg.getBoundingClientRect();
   let bar = dlg.querySelector('.sel-bar');
   if (!bar) { bar = document.createElement('div'); bar.className = 'sel-bar'; dlg.appendChild(bar); }
-  bar.innerHTML = html;
+  bar.innerHTML = html; bar.classList.toggle('put', !!state.put);
   bar.style.position = 'absolute';
   const hw = Math.max(70, bar.offsetWidth / 2 + 8);
   bar.style.left = Math.min(box.width - hw, Math.max(hw, rect.left + rect.width / 2 - box.left)) + 'px';
-  bar.style.top = Math.max(60, rect.top - box.top - 10) + 'px';
+  const up = rect.top - box.top - 10 - bar.offsetHeight > 60;   // 上面放不下就放到下面
+  bar.style.transform = up ? '' : 'translate(-50%,0)';
+  bar.style.top = (up ? rect.top - box.top - 10 : rect.bottom - box.top + 10) + 'px';
   selBar = state;
 }
 // 點劃記 → 把那段文字放進下面的摸著或問題回答
@@ -2125,9 +2127,10 @@ function sharedClick(ev) {
   const h = ev.target.closest('[data-pid] .hl');
   if (h && getSelection().isCollapsed) {
     const qn = c.dlg.querySelectorAll('.mr-q .bk-ans').length, hasN = !!c.dlg.querySelector('textarea[data-rn=word]');
-    showBar(h.getBoundingClientRect(), (hasN ? `<button class="mk" data-hl="put" data-v="n">放進摸著</button>` : '')
-      + Array.from({ length: qn }, (_, i) => `<button class="mk" data-hl="put" data-v="${i}">問題${qn > 1 ? i + 1 : ''}</button>`).join('')
-      + `<button data-hl="unmark">移除</button>`, { kind: 'del', ref: h.dataset.r });
+    const Q = qn && rd.data ? mrQOf(rd.data).map(q => q.replace(/[（(]\s*P[^）)]*[）)]/g, '')) : [];
+    showBar(h.getBoundingClientRect(), (hasN || qn ? `<div class="pt-l">放進</div>` : '') + (hasN ? `<button class="pt" data-hl="put" data-v="n">摸著</button>` : '')
+      + Q.slice(0, qn).map((q, i) => `<button class="pt" data-hl="put" data-v="${i}"><span class="pt-n">${i + 1}</span>${esc(q)}</button>`).join('')
+      + `<button class="pt pt-del" data-hl="unmark">移除劃記</button>`, { kind: 'del', ref: h.dataset.r, put: 1 });
     return true;
   }
   if (!getSelection().isCollapsed) return true;   // 正在選字，不要觸發段落點擊
