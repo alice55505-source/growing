@@ -522,7 +522,7 @@ function bibleCard() {
           <div><select name="book">${BOOKS.slice(...bs).map(([b], i) => `<option value="${i + bs[0]}" ${b === cb ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
           <div><input type="number" name="ch" min="1" max="150" value="${cc}" inputmode="numeric" aria-label="章" required></div>
         </div>
-        <div class="btns"><button class="btn ghost" type="submit">儲存${t.name}</button></div>
+        <div class="btns"><button class="btn ghost danger-t" type="button" data-act="bp-reset" data-key="${t.k}">清除${t.name}進度</button><button class="btn ghost" type="submit">儲存${t.name}</button></div>
       </form>`; }).join('')}
       <p class="muted small">之後從你讀到的地方自動接下去，沒讀完的隔天會留著。</p>
     </details>
@@ -2192,6 +2192,13 @@ view.addEventListener('click', ev => {
   }
   if (act === 'yr-prev' || act === 'yr-next') { yrYear = (yrYear || new Date().getFullYear()) + (act === 'yr-next' ? 1 : -1); keepScroll = true; return render(); }
   if (act === 'nb-hist') { nbHist = !nbHist; adding = null; editing = null; render(); return window.scrollTo(0, 0); }
+  if (act === 'bp-reset') {   // 讀經：這一約讀過的章全部清掉，從第一卷第一章重新開始（打卡紀錄保留）
+    const [, n, from, to] = TRACKS.find(t => t[0] === key);
+    if (!confirm(`清除${n}的讀經進度？\n讀過的章都會清掉，從${CHAPTERS[from][0]}第 1 章重新開始。\n打卡紀錄會保留。`)) return;
+    db.bp.read = db.bp.read.filter(i => i < from || i >= to);
+    db.bp[key] = { pos: from, date: today() };
+    save(); keepScroll = true; render(); return toast(`已清除${n}進度`);
+  }
   if (act === 'nb-sec') { nbSec = key; nbHist = false; adding = null; editing = null; return render(); }
   if (act === 'nb-prev' || act === 'nb-next') { nbWeek = Math.min(0, nbWeek + (act === 'nb-next' ? 1 : -1)); adding = null; editing = null; keepScroll = true; return render(); }
   if (act === 'nb-add') { adding = key; editing = null; keepScroll = true; return render(); }
