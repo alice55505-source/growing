@@ -148,23 +148,32 @@ async function nDay(id) {
       continue;
     }
     if (v.type === 'sub_header') { sec = /晨兴喂养/.test(t) ? 'feed' : /信息选读/.test(t) ? 'msg' : 'skip'; if (sec === 'feed') zh.push('晨兴喂养'); else if (sec === 'msg') zh.push('📖信息选读'); continue; }
-    if (!t || sec === 'skip' || !sec || v.type === 'toggle' || v.type === 'audio') continue;
+    if (/^\p{Extended_Pictographic}/u.test(t) && !/晨兴喂养|信息选读/.test(t)) { sec = 'skip'; continue; }   // 🌅晨光同行、五分钟好时光等附加影片
+    if (!t || sec === 'skip' || !sec || v.type === 'toggle' || v.type === 'audio' || v.type === 'video') continue;
+    if (/^参读[：:]/.test(t)) { zh.push(t); sec = 'skip'; continue; }
     // 經節「歌一2　愿他…」→ 加『』，前端才認得是經節
     const vm = sec === 'feed' && !/^[\s　]/.test(nTxt(v)) && t.match(/^(\S{1,14}?\d[\d～~，、上下中]*)　+(.+)$/);
     zh.push(vm ? `${vm[1]}　『${vm[2]}』` : t);
   }
   return { id, title: nTxt(root), url: `${NH}/${id.replace(/-/g, '')}`, zh, en: [], outline, simp: 1 };
 }
+// 目前進度（最新系列）：晨興 podcast 清單「第一週（週五）【雅歌中所描繪的得勝生活】」，新的在前
+async function feedSeries() {
+  const x = await (await fetch('https://feeds.feedburner.com/morning-revival', { headers: UA })).text(), out = [];
+  for (const m of x.matchAll(/<title>[^<]*?【([^】]+)】/g)) if (!out.includes(m[1].trim())) out.push(m[1].trim());
+  return out;
+}
 async function notionMR(ctx, series, w, d) {
   const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
   if (!list.length) throw new Error('備用來源沒有資料');
+  if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';   // 沒指定 → podcast 最新的系列
   const s = series ? list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0] : list[list.length - 1];
   if (!s) return null;
   const wk = s.wk;
   if (!wk[w] || !d) return { series: s.name, simp: 1, miss: true };
   const days = await cached(ctx, 'n-days:' + wk[w], 3 * 3600, () => nDays(wk[w]));
   if (!days[d]) return { series: s.name, simp: 1, miss: true };
-  return { series: s.name, week: w, day: d, wtitle: (s.wt || {})[w] || '', ...(await cached(ctx, 'n-day:' + days[d], 86400, () => nDay(days[d]))) };
+  return { series: series || s.name, week: w, day: d, wtitle: (s.wt || {})[w] || '', ...(await cached(ctx, 'n-day2:' + days[d], 86400, () => nDay(days[d]))) };
 }
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -175,6 +184,8 @@ export async function onRequestGet(ctx) {
   const q = new URL(ctx.request.url).searchParams;
   try {
     if (q.get('list')) {
+      const fs = await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => []);
+      if (fs.length) return json({ series: fs.slice(0, 4) });
       const names = await cached(ctx, 'series-list', 3600, async () => {
         const set = [];
         for (let p = 0; p < 30 && set.length < 4; p++) {
@@ -192,6 +203,8 @@ export async function onRequestGet(ctx) {
     const w = parseInt(q.get('w')), d = parseInt(q.get('d'));
     if (!(w > 0) || !(d >= 0 && d <= 7)) return json({ error: '參數錯誤' }, 400);
 
+    // 內容一律先用 notion；notion 沒有的才去 udn
+    if (q.get('src') !== 'udn') { const n = await notionMR(ctx, series, w, d).catch(() => null); if (n && n.zh) { if (series) n.series = series; return json(n); } }
     if (q.get('src') === 'notion') { const n = await notionMR(ctx, series, w, d); return json(n && n.zh ? n : { error: '找不到', ...n }, n && n.zh ? 200 : 404); }   // 測試用：直接用備用來源
     let idx = await cached(ctx, 'idx:' + series, 3 * 3600, () => buildIndex(series)).catch(() => ({ series, index: {} }));
     let id = idx.index[`${w}-${d}`];
@@ -202,9 +215,6 @@ export async function onRequestGet(ctx) {
     let art = null;
     if (id) art = await cached(ctx, 'art2:' + id, 7 * 86400, () => article(id)).catch(() => null);
     if (art) return json({ series: idx.series, week: w, day: d, ...art });
-    // udn 抓不到（伺服器被擋或還沒貼）→ 改用 notion
-    const n = await notionMR(ctx, series, w, d).catch(e => ({ error: e.message }));
-    if (n && n.zh) return json(n);
     return json({ error: `找不到「${idx.series || series}」第${w}週${d ? '週' + '一二三四五六日'[d - 1] : '綱目'}`, series: idx.series }, 404);
   } catch (e) {
     return json({ error: '讀取失敗：' + e.message }, 502);
