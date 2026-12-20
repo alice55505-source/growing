@@ -315,10 +315,12 @@ function bookCard() {
 // 書報進度 %：讀完的篇＋正在讀那篇讀到第幾段（照段落比例）
 // 晨興聖言體的一篇（一週）：綱目＋每天一段。pre.days 是每天大標所在的段落
 const DAYN = ['週一', '週二', '週三', '週四', '週五', '週六'];
+// 晨興聖言體的經節：「林前一2 “…”」或單獨一句引號經文、「禱讀：…」
+const isVerse = t => t.length < 320 && (/^[^\s“”『「]{2,16}\s*[“『「]/.test(t) && /[”』」]$/.test(t) || /^[“『「][\s\S]*[”』」]$/.test(t));
 function bkWeek(paras, pre) {
   const ds = pre && pre.days; if (!ds || ds.length < 3) return null;
   const W = (pre.ol || []).length || pre.read ? [{ n: '綱目' }] : [];
-  ds.forEach((a, k) => { const t = unHead(paras[a] || ''); W.push({ n: /^[週周][一二三四五六日]/.test(t) ? t.replace(/周/g, '週') : k < 6 ? DAYN[k] : t.slice(0, 6), a, b: k + 1 < ds.length ? ds[k + 1] : paras.length }); });
+  ds.forEach((a, k) => { const t = unHead(paras[a] || ''); W.push({ n: k < 6 ? DAYN[k] : t.slice(0, 6), a, b: k + 1 < ds.length ? ds[k + 1] : paras.length }); });
   return W;
 }
 function bookPct(b) {
@@ -1022,7 +1024,12 @@ function renderText() {
       sub = (N > 1 ? `${bk.title}・第 ${ci + 1} / ${N} 篇` : `共 ${d.paras.length} 段`);
       const pre = d.pre, W = bkWeek(d.paras, pre);
       const olHtml = ol => ol.map(x => { const k = x.indexOf('|'), l = k > 0 ? +x.slice(0, k) : 1; if (l === 0) return `<div class="bk-ol-d">${esc(x.slice(k + 1))}</div>`; return `<div class="bk-ol" style="padding-left:${(Math.min(l || 1, 6) - 1) * 1.1}em">${esc(k > 0 ? x.slice(k + 1) : x)}</div>`; }).join('');
-      const paraHtml = i => { const p = d.paras[i], at = isCur && i === bk.at; if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; };
+      // 初信讀本「禱讀：路十九9，徒十六31 詩歌：…」→ 像晨興一樣的「禱讀」小標（詩歌小字放後面），下面幾句引號經文依序補上出處
+      const vref = {}, pray = {};
+      if (W) d.paras.forEach((p, i) => { const m = /^禱讀[:：]\s*(.*?)(?:\s*(詩歌[:：].*))?$/.exec(p); if (m) { pray[i] = m[2] || ''; const refs = m[1].split(/[，,；;]/).map(x => x.trim()).filter(Boolean); for (let j = i + 1; refs.length && j < d.paras.length && /^[“『「]/.test(d.paras[j]); j++) vref[j] = refs.shift(); } });
+      const paraHtml = i => { const p = d.paras[i], at = isCur && i === bk.at;
+        if (i in pray) return `<h4 id="bp-${i}">禱讀${pray[i] ? `<span class="bk-hymn">${esc(pray[i])}</span>` : ''}</h4>`;
+        if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${W && isVerse(unHead(p)) ? 'verse' : ''} ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}${vref[i] ? `<span class="vref">${esc(vref[i])}</span> ` : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; };
       if (W) {   // 晨興聖言體：綱目／週一…週六 分頁
         if (ts.wd == null) ts.wd = isCur && bk.at != null ? Math.max(0, W.findIndex(w => w.a != null && bk.at >= w.a && bk.at < w.b)) : 0;
         const w = W[ts.wd] || W[0];
@@ -1292,8 +1299,9 @@ async function auPauses(src) {
   for (let i = 0; i < n; i++) g[i] = parseInt(hex.substr(i * 2, 2), 16);
   const hist = new Uint32Array(256); g.forEach(v => hist[v]++);
   let acc = 0, th = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.15) { th = v + 1; break; } }
-  const P = [], minRun = Math.ceil(0.3 / step); let s = -1;
-  for (let i = 0; i <= n; i++) { const q = i < n && g[i] <= th; if (q && s < 0) s = i; else if (!q && s >= 0) { if (i - s >= minRun) P.push([s * step, i * step]); s = -1; } }
+  // 靜音裡常夾著一兩格小雜音（呼吸、底噪）：門檻放寬一點，相隔 4 格以內的靜音併成一段
+  const P = [], minRun = Math.ceil(0.3 / step); let s = -1, last = -1;
+  for (let i = 0; i <= n; i++) { const q = i < n && g[i] <= th + 5; if (q) { if (s < 0) s = i; last = i; } else if (s >= 0 && (i === n || i - last > 4)) { if (last + 1 - s >= minRun) P.push([s * step, (last + 1) * step]); s = -1; } }
   return (auPauseMemo[src] = { P, dur: n * step });
 }
 function auSnap(est, P) {
@@ -1316,6 +1324,39 @@ function auLsMarks(full, view, dur, P) {
   for (let i = 1; i < marks.length; i++) if (marks[i].t < marks[i - 1].t) marks[i].t = marks[i - 1].t;
   return { marks, end: end < dur - 1 && P ? auSnap(end, P) : end };
 }
+// 晨興：音檔開頭還有別的（報系列、週次等），用「信息選讀」前的長停頓定位兩段，各段內再照字數分
+function mrMarks(view, dur, P) {
+  const H = v => v.h || ((v.p || '').length < 12 && /晨興[餧餵喂]養|信息選讀/.test(v.p) ? v.p : '');   // 「📖信息選讀」是一般段落
+  view = view.map(v => H(v) ? { h: H(v), wasP: !v.h } : v);
+  const k1 = view.findIndex(v => v.h && /晨興[餧餵喂]養/.test(v.h)), k2 = view.findIndex(v => v.h && /信息選讀/.test(v.h));
+  if (k1 < 0 || k2 < k1) return null;
+  const idx = []; let q = 0; view.forEach((v, j) => { if (!v.h || v.wasP) idx[j] = q++; });
+  const ps = view.map((v, j) => ({ j, n: v.h ? 0 : norm(v.p || '').length })).filter(x => !view[x.j].h);
+  const sum = L => L.reduce((n, x) => n + x.n, 0);
+  const V = ps.filter(x => x.j < k1), E = ps.filter(x => x.j > k1 && x.j < k2), M = ps.filter(x => x.j > k2), cV = sum(V), cE = sum(E), cM = sum(M);
+  if (!cE || !cM) return null;
+  // 「晨興餧養」「信息選讀」前面都有長停頓：找兩個長停頓，讓兩段的語速最一致
+  const L = P.filter(([a, b]) => b - a >= 1.2);
+  let best = null;
+  for (const [a2, t2] of L) {
+    const r2 = cM / (dur - t2); if (r2 < 1.8 || r2 > 5.5) continue;
+    for (const [a1, t1] of L) {
+      if (t1 >= t2 - 5) break;
+      const r1 = cE / (t2 - t1), t0 = t1 - cV / r2;
+      if (r1 < 1.8 || r1 > 5.5 || t0 < -3) continue;
+      const sc = 3 * Math.abs(Math.log(r1 / r2)) - 0.5 * ((t1 - a1) + (t2 - a2));
+      if (!best || sc < best.sc) best = { sc, t0: Math.max(0, t0), t1, t2 };
+    }
+  }
+  if (!best) return null;
+  const marks = [];
+  const lay = (L, c, from, to, skip) => { let acc = 0; L.forEach(x => { marks.push({ i: idx[x.j], t: Math.max(from, auSnap(from + (acc ? acc / c * (to - from) : skip), P)) }); acc += x.n; }); };   // skip：跳過「晨興餧養」「信息選讀」幾個字
+  view.forEach((v, j) => { if (v.wasP) marks.push({ i: idx[j], t: j === k2 ? best.t2 : best.t1 }); });
+  lay(V, cV || 1, cV ? auSnap(best.t0, P) : 0, best.t1, 0); lay(E, cE, best.t1, best.t2, 1.2); lay(M, cM, best.t2, dur, 1.2);
+  marks.sort((x, y) => x.i - y.i);
+  for (let i = 1; i < marks.length; i++) if (marks[i].t < marks[i - 1].t) marks[i].t = marks[i - 1].t;
+  return { marks, end: dur };
+}
 async function auStart(fromIdx) {
   const id = auId(); if (!id) return;
   auStop(); const tok = AU.tok;
@@ -1324,7 +1365,7 @@ async function auStart(fromIdx) {
   Object.assign(AU, { id, loading: true, from: 0, to: Infinity, cur: -1, title: AU.dlg.querySelector('.rd-t') ? AU.dlg.querySelector('.rd-t').textContent : '' });
   renderTextKeep();
   try {
-    if (ts.kind === 'book') return auTts(fromIdx);
+    if (id[0] !== 'm' && ts && ts.kind === 'book') return auTts(fromIdx);
     const a = auEl(); a.playbackRate = AU.rate; AU.mode = 'mp3';
     let src, marks = [], at = 0;
     if (id[0] === 'm') {
@@ -1334,13 +1375,14 @@ async function auStart(fromIdx) {
       src = r0.url; a.src = src;
       // 段落：畫面上有 data-pid 的（綱目插入的那幾段不在朗讀裡，略過）
       const view = [...AU.dlg.querySelectorAll('.rd-body [data-pid]')].filter(el => !el.classList.contains('outline')).map(el => ({ sel: `.rd-body [data-pid="${el.dataset.pid}"]`, p: el.querySelector('.tx') ? el.querySelector('.tx').textContent : '' }));
-      const plan = (dur, P) => { const full = { blocks: view.map(v => ({ p: v.p })) }, r = auLsMarks(full, view.map(v => ({ p: v.p })), dur, P); r.marks.forEach(m => { m.sel = view[+m.sel.slice(4)].sel; }); return r; };
+      const heads = [...AU.dlg.querySelectorAll('.rd-body h4, .rd-body [data-pid]')].filter(el => !el.classList.contains('outline')).map(el => el.matches('h4') ? { h: el.textContent } : { p: el.querySelector('.tx') ? el.querySelector('.tx').textContent : '' });
+      const plan = (dur, P) => { const m = P && mrMarks(heads, dur, P); if (m) { m.marks.forEach(x => { x.sel = view[x.i].sel; }); return m; } const full = { blocks: view.map(v => ({ p: v.p })) }, r = auLsMarks(full, view.map(v => ({ p: v.p })), dur, P); r.marks.forEach(m => { m.sel = view[+m.sel.slice(4)].sel; }); return r; };
       const dur = await new Promise(res => { if (a.duration) return res(a.duration); a.addEventListener('loadedmetadata', () => res(a.duration), { once: true }); a.addEventListener('error', () => res(0), { once: true }); setTimeout(() => res(a.duration || 0), 8000); });
       if (tok !== AU.tok) return;
       if (!dur) throw new Error('這天的朗讀還沒有上線');
       AU.marks = plan(dur, null).marks;
       a.currentTime = fromIdx != null && AU.marks[fromIdx] ? AU.marks[fromIdx].t : 0; a.play().catch(() => {});
-      auPauses(src).then(pz => { if (tok !== AU.tok) return; const r2 = plan(a.duration || pz.dur, pz.P); AU.marks.forEach((m, i) => { if (r2.marks[i]) m.t = r2.marks[i].t; }); }).catch(() => {});
+      auPauses(src).then(pz => { if (tok !== AU.tok) return; const r2 = plan(a.duration || pz.dur, pz.P), by = {}; r2.marks.forEach(m => { by[m.sel] = m.t; }); AU.marks.forEach(m => { if (by[m.sel] != null) m.t = by[m.sel]; }); }).catch(() => {});
     } else if (ts.kind === 'bible') {
       const b = bookNo(CHAPTERS[ts.arg][0]), c = CHAPTERS[ts.arg][1];
       src = `https://plan.bible365.today/plan/mp3/bible/${String(b).padStart(2, '0')}/${String(c).padStart(b === 19 ? 3 : 2, '0')}-${encodeURIComponent(AU_EN[b - 1])}.mp3`;

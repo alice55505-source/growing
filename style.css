@@ -822,3 +822,5 @@ dialog.guide{width:min(92vw,380px)}
 .bk-ol-d{margin:12px 0 4px;font-weight:600;color:var(--primary);font-family:var(--sans)}
 .bk-ol-d:first-child{margin-top:0}
 .bk-read{margin-bottom:10px;border:1.5px solid var(--line);border-radius:14px;background:#f8fafc;padding:10px 14px}
+.rd-body h4 .bk-hymn{margin-left:10px;font-size:12px;letter-spacing:0;color:var(--muted);font-weight:400}
+.para .vref{color:#34506b;font-weight:600}
