@@ -81,7 +81,7 @@ async function neeColl() {
   const idx = 'http://www.christiansquare.org/%E5%80%AA%E6%9F%9D%E8%81%B2%E6%96%87%E9%9B%86/%E5%80%AA%E6%9F%9D%E5%A3%B0%E6%96%87%E9%9B%86%E7%9A%84%E7%9B%AE%E5%BD%95.htm';
   const html = await get(idx), out = [];
   for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]{0,300}?)<\/a>/gi)) {
-    const t = clean(m[2]).replace(/\s+/g, ''); if (!t) continue;
+    const t = clean(m[2]).replace(/\s+/g, '').replace('属录人', '属灵人'); if (!t) continue;   // 原網站的錯字
     let u; try { u = new URL(decode(m[1]), idx).href; } catch (e) { continue; }
     if (/%E7%9B%AE%E5%BD%95\.htm$/i.test(u) && u.split('/').length >= 7) out.push({ t, u, s: 'nee' });
   }
@@ -98,7 +98,7 @@ const SOURCES = [
 export async function onRequestGet({ request, waitUntil }) {
   const lee = request && new URL(request.url).searchParams.get('lee');
   if (lee) { const [a, b] = lee.split('-').map(Number); if (!(a >= 880000 && b >= a && b < 890000)) return json({ error: '參數錯誤' }, 400); return json({ toc: await leeToc(a, b) }, 200, 30 * 86400); }
-  const key = new Request('https://cache.local/bks4'), cache = caches.default;
+  const key = new Request('https://cache.local/bks5'), cache = caches.default;
   const hit = await cache.match(key); if (hit) return hit;
   const parts = await Promise.all(SOURCES.map(f => f().catch(() => [])));
   const seen = new Set(), list = [];
