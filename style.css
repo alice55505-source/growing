@@ -833,3 +833,17 @@ dialog.guide{width:min(92vw,380px)}
 .ol-vs div{font-size:.92em;color:#34506b;background:var(--primary-soft);border-radius:8px;padding:6px 10px;margin-top:4px;line-height:1.7}
 .bk-ans{display:block;width:100%;box-sizing:border-box;margin:-4px 0 14px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:12px;background:#fff;font:400 15px/1.7 var(--sans);color:var(--ink);resize:none;overflow:hidden}
 .bk-ans:focus{outline:none;border-style:solid;border-color:var(--primary)}
+
+/* 綱目：一張卡、分層縮排 */
+.ol-box{background:#fbf8f1;border:1px solid #efe6d3;border-radius:18px;padding:10px 14px;margin:10px 0}
+.ol-box .para.outline{background:none;border:0;border-radius:0;margin:0;padding:5px 0;font-size:15px;line-height:1.75}
+.ol-box .para.outline+.para.outline{border-top:1px dashed #eadfca}
+.ol-box .ol-lv0{font-weight:600;color:#5a4526}
+.ol-box .ol-lv1{padding-left:1em}
+.ol-box .ol-lv2{padding-left:2em;font-size:14.5px}
+.ol-box .ol-lv3{padding-left:3em;font-size:14px}
+.ol-box .ol-vs{margin-top:2px}
+.ol-box .ol-vs summary{font-size:12px}
+.ol-box .ol-vs{display:inline;margin:0}
+.ol-box .ol-vs summary{display:inline;margin-left:6px;white-space:nowrap}
+.ol-box .ol-vs summary::before{content:"📖"}

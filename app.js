@@ -1620,8 +1620,10 @@ function blocksHtml(data, lang, limit) {
     } else if (lg === 'zh' && data.day > 0 && rd.outline && rd.outline.week === data.week) bs = withOutline(bs, rd.outline.zh, data.day);
     if (lang === 'both' && lg === 'en') html += '<div class="lang-sep">English</div>';
     if (limit) bs = bs.slice(0, limit);
-    html += bs.map(b => b.h ? `<h4>${esc(b.h)}</h4>`
-      : `<div class="para ${b.kind}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span>${(b.vs || []).length ? `<details class="ol-vs"><summary>經文</summary>${b.vs.map(v => `<div>${esc(v)}</div>`).join('')}</details>` : ''}</div>`).join('');
+    // 綱目：連續的綱目點放在同一張卡裡，照層級縮排，方便一眼掃到要的那一點
+    const olLv = t => /^[壹貳參叁叄肆伍陸柒捌玖拾]/.test(t) ? 0 : /^[一二三四五六七八九十]+[\s、　]/.test(t) ? 1 : /^[0-9０-９]+[\s　.]/.test(t) ? 2 : /^[a-zａ-ｚ][\s　.]/.test(t) ? 3 : 1;
+    html += bs.map((b, j) => b.h ? `<h4>${esc(b.h)}</h4>`
+      : (b.kind === 'outline' && (bs[j - 1] || {}).kind !== 'outline' ? '<div class="ol-box">' : '') + `<div class="para ${b.kind}${b.kind === 'outline' ? ' ol-lv' + olLv(b.p) : ''}" data-pid="${b.id}"><span class="tx">${hlText(b.p, hlList(marks[b.id]), b.id)}</span>${(b.vs || []).length ? `<details class="ol-vs"><summary>${b.kind === "outline" ? "" : "經文"}</summary>${b.vs.map(v => `<div>${esc(v)}</div>`).join('')}</details>` : ''}</div>` + (b.kind === 'outline' && (bs[j + 1] || {}).kind !== 'outline' ? '</div>' : '')).join('');
   }
   return html;
 }
