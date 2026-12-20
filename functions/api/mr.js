@@ -192,6 +192,23 @@ async function nDigest(weekPage) {
   }
   return out.filter(x => x.pdf || x.audio);
 }
+// 負擔應用：每篇底下的「负担应用」頁，整段文字（簡體，前端轉繁體）
+async function nBurden(weekPage) {
+  const pg = (await nPage(weekPage)).kids.find(v => v.type === 'page' && /负担应用|負擔應用/.test(nTxt(v))); if (!pg) return [];
+  return (await nPage(pg.id)).kids.filter(v => v.type !== 'header' && /header|text|quote|bulleted|numbered|callout|toggle/.test(v.type))
+    .map(v => nTxt(v).trim()).filter(t => t && !/^(负担应用|負擔應用)[：:]?$/.test(t));
+}
+async function notionBurden(ctx, series, w) {
+  const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
+  if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';
+  const s = list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0];
+  if (!s || !s.wk[w]) return [];
+  const cache = caches.default, req = new Request('https://cache.local/' + encodeURIComponent('n-bd1:' + s.wk[w]));
+  const hit = await cache.match(req); if (hit) return hit.json();
+  const out = await nBurden(s.wk[w]);
+  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${out.length ? 3 * 3600 : 600}` } })));
+  return out;
+}
 async function notionDigest(ctx, series, w) {
   const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
   if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';
@@ -256,6 +273,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 export async function onRequestGet(ctx) {
   const q = new URL(ctx.request.url).searchParams;
   try {
+    if (q.get('burden')) return json({ lines: await notionBurden(ctx, (q.get('series') || '').trim(), parseInt(q.get('w')) || 1), simp: 1 });
     if (q.get('pts')) return json({ days: await notionPts(ctx, (q.get('series') || '').trim(), parseInt(q.get('w')) || 1) });
     if (q.get('digest')) return json({ items: await notionDigest(ctx, (q.get('series') || '').trim(), parseInt(q.get('w')) || 1), simp: 1 });
     if (q.get('list')) {

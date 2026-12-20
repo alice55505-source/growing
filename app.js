@@ -1659,6 +1659,24 @@ async function ptsLoad(d) {
   if (c && (c.ok || Date.now() - c.at < 6e5)) return false;
   try { const j = await (await fetch(`api/mr?pts=1&series=${encodeURIComponent(d.series || '')}&w=${d.week}`)).json(); const ok = Object.keys(j.days || {}).length > 0; mrPts[k] = { days: j.days || {}, ok, at: Date.now() }; return ok; } catch (e) { return false; }
 }
+// 負擔應用（綱目分頁）：notion 每篇的「负担应用」
+var mrBd = {};
+const bdOf = d => (mrBd[`${d.series}|${d.week}`] || {}).lines || [];
+async function bdLoad(d) {
+  const k = `${d.series}|${d.week}`, c = mrBd[k];
+  if (c && (c.lines.length || Date.now() - c.at < 6e5)) return false;
+  try {
+    const j = await (await fetch(`api/mr?burden=1&series=${encodeURIComponent(d.series || '')}&w=${d.week}`)).json();
+    const L = j.lines || [], T = L.length ? await toTrad(L) : [];
+    mrBd[k] = { lines: T.map(t => t.replace(/借著/g, '藉著')), at: Date.now() }; return T.length > 0;
+  } catch (e) { return false; }
+}
+function bdHtml(d) {
+  const L = bdOf(d); if (!L.length) return '';
+  const head = t => t.length <= 30 && /^([一二三四五六七八九十]+|\d+)[、.．]/.test(t);
+  return `<div class="fold-row"><button type="button" class="fold-b ${rd.fold === 'bd' ? 'on' : ''}" data-fold="bd">負擔應用</button></div>
+    <div class="fold-p bd" data-fp="bd"${rd.fold === 'bd' ? '' : ' hidden'}>${L.map(t => head(t) ? `<div class="bd-h">${esc(t)}</div>` : `<p>${esc(t)}</p>`).join('')}</div>`;
+}
 function foldRow(d, lg) {
   const P = lg === 'zh' && ptsOf(d);
   return `<div class="fold-row"><button type="button" class="fold-b ${rd.fold === 'ol' ? 'on' : ''}" data-fold="ol">綱目</button>${P ? `<button type="button" class="fold-b ${rd.fold === 'pt' ? 'on' : ''}" data-fold="pt">要點</button>` : ''}</div>`;
@@ -1673,6 +1691,7 @@ document.addEventListener('click', e => {
   const box = b.closest('.rd-body, .mr-body') || document;
   box.querySelectorAll('[data-fold]').forEach(x => x.classList.toggle('on', x.dataset.fold === rd.fold));
   box.querySelectorAll('[data-fp]').forEach(x => { x.hidden = x.dataset.fp !== rd.fold; });
+  if (box.classList && box.classList.contains('mr-body')) box.classList.toggle('open', !!rd.fold);
 });
 function blocksHtml(data, lang, limit) {
   const marks = (db.hl[hlKey(data)] || {}).items || {};
@@ -1681,9 +1700,10 @@ function blocksHtml(data, lang, limit) {
   for (const lg of langs) {
     let bs = blocks(data[lg] || [], lg);
     if (lg === 'zh' && data.day > 0 && (data.outline || []).length) {   // 備用來源：當天綱目直接附在資料裡，每點帶經文
-      let i = bs.findIndex(x => x.kind === 'verse'); if (i < 0) i = 0; else while (i < bs.length && bs[i].kind === 'verse') i++;
+      const i = 0;   // 綱目、要點放在禱讀上面
       bs = [...bs.slice(0, i), { h: '綱目' }, ...data.outline.map((o, j) => ({ p: o.p, id: `ol-${j}`, kind: 'outline', vs: o.vs })), ...bs.slice(i)];
     } else if (lg === 'zh' && data.day > 0 && rd.outline && rd.outline.week === data.week) bs = withOutline(bs, rd.outline.zh, data.day);
+    if (lg === 'zh' && data.day === 0) html += bdHtml(data);   // 綱目分頁最上面：負擔應用（收合）
     if (lang === 'both' && lg === 'en') html += '<div class="lang-sep">English</div>';
     if (limit) bs = bs.slice(0, limit);
     // 綱目：連續的綱目點放在同一張卡裡，照層級縮排，方便一眼掃到要的那一點
@@ -1727,7 +1747,7 @@ async function loadMR() {
     rd.data = data; rd.date = ymd(date);
     body.innerHTML = blocksHtml(data, 'zh', 6);
     document.getElementById('mrMore').hidden = false;
-    ptsLoad(data).then(ok => { if (ok && document.body.contains(body) && rd.data === data) body.innerHTML = blocksHtml(data, 'zh', 6); });
+    (data.day === 0 ? bdLoad(data) : ptsLoad(data)).then(ok => { if (ok && document.body.contains(body) && rd.data === data) body.innerHTML = blocksHtml(data, 'zh', 6); });
     // 週標題（來自綱目第一行）
     if (!(rd.outline && rd.outline.week === at.week && rd.outline.series === data.series) && d > 0) {
       getMR(at.week, 0, at.series).then(o => {
@@ -1831,7 +1851,7 @@ function renderReader() {
   </div>`;
   dlg.querySelector('.rd-body').scrollTop = scroll;
   if (mrQ === null) mrQLoad().then(() => { if (dlg.open && rd.data === data && mrQOf(data).length) renderReader(); });
-  ptsLoad(data).then(ok => { if (ok && dlg.open && rd.data === data) renderReader(); });
+  (data.day === 0 ? bdLoad(data) : ptsLoad(data)).then(ok => { if (ok && dlg.open && rd.data === data) renderReader(); });
   barScroll(dlg);
   auAfter();
 }
@@ -2985,7 +3005,7 @@ const TOUR = [
   ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記；關掉就可以長按選字複製。', '晨興'],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
-  ['reader', '#reader .fold-row', '綱目與要點', '經文下面的「綱目」「要點」點了才展開，再點一次收起。要點是當天的主題和兩三個重點。', '晨興', 14],
+  ['reader', '#reader .fold-row', '綱目與要點', '經文下面的「綱目」「要點」點了才展開，再點一次收起。要點是當天的主題和兩三個重點；「綱目」分頁最上面還有這週的「負擔應用」。', '晨興', 14],
   ['reader', '#reader .mr-q', '晨興問題', '有問題的日子，晨興最後有「問題」，點開來看。回答寫在下面的格子，會自動儲存，不會放進本週摸著。', '晨興', 14],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
