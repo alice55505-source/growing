@@ -1049,17 +1049,28 @@ function gdItem(it, key, n) {   // 填空：底線換成輸入格；經節／註
 }
 // 展開的經節／註解：內容也能劃記（重畫後保持展開）
 const favRef = v => `${BK_SHORT[bookNo(CHAPTERS[v.ch][0]) - 1]}${CHAPTERS[v.ch][1]}:${v.v}`;
+// 這一章（這一天）的註解（n）或串珠（x），照順序
+const noteSeq = t => ts.data.verses.flatMap((v, vi) => (v.p || []).map((x, xi) => x && typeof x === 'object' && (t === 'n' ? x.n : x.x) ? { vi, xi } : null).filter(Boolean));
+function nbGo(id, d) {
+  const N = ts.nbOpen || {}, o = N[id]; if (!o || o.t !== 'note') return;
+  const x = ts.data.verses[o.vi].p[o.xi], S = noteSeq(x.n ? 'n' : 'x'), k = S.findIndex(s => s.vi === o.vi && s.xi === o.xi), t = S[k + d]; if (!t) return;
+  delete N[id]; const old = document.getElementById(id); if (old) old.hidden = true;
+  const nid = 'nb-' + t.vi; N[nid] = { t: 'note', vi: t.vi, xi: t.xi, tag: t.vi + '-' + t.xi }; nbFill(nid);
+  const nb = document.getElementById(nid); if (nb) nb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 function nbFill(id) {
   const o = ts.nbOpen[id], box = document.getElementById(id); if (!o || !box) return;
   const marks = (db.hl[tsKey()] || {}).items || {};
-  let head, text, pid, cls;
+  let head, text, pid, cls, nav = '';
   if (o.t === 'gdr') { const [si, ii, j] = o.v.split('-').map(Number), p = ts.data.secs[si].items[ii][j]; head = p.r; text = p.c; pid = 'r' + o.v; cls = 'fn'; }
   else {
     const v = ts.data.verses[o.vi], x = v.p[o.xi], tag = (x.n ? '註' : '串珠 ') + (x.n || x.x);
     head = `${ts.kind === 'gd' ? CHAPTERS[v.ch][1] : CHAPTERS[ts.arg][1]}:${v.v} ${tag}`; text = x.c; pid = `n${o.vi}-${o.xi}`; cls = x.n ? 'fn' : 'xr';
+    const S = noteSeq(x.n ? 'n' : 'x'), k = S.findIndex(s => s.vi === o.vi && s.xi === o.xi);
+    nav = `<span class="nb-nav"><button data-ts="nbgo" data-id="${id}" data-d="-1" ${k > 0 ? '' : 'disabled'} aria-label="上一個">‹</button><button data-ts="nbgo" data-id="${id}" data-d="1" ${k < S.length - 1 ? '' : 'disabled'} aria-label="下一個">›</button></span>`;
   }
   box.className = 'note-box ' + cls; box.hidden = false;
-  box.innerHTML = `<b>${esc(head)}</b><div data-pid="${pid}"><span class="tx">${hlText(text, hlList(marks[pid]), pid)}</span></div>`;
+  box.innerHTML = `<div class="nb-h"><b>${esc(head)}</b>${nav}</div><div data-pid="${pid}"><span class="tx">${hlText(text, hlList(marks[pid]), pid)}</span></div>`;
 }
 function renderText() {
   const dlg = document.getElementById('textSheet');
@@ -1109,11 +1120,10 @@ function renderText() {
   } else if (ts.kind === 'gd') {
     title = d.name; sub = `${d.k === 'ot' ? '舊約讀經指引' : '新約讀經指引'}・${d.r}`;
     const key = `${gdWho()}|${d.k === 'ot' ? 'o' : ''}${d.p}`, n = { i: 0 }, A = (db.gdAns || {})[key] || {};
+    const favL = ['f0', 'f1', 'f2'].map(j => A[j]).filter(Boolean).join('、').split(/[、，,\s]+/).filter(Boolean), favHas = r => favL.includes(r);
     const verses = `<h4 class="bk-h">讀經　${esc(d.r)}</h4><div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `${v.head ? `<div class="gd-ch">${esc(v.head)}</div>` : ''}<p data-pid="v${vi}"><sup class="vn gd-vn ${favHas(favRef(v)) ? 'on' : ''}" data-ts="fav" data-v="${vi}">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
       if (typeof x === 'string') { const h = hlText(x, L, 'v' + vi, base); base += x.length; return h; }
       return `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`; }).join('')}</span></p><div class="note-box" id="nb-${vi}" hidden></div>`; }).join('')}</div>`;
-    const favList = () => ['f0', 'f1', 'f2'].map(j => A[j]).filter(Boolean).join('、').split(/[、，,\s]+/).filter(Boolean);
-    function favHas(r) { return favList().includes(r); }
     // 順序：禱讀 → 經文 → 填空（問答）→ 參讀（小字）→ 禱告 → 結語
     const G = { pr: [], fill: [], ref: [], pray: [], end: [] };
     d.secs.forEach((s, si) => {
@@ -1325,6 +1335,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     if (ci < bk.toc.length - 1) { bk.ci = ci + 1; bk.at = null; delete bk.atN; save(); return openBook(ts.arg, ci + 1); }
     save(); toast('這本讀完了'); return renderText();
   }
+  if (b.dataset.ts === 'nbgo') return nbGo(b.dataset.id, +b.dataset.d);
   if (b.dataset.ts === 'fav') {   // 點經節號碼：加進／移出「你喜歡的經節」
     const ta = dlg.querySelector('.gd-fav'); if (!ta) return;
     const r = favRef(ts.data.verses[+b.dataset.v]), L = ta.value.split(/[、，,\s]+/).filter(Boolean), on = L.includes(r);
@@ -4233,3 +4244,10 @@ document.addEventListener('input', ev => {
   if (t.tagName === 'INPUT') t.style.width = Math.max(4, [...t.value].length + 1) + 'em';
   clearTimeout(gdT); gdT = setTimeout(save, 600);
 });
+
+// 點開的註解：左右滑換上一個／下一個（劃記開著時，從文字上劃是劃記）
+(() => {
+  const D = document.getElementById('textSheet'); let sw = null;
+  D.addEventListener('touchstart', e => { const box = e.target.closest('.note-box'); sw = box && e.touches.length === 1 && !(pm && e.target.closest('[data-pid] > .tx')) ? { id: box.id, x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  D.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) nbGo(sw.id, dx < 0 ? 1 : -1); sw = null; });
+})();
