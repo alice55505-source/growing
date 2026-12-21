@@ -2293,9 +2293,14 @@ function dragRange(e) {
   if (r.comparePoint(b[0], b[1]) < 0) { r.setStart(b[0], b[1]); } else r.setEnd(b[0], b[1]);
   return r;
 }
+// 劃的時候即時顯示：用色塊蓋在字上（iPhone 舊版不支援 CSS Highlight，所以自己畫）
 function previewRange(r) {
-  if (!window.CSS || !CSS.highlights) return;
-  if (r) CSS.highlights.set('pen-preview', new Highlight(r)); else CSS.highlights.delete('pen-preview');
+  let L = document.getElementById('penPv');
+  if (!r) { if (L) L.remove(); return; }
+  const D = drag && drag.D; if (!D) return;
+  if (!L || L.parentNode !== D) { if (L) L.remove(); L = document.createElement('div'); L.id = 'penPv'; D.appendChild(L); }
+  const o = D.getBoundingClientRect(), col = PEN_COLORS[pen.c] || PEN_COLORS[0];
+  L.innerHTML = [...r.getClientRects()].filter(q => q.width > 1 && q.height > 1).map(q => `<i style="left:${q.left - o.left}px;top:${q.top - o.top}px;width:${q.width}px;height:${q.height}px;background:${col}"></i>`).join('');
 }
 // 手機用 touch 事件（橫向劃＝劃記，直向＝捲動）；電腦用滑鼠拖曳
 function dragStart(D, x, y, target) {
