@@ -646,7 +646,7 @@ function BP() {
   return l;
 }
 /* ---------- 新約讀經指引（進階版）：一天一段，嵌進經文、填空作答 ---------- */
-const BK_ID = Object.fromEntries(BK_SHORT.map((x, i) => [x, i + 1]));
+const BK_ID = Object.assign(Object.fromEntries(BK_SHORT.map((x, i) => [x, i + 1])), { '約叄': 64, '約三': 64, '約二': 63, '約一': 62 });
 function cnN(t) {   // 十六、二十、二一(=21)、三
   const D = '〇一二三四五六七八九';
   if (t.includes('十')) { const [a, b] = t.split('十'); return (a ? D.indexOf(a) : 1) * 10 + (b ? D.indexOf(b) : 0); }
@@ -1041,7 +1041,7 @@ const gdWho = () => (curLamb() || {}).id || 'me';
 function gdItem(it, key, n) {   // 填空：底線換成輸入格；經節／註解變成可點的小標
   const A = (db.gdAns || {})[key] || {};
   return it.map((p, j) => typeof p === 'string'
-    ? p.split(/(_{2,}[　 ]*|　{2,}(?=[，。、；：）)」』]))/).map((s, q) => q % 2 ? (v => `<input class="gd-in" data-gk="${esc(key)}" data-gi="${n.i}" value="${esc(v)}" style="width:${Math.max(4, [...v].length + 1)}em" autocomplete="off">`)(A[n.i++] || '') : esc(s)).join('')
+    ? p.split(/(_{2,}[　 ]*|(?<=[^\n　])　{2,}(?=[^\n]))/).map((s, q) => q % 2 ? (g => (v => `<input class="gd-in" data-gk="${esc(key)}" data-gi="${g}" value="${esc(v)}" style="width:${Math.max(4, [...v].length + 1)}em" autocomplete="off">`)(A[g] || ''))(n.i++) : esc(s)).join('')
     : `<button class="gd-r" data-ts="gdr" data-v="${n.k}-${j}">${esc(p.r)}</button>`).join('');
 }
 function renderText() {
@@ -3166,6 +3166,7 @@ const TOUR = [
   ['reader', '#reader .rnote', '劃記放進摸著', '點一下劃過的句子，會出現「放進摸著」「問題」，按了就把那句加到下面的摸著或問題回答裡。', '晨興', 15],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
+  ['today', '.bp-way', '讀經：章節／指引', '「章節」是一章一章讀；「指引」照《新約聖經恢復本讀經指引（進階版）》一天一段：禱告、禱讀、當天經文都放在一起，填空直接點格子打字，會自動儲存。點底線的經節或註解可以看內容。', '讀經', 17],
   ['today', '.bp-who', '讀經：陪小羊', '切到「陪小羊」，按「＋ 新增小羊」取名字，每隻小羊有自己的進度。陪他讀的章不會算到你自己的打卡。', '讀經', 16],
   ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
   ['today', '.ls-mode', '生命讀經：選讀法', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。', '生命讀經'],
@@ -3207,7 +3208,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 16;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 17;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
