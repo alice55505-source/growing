@@ -47,7 +47,10 @@ function page(s) {
     } else if (/class='l3'/.test(seg)) {   // 舊約：真理問答（題目、答案提示）
       const [qs, as = ''] = seg.split(/答案[：:]/), row = t => [...t.matchAll(/class='l3'><div>(\d+)<\/div>\s*<div>([\s\S]*?)<\/div><\/div>/g)].map(r => plain(r[2]));
       const A = row(as); sec.qa = row(qs).map((q, j) => ({ q, a: A[j] || '' }));
-    } else { const t = plain(seg.replace(/<a class="btt[\s\S]*$/, '')); if (t) t.split('\n').map(x => x.trim()).filter(Boolean).forEach(x => sec.items.push([x])); }
+    } else {   // 只取內文框（<div id=c>）；頁尾的「第一週 >>」等導覽不要
+      const c = seg.indexOf('<div id=c>'), t = c < 0 ? '' : plain(seg.slice(c, divEnd(seg, c)));
+      if (t) t.split('\n').map(x => x.trim()).filter(Boolean).forEach(x => sec.items.push([x]));
+    }
     secs.push(sec);
   });
   return secs;
@@ -57,7 +60,7 @@ export async function onRequestGet(ctx) {
   const cache = caches.default;
   const p = q.get('p'), b = q.get('b') === 'ot' ? 'ot' : 'nt', N = BOOK[b];
   if (p && !/^[123]-\d{1,3}$/.test(p)) return json({ error: '參數錯誤' }, 400, 0);
-  const key = new Request(`https://cache.local/gd2/${b}/${p || 'toc'}`);
+  const key = new Request(`https://cache.local/gd3/${b}/${p || 'toc'}`);
   const hit = await cache.match(key); if (hit) return hit;
   try {
     let res;
