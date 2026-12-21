@@ -315,6 +315,7 @@ function bookCard() {
       <input type="search" name="url" placeholder="搜尋書名，或貼上連結" autocomplete="off" required ${bookBusy ? 'disabled' : ''}>
       <button class="btn" type="submit" ${bookBusy ? 'disabled' : ''}>${bookBusy ? '讀取中…' : '加入'}</button>
     </form>
+    <label class="bk-up ${bookBusy ? 'off' : ''}">＋ 上傳 PDF<input type="file" accept="application/pdf,.pdf" id="bkPdf" hidden ${bookBusy ? 'disabled' : ''}></label>
     <div class="bk-res" id="bkRes"></div>
   </section>`;
 }
@@ -370,9 +371,23 @@ async function fetchPage(url) {
 /* ---------- PDF 書（李常受文集，rucoc.com）：在手機上取出文字、按「回目錄」切章 ---------- */
 var pdfLib = null, pdfDocs = {};
 const LEE_BASE = 'http://www.rucoc.com/Selbooks/WitnessLeeCollection/';
+// 自己上傳的 PDF：檔案存在這支手機的 IndexedDB（url = local:編號）
+function pdfStore(mode, fn) {
+  return new Promise((ok, no) => { const r = indexedDB.open('ariel-pdf', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onerror = () => no(r.error);
+    r.onsuccess = () => { const tx = r.result.transaction('f', mode), q = fn(tx.objectStore('f')); tx.oncomplete = () => ok(q && q.result); tx.onerror = () => no(tx.error); }; });
+}
+const pdfPut = (id, buf) => pdfStore('readwrite', s => s.put(buf, id));
+const pdfGet = id => pdfStore('readonly', s => s.get(id));
+const pdfDel = id => pdfStore('readwrite', s => s.delete(id)).catch(() => {});
 async function pdfDoc(url) {
   if (!pdfLib) { pdfLib = await import('./vendor/pdfjs/pdf.min.mjs'); pdfLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.mjs'; }
-  if (!pdfDocs[url]) pdfDocs[url] = pdfLib.getDocument({ url: 'api/pdf?u=' + encodeURIComponent(url), disableRange: true, disableStream: true, isEvalSupported: false, verbosity: 0 }).promise.catch(e => { delete pdfDocs[url]; throw new Error('PDF 讀取失敗'); });
+  if (!pdfDocs[url]) pdfDocs[url] = (async () => {
+    if (url.startsWith('local:')) {
+      const buf = await pdfGet(url.slice(6)); if (!buf) throw new Error('這本 PDF 是在另一支手機上傳的，這裡沒有檔案');
+      return pdfLib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false, verbosity: 0 }).promise;
+    }
+    return pdfLib.getDocument({ url: 'api/pdf?u=' + encodeURIComponent(url), disableRange: true, disableStream: true, isEvalSupported: false, verbosity: 0 }).promise;
+  })().catch(e => { delete pdfDocs[url]; throw new Error(/另一支手機/.test(e.message) ? e.message : 'PDF 讀取失敗'); });
   return pdfDocs[url];
 }
 async function pdfLines(doc, a, b) {
@@ -420,7 +435,19 @@ function pdfParas(lines) {
 // 整本：目錄（每章起訖頁、在起始頁是第幾個開頭）
 async function pdfBook(url) {
   const doc = await pdfDoc(url), lines = await pdfLines(doc, 1, doc.numPages), st = pdfStarts(lines);
-  if (!st.length) return [{ t: '全文', pg: [1, doc.numPages], j: -1 }];
+  if (!st.length) {
+    if (!lines.length) throw new Error('這個 PDF 抓不到文字（可能是掃描的圖片）');
+    // 一般 PDF：有書籤就照書籤分章，沒有就每 10 頁一段
+    const ol = await doc.getOutline().catch(() => null), ch = [];
+    for (const o of ol || []) {
+      try { const dest = typeof o.dest === 'string' ? await doc.getDestination(o.dest) : o.dest; if (dest) ch.push({ t: o.title.trim(), p: (await doc.getPageIndex(dest[0])) + 1 }); } catch (e) {}
+    }
+    const C = ch.filter((x, i) => x.t && (!i || x.p >= ch[i - 1].p));
+    if (C.length >= 2) return C.map((x, i) => ({ t: x.t, pg: [x.p, C[i + 1] ? Math.max(x.p, C[i + 1].p - (C[i + 1].p > x.p ? 1 : 0)) : doc.numPages], j: -1 }));
+    if (doc.numPages <= 12) return [{ t: '全文', pg: [1, doc.numPages], j: -1 }];
+    const out = []; for (let p = 1; p <= doc.numPages; p += 10) out.push({ t: `第 ${p}–${Math.min(doc.numPages, p + 9)} 頁`, pg: [p, Math.min(doc.numPages, p + 9)], j: -1 });
+    return out;
+  }
   return st.map((x, i) => ({ t: x.t, pg: [x.p, st[i + 1] ? st[i + 1].p : doc.numPages], j: st.filter(y => y.p === x.p).indexOf(x) }));
 }
 // 一章：只解析這章所在的頁
@@ -1176,7 +1203,7 @@ function renderText() {
       body = (bk.done.length >= N ? `<div class="again"><b>這本讀完了 🎉</b><button class="btn sm" data-ts="bk-reset">再讀一遍</button></div>` : '') + `<div class="toc">${grouped
         ? grp.map(g => { const dn = g.it.filter(i => bk.done.includes(i)).length; return `<details class="toc-g"${g.it.includes(bk.ci) ? ' open' : ''}><summary><span class="toc-gt">${esc(g.k)}</span><span class="muted small">${dn ? `${dn} / ` : ''}${g.it.length} 篇</span></summary>${g.it.map(i => tocBtn(bk.toc[i], i, -1, bk.toc[i].t.slice(g.k.length + 1))).join('')}</details>`; }).join('')
         : bk.toc.map((x, i) => tocBtn(x, i, i, x.t)).join('')}</div>`
-        + `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><span class="bk-foot-b"><button class="btn ghost sm" data-ts="bk-reset">重新開始讀</button><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></span></div>`;
+        + `<div class="bk-foot">${/^local:/.test(bk.url) ? '<span class="muted small">上傳的 PDF</span>' : `<a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a>`}<span class="bk-foot-b"><button class="btn ghost sm" data-ts="bk-reset">重新開始讀</button><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></span></div>`;
       done = null;
     } else {
       const ci = ts.ci, isCur = ci === bk.ci;
@@ -1203,7 +1230,7 @@ function renderText() {
             ${ci > 0 ? `<button class="btn ghost" data-ts="ch" data-v="${ci - 1}">‹ 上一篇</button>` : '<span></span>'}
             <button class="btn ghost" data-ts="toc">目錄</button>
             ${W && ts.wd < W.length - 1 ? `<button class="btn" data-ts="wd" data-v="${ts.wd + 1}">${esc(W[ts.wd + 1].n)} ›</button>` : ci < N - 1 ? `<button class="btn" data-ts="next">讀完・下一篇 ›</button>` : `<button class="btn" data-ts="next">${bk.done.includes(ci) ? '已讀完 ✓' : '讀完這本'}</button>`}
-          </div>` : `<div class="bk-foot"><a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a><button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`);
+          </div>` : `<div class="bk-foot">${/^local:/.test(bk.url) ? '<span class="muted small">上傳的 PDF</span>' : `<a class="muted small" href="${esc(bk.url)}" target="_blank" rel="noopener">原文網址</a>`}<button class="btn ghost sm" data-ts="bk-del">從書架移除</button></div>`);
       done = null;
     }
   } else if (ts.kind === 'dg') {
@@ -1338,6 +1365,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     if (!confirm('從書架移除這本？（打卡紀錄會保留）')) return;
     const bk = bookFix(shelf().find(x => x.id === ts.arg));
     bk.toc.forEach((x, i) => localStorage.removeItem(chKey(ts.arg, i)));
+    { const bk = shelf().find(x => x.id === ts.arg); if (bk && /^local:/.test(bk.url)) pdfDel(bk.url.slice(6)); }
     db.shelf = shelf().filter(x => x.id !== ts.arg); save();
     return dlg.close();
   }
@@ -3031,7 +3059,7 @@ view.addEventListener('click', ev => {
   const d = ev.target.closest('.sw-del'); if (!d) return;
   ev.preventDefault(); ev.stopPropagation();
   const row = d.closest('.fav-row, .bk-row'); swRow = null;
-  if (row.matches('.bk-row[data-bk]')) { const id = row.dataset.bk, bk = shelf().find(x => x.id === id); if (bk) (bk.toc || []).forEach((x, i) => localStorage.removeItem(chKey(id, i))); db.shelf = shelf().filter(x => x.id !== id); save(); toast('已從書架移除'); keepScroll = true; return render(); }
+  if (row.matches('.bk-row[data-bk]')) { const id = row.dataset.bk, bk = shelf().find(x => x.id === id); if (bk) { (bk.toc || []).forEach((x, i) => localStorage.removeItem(chKey(id, i))); if (/^local:/.test(bk.url)) pdfDel(bk.url.slice(6)); } db.shelf = shelf().filter(x => x.id !== id); save(); toast('已從書架移除'); keepScroll = true; return render(); }
   if (row.matches('.hl-item[data-hk]')) return delHL(row, true);
   delMo(row.dataset.mo);
 }, true);
@@ -3241,7 +3269,7 @@ const TOUR = [
   ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '點篇名就打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、晨興都能聽朗讀，書報用手機內建語音。打開「朗讀」後，點哪一節、哪一段就從那裡往下念；不用就關掉。讀經念完自動打卡接下一章。音檔線上串流，不佔手機空間。', '生命讀經', 9],
-  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面；李文集可加年份，如「李文集 1968」），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。不讀的書往左滑就能刪除。', '書報', 11],
+  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面；李文集可加年份，如「李文集 1968」），點一本就加入書架；也可以直接貼目錄連結，或按「＋ 上傳 PDF」放自己手機裡的 PDF。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。不讀的書往左滑就能刪除。', '書報', 11],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
   ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上用說的記一則美地（不想說就再點麥克風關掉，改打字）。按住可以拖到旁邊。Android 長按桌面圖示也有「記美地」，可以拖到桌面變成捷徑。', '美地', 6],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
@@ -4278,3 +4306,14 @@ document.addEventListener('input', ev => {
   D.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) nbGo(sw.id, dx < 0 ? 1 : -1); sw = null; });
 })();
 
+
+document.addEventListener('change', async ev => {
+  if (ev.target.id !== 'bkPdf') return;
+  const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f || bookBusy) return;
+  if (f.size > 80e6) return toast('檔案太大（超過 80MB）');
+  const id = uid();
+  try { await pdfPut(id, await f.arrayBuffer()); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
+  catch (e) { return toast('手機空間不足，存不下這個 PDF'); }
+  await addBook('local:' + id, f.name.replace(/\.pdf$/i, ''), { pdf: 1 });
+  if (!shelf().some(b => b.url === 'local:' + id)) pdfDel(id);   // 加入失敗：檔案也清掉
+});

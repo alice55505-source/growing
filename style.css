@@ -945,3 +945,5 @@ html,dialog,.para,.bk-p{-webkit-tap-highlight-color:transparent}
 .gd-fx{position:absolute;top:6px;right:6px;border:0;background:none;color:var(--muted);font-size:14px;width:26px;height:26px;border-radius:50%;cursor:pointer}
 .gd-fv-empty{padding:4px 4px 2px}
 .mr-q-img{display:block;width:100%;border-radius:12px;margin:8px 0;background:#f3f5f8}
+.bk-up{display:inline-block;margin:8px 2px 0;font-size:14px;color:var(--primary);cursor:pointer;padding:4px 2px}
+.bk-up.off{opacity:.4;pointer-events:none}
