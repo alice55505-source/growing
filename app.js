@@ -3308,7 +3308,7 @@ document.getElementById('menu').addEventListener('click', ev => {
   localStorage.setItem(STORE + '-ui', JSON.stringify(u));
   applyUI(); renderSettings();
 });
-document.getElementById('menuBtn').onclick = () => { renderSync(); renderGrpSet(); renderSettings(); document.getElementById('nameInput').value = db.name || ''; document.getElementById('menu').showModal(); };
+document.getElementById('menuBtn').onclick = () => { renderSync(); renderGrpSet(); renderSettings(); document.getElementById('nameShow').textContent = db.name || '（還沒設定）'; const m = document.getElementById('menu'); m.showModal(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); };
 
 // 名字：標題「〇〇的屬靈打卡」；第一次打開時輸入（不用帳號、不用驗證）
 function showName() {
@@ -3528,7 +3528,7 @@ document.getElementById('guideRow').insertAdjacentHTML('afterbegin', '<button cl
 document.getElementById('guideRow').addEventListener('click', e => { if (e.target.closest('[data-install]')) { document.getElementById('menu').close(); showInstall(true); } });
 grpCapture();
 if (!standalone() && isMobile() && !db.installSeen && !localStorage.getItem(STORE + '-inv')) showInstall(); else startFlow();
-document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
+document.getElementById('nameEdit').onclick = () => { const v = prompt('你的名字', db.name || ''); if (v == null || !v.trim()) return; db.name = v.trim().slice(0, 12); save(); showName(); document.getElementById('nameShow').textContent = db.name; };
 render();
 loadSeriesList();   // 開 App 就確認有沒有換新系列
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
