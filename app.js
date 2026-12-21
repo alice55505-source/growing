@@ -4272,7 +4272,7 @@ function landQuick(voice) {
     ${list.length ? `<div class="ld-list">${list.slice(-3).map(e => `<div class="td-land-i"><span class="tl-t">${hhmm(e.time)}</span><span class="tl-w">${esc(e.word)}</span></div>`).join('')}</div>` : ''}
     <form class="land-q ld-form"><input type="text" name="time" value="${nowHHMM()}" inputmode="numeric" maxlength="4" aria-label="時間點" class="tl-time">
       <textarea name="word" rows="4" placeholder="此刻的享受與禱告…" required></textarea>
-      <div class="btns"><button class="btn ghost" type="button" data-x>取消</button><button class="btn" type="submit">記</button></div></form>`;
+      <div class="btns"><button class="btn" type="submit">記</button></div></form>`;
   d.querySelectorAll('[data-x]').forEach(x => { x.onclick = () => d.close(); });
   d.querySelector('form').onsubmit = ev => {
     ev.preventDefault(); const f = ev.target.elements, word = f.word.value.trim(); if (!word) return;
