@@ -1837,11 +1837,11 @@ function bdHtml(d) {
     <div class="fold-p bd" data-fp="bd"${rd.fold === 'bd' ? '' : ' hidden'}>${L.map(t => head(t) ? `<div class="bd-h">${esc(t)}</div>` : `<p>${esc(t)}</p>`).join('')}</div>`;
 }
 function foldRow(d, lg) {
-  const P = lg === 'zh' && ptsOf(d);
+  const P = lg === 'zh' && (ptsOf(d) || {}).t;
   return `<div class="fold-row"><button type="button" class="fold-b ${rd.fold === 'ol' ? 'on' : ''}" data-fold="ol">綱目</button>${P ? `<button type="button" class="fold-b ${rd.fold === 'pt' ? 'on' : ''}" data-fold="pt">要點</button>` : ''}</div>`;
 }
 function ptsPanel(d) {
-  const P = ptsOf(d); if (!P) return '';
+  const P = ptsOf(d); if (!P || !P.t) return '';
   return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="pts-t">${esc(P.t)}</div>${P.p.map((x, i) => `<div class="pts-i"><b>${i + 1}</b>${esc(x)}</div>`).join('')}</div>`;
 }
 document.addEventListener('click', e => {
@@ -2066,7 +2066,12 @@ var mrQ = null;
 async function mrQLoad() { try { mrQ = await (await fetch('data/mrq.json', { cache: 'no-cache' })).json(); } catch (e) { mrQ = mrQ || {}; } }
 function mrQOf(d) { return (((mrQ || {})[`${d.series}|${d.week}`] || {})[d.day]) || []; }
 function mrQHtml(d) {
-  const Q = mrQOf(d); if (!Q.length) return '';
+  const Q = mrQOf(d);
+  if (!Q.length) {   // 文字版還沒整理：直接看部落格上這週的問題圖（跟要點同一篇）
+    const g = (ptsOf(d) || {}).q; if (!g || !d.day) return '';
+    const k = `mr|${d.series}|${d.week}|${d.day}|img`;
+    return `<details class="mr-q fold-q"${(db.bkAns || {})[k] ? ' open' : ''}><summary>問題</summary><img class="mr-q-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(g)}&sz=w1600" alt="這週的問題" loading="lazy">${bkAnsHtml(k)}</details>`;
+  }
   const has = Q.some((q, i) => (db.bkAns || {})[`mr|${d.series}|${d.week}|${d.day}|${i}`]);
   return `<details class="mr-q fold-q"${has ? ' open' : ''}><summary>問題（${Q.length}）</summary>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</details>`;
 }

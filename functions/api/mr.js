@@ -225,13 +225,15 @@ async function notionDigest(ctx, series, w) {
 const PTC = 'https://pingtungchurch33.blogspot.com/feeds/posts/default/-/' + encodeURIComponent('[F4]  晨興聖言指引') + '?alt=json&max-results=12';
 const unEnt = t => t.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 function ptcDays(html) {
+  // 這週的「問題」：Google 雲端硬碟上的一張圖
+  const q = (html.match(/drive\.google\.com\/open\?id=([\w-]+)[^"]*"[^>]*>\s*問題/) || [])[1] || '';
   const t = unEnt(html.replace(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g, (m, h, x) => /朗讀/.test(x) ? `${x}[[${h}]]` : x)
     .replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, ''));
   const out = {}; let cur = null;
   for (let l of t.split('\n')) {
     l = l.trim(); if (!l) continue;
     const d = l.match(/^\d{1,2}\/\d{1,2}\s*週[一二三四五六日]/);
-    if (d) { const id = (l.match(/notion\.site\/(?:[^\]]*-)?([0-9a-f]{32})/) || [])[1]; cur = id ? (out[id] = { t: '', p: [] }) : null; continue; }
+    if (d) { const id = (l.match(/notion\.site\/(?:[^\]]*-)?([0-9a-f]{32})/) || [])[1]; cur = id ? (out[id] = { t: '', p: [], q }) : null; continue; }
     if (!cur) continue;
     const m = l.match(/^主題[：:]\s*(.+)/); if (m) { cur.t = m[1].trim(); continue; }
     const n = l.match(/^\d{1,2}\s*[.．、]\s*(.+)/); if (n && cur.t) cur.p.push(n[1].trim());
@@ -244,12 +246,12 @@ async function notionPts(ctx, series, w) {
   const s = list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0];
   if (!s || !s.wk[w]) return {};
   const days = await cached(ctx, 'n-days:' + s.wk[w], 3 * 3600, () => nDays(s.wk[w]));
-  const cache = caches.default, req = new Request('https://cache.local/' + encodeURIComponent('ptc-pts1:' + s.wk[w]));
+  const cache = caches.default, req = new Request('https://cache.local/' + encodeURIComponent('ptc-pts2:' + s.wk[w]));
   const hit = await cache.match(req); if (hit) return hit.json();
   const j = await (await fetch(PTC, { headers: UA })).json(), all = {};
   for (const e of (j.feed || {}).entry || []) Object.assign(all, ptcDays(((e.content || {}).$t) || ''));
   const out = {};
-  for (const [d, id] of Object.entries(days)) { const x = all[id.replace(/-/g, '')]; if (x && x.t) out[d] = x; }
+  for (const [d, id] of Object.entries(days)) { const x = all[id.replace(/-/g, '')]; if (x && (x.t || x.q)) out[d] = x; }
   ctx.waitUntil(cache.put(req, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${Object.keys(out).length ? 3 * 3600 : 600}` } })));
   return out;
 }
