@@ -443,6 +443,10 @@ function ocrWorker() {
   })().catch(e => { tessW = null; throw new Error('辨識程式載入失敗'); });
   return tessW;
 }
+// 中文旁邊的半形標點換成全形，字和標點中間的空白拿掉
+const OCR_P = { ',': '，', ':': '：', ';': '；', '?': '？', '!': '！', '(': '（', ')': '）' };
+const ocrFix = s => s.replace(/([\u3000-\u9fff\uff00-\uffef])\s*([,:;?!()])\s*/g, (m, c, p) => c + OCR_P[p]).replace(/\s*([,:;?!()])\s*(?=[\u3000-\u9fff])/g, (m, p) => OCR_P[p])
+  .replace(/([\u3000-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u9fff\uff00-\uffef])/g, '$1');
 async function ocrPages(doc, a, b) {
   const w = await ocrWorker(), out = [];
   for (let p = a; p <= b; p++) {
@@ -451,7 +455,7 @@ async function ocrPages(doc, a, b) {
     cv.width = vp.width; cv.height = vp.height;
     await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
     const { data } = await w.recognize(cv);
-    out.push(...data.text.split(/\n\s*\n/).map(x => pdfCjk(x.replace(/\n/g, ' ')).replace(/\s+/g, ' ').trim()).filter(x => x && !/^\d{1,4}$/.test(x)));
+    out.push(...data.text.split(/\n\s*\n/).map(x => ocrFix(pdfCjk(x.replace(/\n/g, ' ')).replace(/\s+/g, ' ').trim())).filter(x => x && !/^\d{1,4}$/.test(x)));
     cv.width = cv.height = 0;
   }
   return out;
