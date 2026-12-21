@@ -2010,7 +2010,6 @@ function hlPut(c, ref, v) {
   const q = ta.closest('details'); if (q) q.open = true;
   ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + t + '\n';
   ta.dispatchEvent(new Event('input', { bubbles: true }));
-  ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
   toast(v === 'n' ? '已放進摸著' : '已放進問題' + (dlg.querySelectorAll('.mr-q .bk-ans').length > 1 ? +v + 1 : ''));
 }
 function hideBar() { document.querySelectorAll('.sel-bar').forEach(b => b.remove()); selBar = null; }
@@ -2789,8 +2788,9 @@ function lpMenu(row, x, y) {
   lpClose();
   const m = document.createElement('div'), yr = row.matches('.yr-fav'); m.className = 'lp-menu';
   m.innerHTML = yr ? `<div class="lp-t">加到蒙恩見證</div><button type="button" data-ph="t">我的蒙恩見證</button><div class="lp-t">思考範本</div>` + YR_SHORT.map((n, i) => `<button type="button" data-ph="${i}">${i + 1}. ${n}</button>`).join('')
-    : `<div class="lp-t">加到申言稿</div>` + PROPH.slice(1).map(([k, n]) => `<button type="button" data-ph="${k}">${n}</button>`).join('');
+    : (row.matches('.hl-item') && row.dataset.hk ? `<div class="lp-t">放進</div><button type="button" data-ph="rn">這篇的摸著</button>` : '') + `<div class="lp-t">加到申言稿</div>` + PROPH.slice(1).map(([k, n]) => `<button type="button" data-ph="${k}">${n}</button>`).join('');
   if (yr) m.dataset.yr = 1;
+  if (row.dataset.hk) m.dataset.hk = row.dataset.hk;
   document.body.appendChild(m);
   const w = m.offsetWidth, h = m.offsetHeight, W = innerWidth;
   m.style.left = Math.max(8, Math.min(W - w - 8, x - w / 2)) + 'px';
@@ -2801,7 +2801,15 @@ function lpMenu(row, x, y) {
   if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
   return m;
 }
-function lpApply(m, k) { const t = m.dataset.text, yr = m.dataset.yr; lpClose(); if (yr) yrAdd(k, t); else phAdd(k, t); }
+function lpApply(m, k) { const t = m.dataset.text, yr = m.dataset.yr, hk = m.dataset.hk; lpClose(); if (k === 'rn') rnAdd(hk, t); else if (yr) yrAdd(k, t); else phAdd(k, t); }
+// 簿本的劃記 → 放進那篇的摸著
+function rnAdd(key, text) {
+  const h = db.hl[key] || {}, r = db.rnote[key] || (db.rnote[key] = { kind: h.kind, label: h.label, date: h.date || today(), week: h.week, day: h.day });
+  const w = touchText(r);
+  if (w.split('\n').includes(text)) return toast('已經在摸著裡了');
+  r.word = w ? w.replace(/\s+$/, '') + '\n' + text : text; delete r.note;
+  save(); toast('已放進摸著'); keepScroll = true; render();
+}
 function lpClose() { document.querySelectorAll('.lp-menu').forEach(x => x.remove()); document.querySelectorAll('.lp-on').forEach(x => x.classList.remove('lp-on')); }
 function swClose() { if (swRow) { swRow.style.transform = ''; swRow.classList.remove('sw-open'); swRow = null; } }
 function lpHit(x, y) { const el = document.elementFromPoint(x, y); const b = el && el.closest('.lp-menu [data-ph]'); document.querySelectorAll('.lp-menu [data-ph]').forEach(z => z.classList.toggle('hov', z === b)); return b; }
@@ -3058,7 +3066,7 @@ const TOUR = [
   ['prayer', '.pr-item .pr-t', '修改事項', '點事項文字可以修改內容、換分類。', '代禱'],
   ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
   ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
-  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句會跳出申言稿分類，手指滑過去放開就加進去；往左滑可以刪除。', '簿本', 2],
+  ['notebook', '.hl-fold', '劃記', '這週在閱讀頁劃的句子收在「劃記」裡，點一下展開。長按一句會跳出「這篇的摸著」和申言稿分類，手指滑過去放開就加進去；往左滑可以刪除。', '簿本', 2],
   ['notebook', '.col-card', '收集', '在小組分頁按住任何組員分享的摸著，會存到本週摸著最下面的「收集」。這裡一樣可以長按加到申言稿、左滑刪除。', '簿本', 7],
   ['notebook', '.hl-item .fav', '收進年終數算', '喜歡的句子按愛心，會收集到「年終數算」的靈感。', '簿本'],
   ['notebook', '.entry .word.res', '摸著', '讀的時候寫的摸著會直接列出來，按愛心收進年終數算；長按可以加到申言稿，往左滑可以刪除。', '簿本', 3],
