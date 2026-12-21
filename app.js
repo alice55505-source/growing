@@ -653,9 +653,9 @@ function cnN(t) {   // 十六、二十、二一(=21)、三
   return +[...t].map(c => D.indexOf(c)).join('');
 }
 // 「太二1~三6」「門1~25」「約二十26~二一14」→ [{c: CHAPTERS 索引, a: 起節, z: 迄節(0=到章末)}]
-function gdRange(r) {
-  const m = r.match(/^([^\d一二三四五六七八九十]+)([一二三四五六七八九十]*)(\d+)(?:~([^\d一二三四五六七八九十]+)?([一二三四五六七八九十]+)?(\d+))?$/); if (!m) return [];
-  const b1 = BK_ID[m[1]], c1 = m[2] ? cnN(m[2]) : 1, v1 = +m[3];
+function gdRange(r, bk) {
+  const m = r.match(/^([^\d一二三四五六七八九十〇]*)([一二三四五六七八九十〇]*)(\d+)(?:~([^\d一二三四五六七八九十〇]+)?([一二三四五六七八九十〇]+)?(\d+))?$/); if (!m) return [];
+  const b1 = BK_ID[m[1] || bk], c1 = m[2] ? cnN(m[2]) : 1, v1 = +m[3];
   const b2 = m[4] ? BK_ID[m[4]] : b1, c2 = m[5] ? cnN(m[5]) : m[4] ? 1 : c1, v2 = m[6] ? +m[6] : v1;
   if (!b1 || !b2) return [];
   const ix = (b, c) => CHAPTERS.findIndex(([n, k]) => n === BOOKS[b - 1][0] && k === c);
@@ -667,9 +667,10 @@ var gdTocs = {}, gdTocP = {};   // nt：新約讀經指引（進階版）；ot�
 const GD_NAME = { nt: '新約指引', ot: '舊約指引' };
 function gdLoad(k) {
   if (gdTocs[k] || gdTocP[k]) return gdTocP[k];
-  return gdTocP[k] = getJSON(`api/gd?toc=1${k === 'ot' ? '&b=ot' : ''}`, 'gdtoc2-' + k).then(async j => {
+  return gdTocP[k] = getJSON(`api/gd?toc=1${k === 'ot' ? '&b=ot' : ''}`, 'gdtoc3-' + k).then(async j => {
     const tt = await toTrad(j.days.map(x => x.t)); let wk = 0;
-    gdTocs[k] = j.days.map((x, i) => { const t = tt[i], [d, r] = t.split('：'); if (d === '第一天' || !wk) wk++; return { p: x.p, t, wk, d, r, rg: gdRange(r) }; });
+    let bk = '';   // 標題漏了書名（「四十28~四一26」）就沿用前一天的
+    gdTocs[k] = j.days.map((x, i) => { const t = tt[i], [d, r] = t.split('：'); if (d === '第一天' || !wk) wk++; const b = (r.match(/^[^\d一二三四五六七八九十〇]+/) || [])[0]; if (b && BK_ID[b]) bk = b; return { p: x.p, t, wk, d, r: b ? r : bk + r, rg: gdRange(r, bk) }; });
     if (current === 'today') { keepScroll = true; render(); }
   }).catch(() => { gdTocP[k] = null; });
 }
@@ -1109,8 +1110,8 @@ function renderText() {
     const paras = (g, cls) => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="para gd-p ${cls}">${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('');
     const fav = () => `<div class="para gd-p">${[0, 1, 2].map(j => (v => `<input class="gd-in" data-gk="${esc(key)}" data-gi="f${j}" value="${esc(v)}" style="width:${Math.max(5, [...v].length + 1)}em" placeholder="經節" autocomplete="off">`)(A['f' + j] || '')).join('、')}</div>`;
     const qa = g => g.s.qa.map((q, j) => `<div class="gd-q"><div class="gd-qt">${j + 1}. ${esc(q.q)}</div><textarea class="gd-ta" data-gk="${esc(key)}" data-gi="q${j}" rows="2" placeholder="寫下你的回答…">${esc(A['q' + j] || '')}</textarea>${q.a ? `<div class="muted small gd-hint">提示：${esc(q.a)}</div>` : ''}</div>`).join('');
-    body = G.pr.map(g => `<h4>${esc(g.h.replace(/^重點經節/, '重點經節'))}</h4>${paras(g, '')}`).join('') + verses
-      + G.fill.map(g => `<h4>${esc(g.h)}</h4>${g.s.qa && g.s.qa.length ? qa(g) : /你喜歡/.test(g.h) && !g.items.length ? fav() : paras(g, 'gd-fill')}`).join('')
+    body = G.pr.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('') + verses + `<h4>你喜歡的經節</h4>${fav()}`
+      + G.fill.filter(g => !(/你喜歡/.test(g.h) && !g.items.length)).map(g => `<h4>${esc(g.h)}</h4>${g.s.qa && g.s.qa.length ? qa(g) : paras(g, 'gd-fill')}`).join('')
       + G.ref.map(g => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="gd-ref muted small">${g.h ? esc(g.h) + '：' : ''}${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('')).join('')
       + G.pray.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('')
       + G.end.map(g => `<h4 class="bk-h gd-end">${esc(g.h.replace(/^結語[：:]?/, '結語　'))}</h4>${paras(g, '')}`).join('');
