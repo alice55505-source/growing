@@ -3469,7 +3469,7 @@ document.getElementById('guideRow').addEventListener('click', e => {
 document.getElementById('guideRow').insertAdjacentHTML('afterbegin', '<button class="chip ghost" data-install>加到主畫面</button>');
 document.getElementById('guideRow').addEventListener('click', e => { if (e.target.closest('[data-install]')) { document.getElementById('menu').close(); showInstall(true); } });
 grpCapture();
-if (!standalone() && isMobile() && !db.installSeen) showInstall(); else startFlow();
+if (!standalone() && isMobile() && !db.installSeen && !localStorage.getItem(STORE + '-inv')) showInstall(); else startFlow();
 document.getElementById('nameInput').addEventListener('input', e => { db.name = e.target.value.trim(); save(); showName(); });
 render();
 loadSeriesList();   // 開 App 就確認有沒有換新系列
@@ -4076,9 +4076,9 @@ function grpHtml(d) {
   const t = today(), P = d.pub || {}, keys = LOGS.map(l => [l.key, l.name]);
   const live = m => m.stat && m.stat.d === t;
   const done = d.members.filter(m => live(m) && (m.stat.chk || []).length).length;
-  const opt = (P.mo || P.ph) ? `<div class="gp-opt"><span class="muted small">我要分享到這組：</span>
-      ${P.mo ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="mo" ${d.opt.mo ? 'checked' : ''}> 今天的摸著</label>` : ''}
-      ${P.ph ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="ph" ${d.opt.ph ? 'checked' : ''}> 本週申言稿</label>` : ''}</div>` : '';
+  const opt = (P.mo || P.ph) ? `<div class="gp-opt"><span class="muted small">分享：</span>
+      ${P.mo ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="mo" ${d.opt.mo ? 'checked' : ''}> 摸著</label>` : ''}
+      ${P.ph ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="ph" ${d.opt.ph ? 'checked' : ''}> 申言稿</label>` : ''}</div>` : '';
   const mem = m => {
     const s = live(m) ? m.stat : null, chk = (s && s.chk) || [], st = (s && s.st) || {};
     let body = '';
