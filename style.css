@@ -938,3 +938,6 @@ html,dialog,.para,.bk-p{-webkit-tap-highlight-color:transparent}
 .nb-nav{display:flex;gap:4px;flex:none}
 .nb-nav button{border:0;background:rgba(255,255,255,.7);color:inherit;width:30px;height:30px;border-radius:50%;font-size:18px;line-height:1;cursor:pointer}
 .nb-nav button:disabled{opacity:.3}
+.gd-favs{display:grid;gap:6px;margin:6px 0}
+.gd-fv{background:#fff;border:1px solid var(--line);border-left:4px solid var(--primary);border-radius:12px;padding:8px 12px;font-size:15.5px;line-height:1.85;color:#2c3a48}
+.gd-fv b{color:var(--primary);font-size:13px;margin-right:4px}
