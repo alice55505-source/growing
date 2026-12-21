@@ -970,7 +970,7 @@ textarea.has-mic{min-height:70px}
 /* 電腦：分頁列放左邊，版面拉寬 */
 @media (min-width:900px){
   body{padding-bottom:40px}
-  main{max-width:960px;padding-left:140px;padding-right:32px}
+  main{max-width:1120px;padding-left:140px;padding-right:32px}
   nav{left:20px;right:auto;top:96px;bottom:auto;width:92px;max-width:none;margin:0;flex-direction:column;gap:4px;border-radius:26px;padding:8px}
   nav button{flex:none;border-radius:18px;padding:12px 0 10px;font-size:13px}
   nav button svg{width:24px;height:24px}
