@@ -947,3 +947,5 @@ html,dialog,.para,.bk-p{-webkit-tap-highlight-color:transparent}
 .mr-q-img{display:block;width:100%;border-radius:12px;margin:8px 0;background:#f3f5f8}
 .bk-up{display:inline-block;margin:8px 2px 0;font-size:14px;color:var(--primary);cursor:pointer;padding:4px 2px}
 .bk-up.off{opacity:.4;pointer-events:none}
+/* 按住說話：長按不要跳出選字／系統選單 */
+.mic{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

@@ -3302,9 +3302,9 @@ const TOUR = [
   ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、晨興都能聽朗讀，書報用手機內建語音。打開「朗讀」後，點哪一節、哪一段就從那裡往下念；不用就關掉。讀經念完自動打卡接下一章。音檔線上串流，不佔手機空間。', '生命讀經', 9],
   ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面；李文集可加年份，如「李文集 1968」），點一本就加入書架；也可以直接貼目錄連結，或按「＋ 上傳 PDF」放自己手機裡的 PDF。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。不讀的書往左滑就能刪除。', '書報', 11],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
-  ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上用說的記一則美地（不想說就再點麥克風關掉，改打字）。按住可以拖到旁邊。Android 長按桌面圖示也有「記美地」，可以拖到桌面變成捷徑。', '美地', 6],
+  ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上記一則美地：按住麥克風說話，放開就停；也可以直接打字。按住球可以拖到旁邊。所有打字框的麥克風都一樣：按住說、放開停。', '美地', 18],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
-  ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。右邊的麥克風可以用講的。', '代禱'],
+  ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。按住右邊的麥克風說話，放開就停。', '代禱'],
   ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項（以下是示範內容）。', '代禱'],
   ['prayer', '.pc-ed', '編輯分類', '分類可以改名、刪除、新增。', '代禱'],
   ['prayer', '.pr-item.ok .pr-ht || .pr-item .pr-ht', '禱告一次按一下', '每為這項禱告一次就按一下愛心，數字是總次數；今天禱告過會變實心。按錯了長按減一次。', '代禱'],
@@ -3332,7 +3332,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 17;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 18;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -3468,11 +3468,10 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   if (!SR) return;
   const MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const sel = 'textarea, input[type=text]:not([inputmode=numeric]):not([data-nomic])';
-  // Android Chrome 連續模式會把同一句送兩次，所以改成一次只聽一句、聽完自動再開
-  let rec = null, field = null, btn = null, on = false, last = '', lastT = 0;
-  function stop() { on = false; if (rec) { try { rec.abort(); } catch (e) {} } if (btn) { btn.classList.remove('on'); btn.dataset.tip = ''; } rec = null; field = null; btn = null; }
+  // 按住麥克風說話，放開就結束。Android Chrome 連續模式會把同一句送兩次，所以一次聽一句、按著沒放就自動再聽
+  let sess = null, last = '', lastT = 0;
   function put(el, text) {
-    text = text.trim(); if (!text) return;
+    text = text.trim(); if (!text || !document.contains(el)) return;
     if (text === last && Date.now() - lastT < 4000) return;   // 保險：同一句不重複打
     last = text; lastT = Date.now();
     const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a;
@@ -3483,33 +3482,39 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
     const p = a + text.length; try { el.setSelectionRange(p, p); } catch (e) {}
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  function listen() {
-    const r = new SR(); rec = r;
+  function done(s) { s.b.classList.remove('on'); s.b.dataset.tip = ''; if (sess === s) sess = null; }
+  function listen(s) {
+    const r = new SR(); s.r = r;
     r.lang = 'zh-TW'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
     let got = false;
     r.onresult = ev => {
-      if (r !== rec) return;
       const res = ev.results[ev.results.length - 1];
-      if (res.isFinal) { if (!got) { got = true; put(field, res[0].transcript); } btn.dataset.tip = ''; }
-      else btn.dataset.tip = res[0].transcript;
+      if (res.isFinal) { if (!got) { got = true; put(s.el, res[0].transcript); } s.b.dataset.tip = ''; }
+      else s.b.dataset.tip = res[0].transcript;
     };
-    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('請允許使用麥克風'); stop(); } };
-    r.onend = () => { if (r !== rec) return; if (on && field && document.contains(field)) { try { listen(); } catch (e) { stop(); } } else stop(); };
+    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('請允許使用麥克風'); s.hold = false; } };
+    // 還按著：再聽下一句（隔一下再開，避免手機上一直重開卡住）；放開了：結束
+    r.onend = () => { if (s.hold && sess === s && document.contains(s.el)) setTimeout(() => { if (s.hold && sess === s) { try { listen(s); } catch (e) { done(s); } } else done(s); }, 120); else done(s); };
     r.start();
   }
-  function start(el, b) {
-    if (on) { const same = field === el; stop(); if (same) return; }
-    on = true; field = el; btn = b; b.classList.add('on');
-    try { listen(); } catch (e) { stop(); }
+  function begin(el, b) {
+    if (sess) release();
+    const s = sess = { el, b, hold: true }; b.classList.add('on');
+    try { listen(s); } catch (e) { done(s); }
   }
+  // 放開：讓這句說完的話送出來（stop 不是 abort），不再重開
+  function release() { const s = sess; if (!s || !s.hold) return; s.hold = false; s.b.classList.remove('on'); try { s.r.stop(); } catch (e) { done(s); } setTimeout(() => { if (sess === s) { try { s.r.abort(); } catch (e) {} done(s); } }, 4000); }
+  window.micRelease = release;
   function add() {
     document.querySelectorAll(sel).forEach(el => {
       if (el.dataset.mic || el.disabled || el.readOnly) return;
       el.dataset.mic = 1;
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'mic' + (el.tagName === 'INPUT' ? ' in' : ''); b.innerHTML = MIC; b.setAttribute('aria-label', '語音輸入');
-      b.addEventListener('pointerdown', e => e.preventDefault());   // 不讓打字框失去焦點
-      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); start(el, b); });
+      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (x) {} begin(el, b); });   // 按住開始（不讓打字框失去焦點）
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => b.addEventListener(t, () => release()));
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+      b.addEventListener('contextmenu', e => e.preventDefault());
       // 包一層，麥克風固定在框的右下角；外距、flex 交給外層
       const cs = getComputedStyle(el), w = document.createElement('div');
       w.className = 'mic-wrap';
@@ -3521,7 +3526,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   let q = 0;
   new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; add(); }); }).observe(document.body, { childList: true, subtree: true });
   add();
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 })();
 
 /* ---------- 提醒推播 ---------- */
@@ -4261,7 +4266,7 @@ view.addEventListener('click', ev => {
 })();
 function landQuick(voice) {
   let d = document.getElementById('landDlg');
-  if (!d) { d = document.createElement('dialog'); d.id = 'landDlg'; document.body.append(d); d.addEventListener('click', e => { if (e.target === d) d.close(); }); d.addEventListener('close', () => { const m = d.querySelector('.mic.on'); if (m) m.click(); }); }
+  if (!d) { d = document.createElement('dialog'); d.id = 'landDlg'; document.body.append(d); d.addEventListener('click', e => { if (e.target === d) d.close(); }); d.addEventListener('close', () => { if (window.micRelease) micRelease(); }); }
   const list = db.land.filter(e => e.date === today()).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   d.innerHTML = `<h3 class="ld-h">${SVG.land}美地</h3>
     ${list.length ? `<div class="ld-list">${list.slice(-3).map(e => `<div class="td-land-i"><span class="tl-t">${hhmm(e.time)}</span><span class="tl-w">${esc(e.word)}</span></div>`).join('')}</div>` : ''}
@@ -4277,7 +4282,6 @@ function landQuick(voice) {
   d.showModal();
   // 一打開就開始語音輸入（麥克風按鈕是另外掛上去的，等它出現再按）；不支援語音的手機就只是游標放進框
   const ta = d.querySelector('textarea'); ta.focus();
-  if (voice) { let n = 0; const t = setInterval(() => { const m = d.querySelector('.mic'); if (m || ++n > 20) { clearInterval(t); if (m && d.open) m.click(); } }, 30); }
 }
 // 從桌面捷徑「記美地」打開：直接跳出記美地的框
 { const q = new URLSearchParams(location.search);
