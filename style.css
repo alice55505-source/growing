@@ -227,8 +227,6 @@ dialog.sheet[open]{animation:up .28s ease}
 .pen-alpha{display:flex;align-items:center;gap:6px;margin-top:10px}
 .pen-alpha button{border:0;background:none;font-family:var(--sans);font-size:13px;color:var(--muted);padding:3px 8px;border-radius:99px;cursor:pointer}
 .pen-alpha button.on{background:var(--primary-soft);color:var(--primary)}
-.hl-mode .para{cursor:pointer;transition:transform .1s}
-.hl-mode .para:active{transform:scale(.99)}
 .ghost-link{display:block;width:max-content;margin:20px auto 0;text-decoration:none}
 
 /* 簿本劃記 */
@@ -909,3 +907,6 @@ dialog.guide{width:min(92vw,380px)}
 .sel-bar.put button.pt:active{background:#eef3f8}
 .sel-bar.put .pt-n{display:inline-block;min-width:1.4em;color:var(--primary);font-weight:600}
 .sel-bar.put button.pt-del{color:var(--muted);font-size:12px;border-top:1px solid var(--line,#e3e8ef);border-radius:0 0 8px 8px;margin-top:2px}
+
+/* 手指碰到段落時不要閃一下（Android 點擊底色） */
+html,dialog,.para,.bk-p{-webkit-tap-highlight-color:transparent}
