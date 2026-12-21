@@ -199,18 +199,18 @@ async function nBurden(weekPage) {
     .map(v => nTxt(v).trim()).filter(t => t && !/^(负担应用|負擔應用)[：:]?$/.test(t));
 }
 async function notionBurden(ctx, series, w) {
-  const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
+  const list = await cached(ctx, 'n-series4', 600, nSeries);
   if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';
   const s = list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0];
   if (!s || !s.wk[w]) return [];
   const cache = caches.default, req = new Request('https://cache.local/' + encodeURIComponent('n-bd1:' + s.wk[w]));
   const hit = await cache.match(req); if (hit) return hit.json();
   const out = await nBurden(s.wk[w]);
-  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${out.length ? 3 * 3600 : 600}` } })));
+  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${out.length ? 1800 : 600}` } })));
   return out;
 }
 async function notionDigest(ctx, series, w) {
-  const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
+  const list = await cached(ctx, 'n-series4', 600, nSeries);
   if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';
   const s = list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0];
   if (!s || !s.wk[w]) return [];
@@ -218,7 +218,7 @@ async function notionDigest(ctx, series, w) {
   const cache = caches.default, req = new Request('https://cache.local/' + encodeURIComponent('n-dig2:' + s.wk[w]));
   const hit = await cache.match(req); if (hit) return hit.json();
   const items = await nDigest(s.wk[w]);
-  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(items), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${items.length ? 3 * 3600 : 600}` } })));
+  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(items), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${items.length ? 1800 : 600}` } })));
   return items;
 }
 // 每天的主題與要點：屏東召會部落格「晨興聖言指引」。每天那行的「朗讀」連到 notion 那天的頁面 → 用它對到系列、週、天
@@ -241,34 +241,34 @@ function ptcDays(html) {
   return out;
 }
 async function notionPts(ctx, series, w) {
-  const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
+  const list = await cached(ctx, 'n-series4', 600, nSeries);
   if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';
   const s = list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0];
   if (!s || !s.wk[w]) return {};
-  const days = await cached(ctx, 'n-days:' + s.wk[w], 3 * 3600, () => nDays(s.wk[w]));
+  const days = await cached(ctx, 'n-days2:' + s.wk[w], 600, () => nDays(s.wk[w]));
   const cache = caches.default, req = new Request('https://cache.local/' + encodeURIComponent('ptc-pts2:' + s.wk[w]));
   const hit = await cache.match(req); if (hit) return hit.json();
   const j = await (await fetch(PTC, { headers: UA })).json(), all = {};
   for (const e of (j.feed || {}).entry || []) Object.assign(all, ptcDays(((e.content || {}).$t) || ''));
   const out = {};
   for (const [d, id] of Object.entries(days)) { const x = all[id.replace(/-/g, '')]; if (x && (x.t || x.q)) out[d] = x; }
-  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${Object.keys(out).length ? 3 * 3600 : 600}` } })));
+  ctx.waitUntil(cache.put(req, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${Object.keys(out).length ? 1800 : 600}` } })));
   return out;
 }
 async function notionMR(ctx, series, w, d) {
-  const list = await cached(ctx, 'n-series3', 3 * 3600, nSeries);
+  const list = await cached(ctx, 'n-series4', 600, nSeries);
   if (!list.length) throw new Error('備用來源沒有資料');
   if (!series) series = ((await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => [])) || [])[0] || '';   // 沒指定 → podcast 最新的系列
   const s = series ? list.map(x => [x, nSim(series, x.key)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.5).map(x => x[0])[0] : list[list.length - 1];
   if (!s) return null;
   const wk = s.wk;
   if (!wk[w]) return { series: s.name, simp: 1, miss: true };
-  const days = await cached(ctx, 'n-days:' + wk[w], 3 * 3600, () => nDays(wk[w]));
+  const days = await cached(ctx, 'n-days2:' + wk[w], 600, () => nDays(wk[w]));
   if (!d) {   // 綱目（主日）：把週一到週六每天的綱目接起來，篇題、讀經只留一次
     const ol0 = [], top = [];
     for (let k = 1; k <= 6; k++) {
       if (!days[k]) continue;
-      const x = await cached(ctx, 'n-day2:' + days[k], 86400, () => nDay(days[k]));
+      const x = await cached(ctx, 'n-day3:' + days[k], 3600, () => nDay(days[k]));
       const items = (x.outline || []).filter(o => { if (/^第.{1,3}篇|^读经[：:]|^讀經[：:]/.test(o.p)) { if (k === Object.keys(days).map(Number).sort((a, b) => a - b)[0]) top.push(o); return false; } return true; });
       ol0.push({ d: k, items });
     }
@@ -276,7 +276,7 @@ async function notionMR(ctx, series, w, d) {
     return { series: series || s.name, week: w, day: 0, wtitle: (s.wt || {})[w] || '', id: wk[w], title: `第${w}篇`, url: `${NH}/${wk[w].replace(/-/g, '')}`, zh: [], top, en: [], ol0, simp: 1 };
   }
   if (!days[d]) return { series: s.name, simp: 1, miss: true };
-  return { series: series || s.name, week: w, day: d, wtitle: (s.wt || {})[w] || '', ...(await cached(ctx, 'n-day2:' + days[d], 86400, () => nDay(days[d]))) };
+  return { series: series || s.name, week: w, day: d, wtitle: (s.wt || {})[w] || '', ...(await cached(ctx, 'n-day3:' + days[d], 3600, () => nDay(days[d]))) };
 }
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -293,7 +293,7 @@ export async function onRequestGet(ctx) {
       const fs = await cached(ctx, 'feed-series', 3600, feedSeries).catch(() => []);
       if (fs.length) {
         // 每個系列有幾週（notion 的篇數），前端用來在讀完一本時接到下一本
-        const ns = await cached(ctx, 'n-series3', 3 * 3600, nSeries).catch(() => []), weeks = {};
+        const ns = await cached(ctx, 'n-series4', 600, nSeries).catch(() => []), weeks = {};
         for (const f of fs.slice(0, 4)) { const m = ns.map(x => [x, nSim(f, x.key)]).sort((a, b) => b[1] - a[1])[0]; if (m && m[1] >= 0.5) weeks[f] = Math.max(...Object.keys(m[0].wk).map(Number)); }
         return json({ series: fs.slice(0, 4), weeks, now: await cached(ctx, 'feed-now', 3600, feedNow).catch(() => null) });
       }
@@ -307,7 +307,7 @@ export async function onRequestGet(ctx) {
         return set;
       });
       if (names.length) return json({ series: names });
-      const ns = await cached(ctx, 'n-series3', 3 * 3600, nSeries);   // udn 抓不到 → notion 的特會（簡體，前端轉繁體）
+      const ns = await cached(ctx, 'n-series4', 600, nSeries);   // udn 抓不到 → notion 的特會（簡體，前端轉繁體）
       return json({ series: ns.map(x => x.name).reverse(), simp: 1 });
     }
     const series = (q.get('series') || '').trim();
