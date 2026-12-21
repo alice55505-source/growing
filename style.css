@@ -964,3 +964,6 @@ textarea.has-mic{min-height:70px}
 .qr-v{position:relative;width:100%;aspect-ratio:1;background:#000;border-radius:12px;overflow:hidden;margin:8px 0}
 .qr-v video{width:100%;height:100%;object-fit:cover}
 .qr-v i{position:absolute;inset:18%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.bv-ol{color:var(--primary);font-weight:600;font-size:.92em;margin:10px 0 4px;line-height:1.5}
+.bv-ol+.bv-ol{margin-top:2px}
+.bv-l2{padding-left:1em}.bv-l3{padding-left:2em}.bv-l4{padding-left:3em}.bv-l5{padding-left:4em}

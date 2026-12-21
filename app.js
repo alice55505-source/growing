@@ -1073,7 +1073,7 @@ function openText(kind, arg) {
   const dlg = document.getElementById('textSheet');
   dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">載入中…</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"></div>`;
   dlg.showModal();
-  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}`, `bv2-${arg}`) : kind === 'gd' ? gdGet(arg) : getLS(arg.b, arg.m))
+  (kind === 'bible' ? getJSON(`api/bible?b=${bookNo(CHAPTERS[arg][0])}&c=${CHAPTERS[arg][1]}&v=3`, `bv3-${arg}`) : kind === 'gd' ? gdGet(arg) : getLS(arg.b, arg.m))
     .then(d => {
       if (kind === 'ls' && (d.b !== db.ls.b || d.m !== db.ls.m) && db.ls.b === arg.b && db.ls.m === arg.m) { db.ls.b = d.b; db.ls.m = d.m; save(); }   // 跨到下一卷
       ts.data = d; renderText();
@@ -1085,7 +1085,7 @@ function openText(kind, arg) {
 async function gdGet({ k, i }) {
   await gdLoad(k); const T = gdTocs[k]; if (!T) throw new Error('指引目錄讀取失敗');
   const x = T[i]; if (!x) throw new Error('沒有這一天');
-  const [pg, ...chs] = await Promise.all([getJSON(`api/gd?p=${x.p}${k === 'ot' ? '&b=ot' : ''}&v=3`, `gd3-${k}-${x.p}`), ...x.rg.map(r => getJSON(`api/bible?b=${bookNo(CHAPTERS[r.c][0])}&c=${CHAPTERS[r.c][1]}`, `bv2-${r.c}`))]);
+  const [pg, ...chs] = await Promise.all([getJSON(`api/gd?p=${x.p}${k === 'ot' ? '&b=ot' : ''}&v=3`, `gd3-${k}-${x.p}`), ...x.rg.map(r => getJSON(`api/bible?b=${bookNo(CHAPTERS[r.c][0])}&c=${CHAPTERS[r.c][1]}&v=3`, `bv3-${r.c}`))]);
   // 簡轉繁：把所有字串收起來一次轉
   const S = []; pg.secs.forEach(s => { S.push(s.h); s.items.forEach(it => it.forEach(p => typeof p === 'string' ? S.push(p) : S.push(p.r, p.c))); (s.qa || []).forEach(q => S.push(q.q, q.a)); });
   const TT = await toTrad(S); let n = 0;
@@ -1108,6 +1108,8 @@ function gdItem(it, key, n) {   // 填空：底線換成輸入格；經節／註
 // 展開的經節／註解：內容也能劃記（重畫後保持展開）
 const favRef = v => `${BK_SHORT[bookNo(CHAPTERS[v.ch][0]) - 1]}${CHAPTERS[v.ch][1]}:${v.v}`;
 // 這一章（這一天）的註解（n）或串珠（x），照順序
+// 經文綱目（插在那節前面）
+const bvOl = v => (v.o || []).map(o => `<div class="bv-ol bv-l${Math.min(o.l || 1, 5)}">${esc(o.t)}</div>`).join('');
 const noteSeq = t => ts.data.verses.flatMap((v, vi) => (v.p || []).map((x, xi) => x && typeof x === 'object' && (t === 'n' ? x.n : x.x) ? { vi, xi } : null).filter(Boolean));
 function nbGo(id, d) {
   const N = ts.nbOpen || {}, o = N[id]; if (!o || o.t !== 'note') return;
@@ -1128,7 +1130,7 @@ function favShow(L) {
   box.querySelectorAll('.gd-fv').forEach(el => { const s = el.querySelector('span'); if (s.textContent !== '…') return;
     const m = el.dataset.r.match(/^(\D+?)(\d+):(\d+)$/), bi = m && BK_ID[m[1]];
     if (!bi) { el.remove(); return; }
-    getJSON(`api/bible?b=${bi}&c=${m[2]}`, `bv2-${CHAPTERS.findIndex(([n, c]) => n === BOOKS[bi - 1][0] && c === +m[2])}`).then(d => { const v = d.verses.find(v => v.v === +m[3]); if (v) s.textContent = vText(v); else el.remove(); }).catch(() => el.remove());
+    getJSON(`api/bible?b=${bi}&c=${m[2]}&v=3`, `bv3-${CHAPTERS.findIndex(([n, c]) => n === BOOKS[bi - 1][0] && c === +m[2])}`).then(d => { const v = d.verses.find(v => v.v === +m[3]); if (v) s.textContent = vText(v); else el.remove(); }).catch(() => el.remove());
   });
 }
 function nbFill(id) {
@@ -1194,7 +1196,7 @@ function renderText() {
     title = d.name; sub = `${d.k === 'ot' ? '舊約讀經指引' : '新約讀經指引'}・${d.r}`;
     const key = `${gdWho()}|${d.k === 'ot' ? 'o' : ''}${d.p}`, n = { i: 0 }, A = (db.gdAns || {})[key] || {};
     const favL = ['f0', 'f1', 'f2'].map(j => A[j]).filter(Boolean).join('、').split(/[、，,\s]+/).filter(Boolean), favHas = r => favL.includes(r);
-    const verses = `<h4 class="bk-h">讀經　${esc(d.r)}</h4><div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `${v.head ? `<div class="gd-ch">${esc(v.head)}</div>` : ''}<p data-pid="v${vi}"><sup class="vn gd-vn ${favHas(favRef(v)) ? 'on' : ''}" data-ts="fav" data-v="${vi}">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
+    const verses = `<h4 class="bk-h">讀經　${esc(d.r)}</h4><div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `${v.head ? `<div class="gd-ch">${esc(v.head)}</div>` : ''}${bvOl(v)}<p data-pid="v${vi}"><sup class="vn gd-vn ${favHas(favRef(v)) ? 'on' : ''}" data-ts="fav" data-v="${vi}">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
       if (typeof x === 'string') { const h = hlText(x, L, 'v' + vi, base); base += x.length; return h; }
       return `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`; }).join('')}</span></p><div class="note-box" id="nb-${vi}" hidden></div>`; }).join('')}</div>`;
     // 順序：禱讀 → 經文 → 填空（問答）→ 參讀（小字）→ 禱告 → 結語
@@ -1217,7 +1219,7 @@ function renderText() {
     done = (BP()[gdF(d.k)] || 0) > d.i;
   } else if (ts.kind === 'bible') {
     title = chName(ts.arg); sub = '聖經恢復本';
-    body = `<div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
+    body = `<div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `${bvOl(v)}<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
       if (typeof x === 'string') { const h = hlText(x, L, 'v' + vi, base); base += x.length; return h; }
       return `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`; }).join('')}</span></p><div class="note-box" id="nb-${vi}" hidden></div>`; }).join('')}</div>`;
     done = BP().read.includes(ts.arg);

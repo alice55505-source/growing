@@ -6,18 +6,25 @@ export async function onRequestGet(ctx) {
   const b = parseInt(q.get('b')), c = parseInt(q.get('c'));
   if (!(b >= 1 && b <= 66 && c >= 1 && c <= 150)) return json({ error: '參數錯誤' }, 400);
   const cache = caches.default;
-  const key = new Request(`https://cache.local/bible2/${b}/${c}`);
+  const key = new Request(`https://cache.local/bible3/${b}/${c}`);
   const hit = await cache.match(key);
   if (hit) return hit;
   try {
     const base = 'https://recoveryversion.com.tw/api/';
     const q = `VERSION=1&chapter_code=${b}&section_code=${c}`;
     const get = u => fetch(base + u, { headers: { 'User-Agent': 'Mozilla/5.0' } }).then(r => r.json());
-    const [rows, notes, refs] = await Promise.all([
+    const [rows, notes, refs, outl] = await Promise.all([
       get(`getVerses?${q}&output[]=content&output[]=unit_code&output[]=segment_code&ORDER=id`),
       get(`getFootnotes?${q}`).catch(() => []),
       get(`getFoots?${q}`).catch(() => []),
+      get(`getOutlines?VERSION=1&chapter_code=${b}&section_code=${c}`).catch(() => []),
     ]);
+    // 綱目：整卷書的，挑這一章的，插在開始的那節前面
+    const ol = {};
+    for (const o of Array.isArray(outl) ? outl.sort((x, y) => x.volume_order - y.volume_order) : []) {
+      if (o.related_chapters !== c) continue;
+      (ol[o.related_number] = ol[o.related_number] || []).push({ l: o.level, t: String(o.outline_content || '').trim() });
+    }
     // 註解(n)、串珠(x) 的位置：loc 為詞的起始字（從 1 起算）
     const marks = {};
     const add = (r, loc, m) => { const k = `${r.segment_code}-${r.unit_code}`; (marks[k] = marks[k] || []).push({ at: Math.max(0, loc - 1), ...m }); };
@@ -39,6 +46,7 @@ export async function onRequestGet(ctx) {
       if (last && last.v === v) last.p.push(...parts); else verses.push({ v, p: parts });
     }
     if (!verses.length) return json({ error: '找不到經文' }, 404);
+    for (const v of verses) if (ol[v.v]) v.o = ol[v.v];
     const res = json({ b, c, verses });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;
