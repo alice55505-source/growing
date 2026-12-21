@@ -924,3 +924,9 @@ html,dialog,.para,.bk-p{-webkit-tap-highlight-color:transparent}
 .gd-in:focus{outline:none;background:#fff;box-shadow:0 0 0 2px var(--primary-soft)}
 .gd-r{border:0;background:none;padding:0 2px;font:inherit;font-size:.9em;color:var(--primary);text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
 .gd-ch{font-size:13px;letter-spacing:.15em;color:var(--muted);margin:14px 0 4px}
+.gd-ref{margin:10px 4px 4px;line-height:1.8}
+.gd-ref .gd-r{font-size:1em}
+.gd-q{background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:10px 0}
+.gd-qt{font-size:16px;line-height:1.9;color:#2c3a48}
+.gd-q textarea{width:100%;box-sizing:border-box}
+.gd-hint{margin-top:4px}

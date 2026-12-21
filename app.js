@@ -663,21 +663,23 @@ function gdRange(r) {
   const out = []; for (let i = i1; i <= i2; i++) out.push({ c: i, a: i === i1 ? v1 : 1, z: i === i2 ? v2 : 0 });
   return out;
 }
-var gdToc = null, gdTocP = null;   // [{p, t, wk, d, r, rg}]
-function gdLoad() {
-  if (gdToc || gdTocP) return gdTocP;
-  return gdTocP = getJSON('api/gd?toc=1', 'gdtoc1').then(async j => {
+var gdTocs = {}, gdTocP = {};   // nt：新約讀經指引（進階版）；ot：舊約讀經指引 → [{p, t, wk, d, r, rg}]
+const GD_NAME = { nt: '新約指引', ot: '舊約指引' };
+function gdLoad(k) {
+  if (gdTocs[k] || gdTocP[k]) return gdTocP[k];
+  return gdTocP[k] = getJSON(`api/gd?toc=1${k === 'ot' ? '&b=ot' : ''}`, 'gdtoc2-' + k).then(async j => {
     const tt = await toTrad(j.days.map(x => x.t)); let wk = 0;
-    gdToc = j.days.map((x, i) => { const t = tt[i], [d, r] = t.split('：'); if (d === '第一天' || !wk) wk++; return { p: x.p, t, wk, d, r, rg: gdRange(r) }; });
+    gdTocs[k] = j.days.map((x, i) => { const t = tt[i], [d, r] = t.split('：'); if (d === '第一天' || !wk) wk++; return { p: x.p, t, wk, d, r, rg: gdRange(r) }; });
     if (current === 'today') { keepScroll = true; render(); }
-  }).catch(() => { gdTocP = null; });
+  }).catch(() => { gdTocP[k] = null; });
 }
 const gdName = x => `第${zhNum(x.wk)}週・${x.d}`;
-// 還沒設過指引進度：從新約讀到的那章開始
-function gdPos() {
-  const P = BP(); if (P.gd != null) return P.gd;
-  const nx = trackDay('nt').next, i = gdToc.findIndex(x => x.rg.length && x.rg[x.rg.length - 1].c >= nx);
-  return P.gd = Math.max(0, i);
+const gdF = k => k === 'ot' ? 'gdo' : 'gd';   // 進度存在 BP().gd／BP().gdo
+// 還沒設過指引進度：從讀到的那章開始
+function gdPos(k) {
+  const P = BP(), f = gdF(k); if (P[f] != null) return P[f];
+  const T = gdTocs[k], nx = trackDay(k).next, i = T.findIndex(x => x.rg.length && x.rg[x.rg.length - 1].c >= nx);
+  return P[f] = Math.max(0, i);
 }
 // 今天勾讀完的章
 function bpToday() { const d = BP().td; return d && d.d === today() ? d.c : []; }
@@ -692,7 +694,7 @@ function bibleCard() {
   const lm = db.bpMode === 'lamb', L = curLamb();
   const ts = lm && !L ? [] : TRACKS.map(([k]) => trackDay(k));
   const done = bpToday().length;
-  const gd = BP().way === 'gd' && !(lm && !L); if (gd && !gdToc) gdLoad();
+  const gd = BP().way === 'gd' && !(lm && !L); if (gd) ['nt', 'ot'].forEach(k => gdTocs[k] || gdLoad(k));
   const way = lm && !L ? '' : `<div class="seg bp-way"><button data-act="bp-way" data-v="ch" class="${gd ? '' : 'on'}">章節</button><button data-act="bp-way" data-v="gd" class="${gd ? 'on' : ''}">指引</button></div>`;
   const who = `<div class="seg-row bp-segs"><div class="seg bp-who"><button data-act="bp-mode" data-v="self" class="${lm ? '' : 'on'}">自己進度</button><button data-act="bp-mode" data-v="lamb" class="${lm ? 'on' : ''}">陪小羊</button></div>${way}</div>`
     + (lm ? `<div class="bp-lambs">${lambs().map(x => `<button class="chip ${L && x.id === L.id ? '' : 'ghost'}" data-act="bp-lamb" data-v="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="lamb-add">＋ 新增小羊</button></div>` : '');
@@ -705,8 +707,8 @@ function bibleCard() {
     </div>
     ${who}
     ${lm && !L ? '<p class="muted small bp-empty">按「＋ 新增小羊」，取個名字，就能記他讀到哪裡。</p>' : `<div class="bp-stats">
-      ${ts.map(t => { if (gd && t.k === 'nt') { if (!gdToc) return `<div class="bp-go"><div class="muted small">指引載入中…</div></div>`; const gi = gdPos(), x = gdToc[Math.min(gi, gdToc.length - 1)], fin = gi >= gdToc.length, pct = gi / gdToc.length; return `
-      <button class="bp-go" ${fin ? 'data-act="gd-reset"' : `data-act="gd-open" data-v="${gi}"`}>${ring(pct, Math.floor(pct * 100) + '%', 'dark')}<div><div class="bp-t">新約指引${fin ? '' : ' ›'}</div><div class="muted small">${fin ? '讀完一遍・點這裡再讀一遍' : gdName(x)}</div><div class="muted small">${fin ? '' : esc(x.r)}</div></div></button>`; }
+      ${ts.map(t => { if (gd) { const T = gdTocs[t.k]; if (!T) return `<div class="bp-go"><div class="muted small">指引載入中…</div></div>`; const gi = gdPos(t.k), x = T[Math.min(gi, T.length - 1)], fin = gi >= T.length, pct = gi / T.length; return `
+      <button class="bp-go" data-k="${t.k}" ${fin ? 'data-act="gd-reset"' : `data-act="gd-open" data-v="${gi}"`}>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${GD_NAME[t.k]}${fin ? '' : ' ›'}</div><div class="muted small">${fin ? '讀完一遍・點這裡再讀一遍' : gdName(x)}</div><div class="muted small">${fin ? '' : esc(x.r)}</div></div></button>`; }
       const n = BP().read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
       <button class="bp-go" ${t.finished ? `data-act="bp-reset" data-key="${t.k}"` : `data-act="ch-open" data-v="${t.next}"`}>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}${t.finished ? '' : ' ›'}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍・點這裡再讀一遍' : `下一章 ${BK_SHORT[bookNo(CHAPTERS[t.next][0]) - 1]} ${CHAPTERS[t.next][1]}`}</div></div></button>`; }).join('')}
     </div>
@@ -721,8 +723,8 @@ function bibleCard() {
         </div>
         <div class="btns"><button class="btn ghost danger-t" type="button" data-act="bp-reset" data-key="${t.k}">清除${t.name}進度</button><button class="btn ghost" type="submit">儲存${t.name}</button></div>
       </form>`; }).join('')}
-      ${gd && gdToc ? `<form id="gdForm"><label class="f">新約指引從哪一天開始</label><select name="gi">${gdToc.map((x, i) => `<option value="${i}" ${i === gdPos() ? 'selected' : ''}>${gdName(x)}　${esc(x.r)}</option>`).join('')}</select>
-        <div class="btns"><button class="btn ghost" type="submit">儲存指引進度</button></div></form>` : ''}
+      ${gd ? ['ot', 'nt'].filter(k => gdTocs[k]).map(k => `<form id="gdForm" data-k="${k}"><label class="f">${GD_NAME[k]}從哪一天開始</label><select name="gi">${gdTocs[k].map((x, i) => `<option value="${i}" ${i === gdPos(k) ? 'selected' : ''}>${gdName(x)}　${esc(x.r)}</option>`).join('')}</select>
+        <div class="btns"><button class="btn ghost" type="submit">儲存${GD_NAME[k]}進度</button></div></form>`).join('') : ''}
       <p class="muted small">之後從${L ? '讀到' : '你讀到'}的地方自動接下去，沒讀完的隔天會留著。</p>
       ${L ? `<form id="lambForm"><label class="f">小羊名字</label><div class="row"><div><input name="name" value="${esc(L.name)}" maxlength="20" required></div></div>
         <div class="btns"><button class="btn ghost danger-t" type="button" data-act="lamb-del">刪除${esc(L.name)}</button><button class="btn ghost" type="submit">改名</button></div></form>` : ''}
@@ -1021,21 +1023,21 @@ function openText(kind, arg) {
     })
     .catch(e => { dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`; });
 }
-async function gdGet(i) {
-  await gdLoad(); if (!gdToc) throw new Error('指引目錄讀取失敗');
-  const x = gdToc[i]; if (!x) throw new Error('沒有這一天');
-  const [pg, ...chs] = await Promise.all([getJSON(`api/gd?p=${x.p}`, `gd1-${x.p}`), ...x.rg.map(r => getJSON(`api/bible?b=${bookNo(CHAPTERS[r.c][0])}&c=${CHAPTERS[r.c][1]}`, `bv2-${r.c}`))]);
+async function gdGet({ k, i }) {
+  await gdLoad(k); const T = gdTocs[k]; if (!T) throw new Error('指引目錄讀取失敗');
+  const x = T[i]; if (!x) throw new Error('沒有這一天');
+  const [pg, ...chs] = await Promise.all([getJSON(`api/gd?p=${x.p}${k === 'ot' ? '&b=ot' : ''}`, `gd2-${k}-${x.p}`), ...x.rg.map(r => getJSON(`api/bible?b=${bookNo(CHAPTERS[r.c][0])}&c=${CHAPTERS[r.c][1]}`, `bv2-${r.c}`))]);
   // 簡轉繁：把所有字串收起來一次轉
-  const S = []; pg.secs.forEach(s => { S.push(s.h); s.items.forEach(it => it.forEach(p => typeof p === 'string' ? S.push(p) : S.push(p.r, p.c))); });
-  const T = await toTrad(S); let k = 0;
-  const secs = pg.secs.map(s => ({ h: T[k++], items: s.items.map(it => it.map(p => typeof p === 'string' ? T[k++] : { r: T[k++], c: T[k++] })) }));
+  const S = []; pg.secs.forEach(s => { S.push(s.h); s.items.forEach(it => it.forEach(p => typeof p === 'string' ? S.push(p) : S.push(p.r, p.c))); (s.qa || []).forEach(q => S.push(q.q, q.a)); });
+  const TT = await toTrad(S); let n = 0;
+  const secs = pg.secs.map(s => ({ h: TT[n++], items: s.items.map(it => it.map(p => typeof p === 'string' ? TT[n++] : { r: TT[n++], c: TT[n++] })), qa: (s.qa || []).map(() => ({ q: TT[n++], a: TT[n++] })) }));
   const verses = [], full = [];
   x.rg.forEach((r, j) => {
     const vs = chs[j].verses, last = vs.length ? vs[vs.length - 1].v : 0;
     vs.filter(v => v.v >= r.a && (!r.z || v.v <= r.z)).forEach((v, n) => verses.push({ ...v, ch: r.c, head: n === 0 && x.rg.length > 1 ? chName(r.c) : '' }));
     if (r.a === 1 && (!r.z || r.z >= last)) full.push(r.c);   // 整章讀到底才算讀完那章
   });
-  return { i, p: x.p, t: x.t, r: x.r, name: gdName(x), secs, verses, full };
+  return { k, i, p: x.p, t: x.t, r: x.r, name: gdName(x), secs, verses, full };
 }
 const gdWho = () => (curLamb() || {}).id || 'me';
 function gdItem(it, key, n) {   // 填空：底線換成輸入格；經節／註解變成可點的小標
@@ -1090,19 +1092,29 @@ function renderText() {
         </div>`;
     done = null;
   } else if (ts.kind === 'gd') {
-    title = d.name; sub = `新約讀經指引・${d.r}`;
-    const key = `${gdWho()}|${d.p}`, n = { i: 0 };
+    title = d.name; sub = `${d.k === 'ot' ? '舊約讀經指引' : '新約讀經指引'}・${d.r}`;
+    const key = `${gdWho()}|${d.k === 'ot' ? 'o' : ''}${d.p}`, n = { i: 0 }, A = (db.gdAns || {})[key] || {};
     const verses = `<h4 class="bk-h">讀經　${esc(d.r)}</h4><div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `${v.head ? `<div class="gd-ch">${esc(v.head)}</div>` : ''}<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
       if (typeof x === 'string') { const h = hlText(x, L, 'v' + vi, base); base += x.length; return h; }
       return `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`; }).join('')}</span></p><div class="note-box" id="nb-${vi}" hidden></div>`; }).join('')}</div>`;
-    let put = false;
-    body = d.secs.map((s, si) => {
-      const head = s.h.replace(/^结语|^結語/, '結語');
-      const its = s.items.map((it, ii) => { n.k = `${si}-${ii}`; return `<div class="para gd-p ${/填空/.test(s.h) ? 'gd-fill' : ''}">${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${si}-${ii}" hidden></div>`; }).join('');
-      const v = !put && /填空|真理|參讀|结语|結語/.test(s.h) ? (put = true, verses) : '';   // 經文放在禱讀之後、填空之前
-      return v + `<h4 class="${/^結語/.test(head) ? 'bk-h gd-end' : ''}">${esc(head.replace(/^結語[：:]?/, '結語　'))}</h4>${its}`;
-    }).join('') + (put ? '' : verses);
-    done = BP().gd > d.i;
+    // 順序：禱讀 → 經文 → 填空（問答）→ 參讀（小字）→ 禱告 → 結語
+    const G = { pr: [], fill: [], ref: [], pray: [], end: [] };
+    d.secs.forEach((s, si) => {
+      const h = s.h, grp = /禱讀|重點經節/.test(h) ? 'pr' : /^參讀/.test(h) ? 'ref' : /^禱告/.test(h) ? 'pray' : /^結語/.test(h) ? 'end' : 'fill';
+      const items = s.items.map((it, ii) => ({ it, ii }));
+      // 填空最後一段常是「參讀：…」：移到參讀
+      if (grp !== 'ref') items.filter(x => typeof x.it[0] === 'string' && /^參讀/.test(x.it[0])).forEach(x => { G.ref.push({ s, si, items: [x], h: '' }); items.splice(items.indexOf(x), 1); });
+      G[grp].push({ s, si, items, h });
+    });
+    const paras = (g, cls) => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="para gd-p ${cls}">${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('');
+    const fav = () => `<div class="para gd-p">${[0, 1, 2].map(j => (v => `<input class="gd-in" data-gk="${esc(key)}" data-gi="f${j}" value="${esc(v)}" style="width:${Math.max(5, [...v].length + 1)}em" placeholder="經節" autocomplete="off">`)(A['f' + j] || '')).join('、')}</div>`;
+    const qa = g => g.s.qa.map((q, j) => `<div class="gd-q"><div class="gd-qt">${j + 1}. ${esc(q.q)}</div><textarea class="gd-ta" data-gk="${esc(key)}" data-gi="q${j}" rows="2" placeholder="寫下你的回答…">${esc(A['q' + j] || '')}</textarea>${q.a ? `<div class="muted small gd-hint">提示：${esc(q.a)}</div>` : ''}</div>`).join('');
+    body = G.pr.map(g => `<h4>${esc(g.h.replace(/^重點經節/, '重點經節'))}</h4>${paras(g, '')}`).join('') + verses
+      + G.fill.map(g => `<h4>${esc(g.h)}</h4>${g.s.qa && g.s.qa.length ? qa(g) : /你喜歡/.test(g.h) && !g.items.length ? fav() : paras(g, 'gd-fill')}`).join('')
+      + G.ref.map(g => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="gd-ref muted small">${g.h ? esc(g.h) + '：' : ''}${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('')).join('')
+      + G.pray.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('')
+      + G.end.map(g => `<h4 class="bk-h gd-end">${esc(g.h.replace(/^結語[：:]?/, '結語　'))}</h4>${paras(g, '')}`).join('');
+    done = (BP()[gdF(d.k)] || 0) > d.i;
   } else if (ts.kind === 'bible') {
     title = chName(ts.arg); sub = '聖經恢復本';
     body = `<div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
@@ -1969,7 +1981,7 @@ function tsKey() {
   const d = ts && ts.data;
   if (!d) return '';
   if (ts.view === 'toc') return '';
-  return ts.kind === 'gs' ? (ts.arg.w ? `gs|${ts.arg.w}|${ts.arg.d}` : `co|${ts.arg.x.b}|${ts.arg.x.m}|${ts.arg.x.p}`) : ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'gd' ? `gd|${d.p}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : ts.kind === 'dg' ? `dg|${d.key}` : bookHlKey(ts.arg, ts.ci);
+  return ts.kind === 'gs' ? (ts.arg.w ? `gs|${ts.arg.w}|${ts.arg.d}` : `co|${ts.arg.x.b}|${ts.arg.x.m}|${ts.arg.x.p}`) : ts.kind === 'bible' ? `bible|${ts.arg}` : ts.kind === 'gd' ? `gd|${d.k === 'ot' ? 'o' : ''}${d.p}` : ts.kind === 'ls' ? `ls|${d.b}|${d.m}` : ts.kind === 'dg' ? `dg|${d.key}` : bookHlKey(ts.arg, ts.ci);
 }
 function hlCtx() {
   const R = document.getElementById('reader'), T = document.getElementById('textSheet');
@@ -2110,7 +2122,7 @@ function hlPut(c, ref, v) {
   toast(v === 'n' ? '已放進摸著' : '已放進問題' + (dlg.querySelectorAll('.mr-q .bk-ans').length > 1 ? +v + 1 : ''));
 }
 function gdDone(d) {
-  const P = BP(); P.gd = Math.max(P.gd || 0, d.i + 1);
+  const P = BP(), f = gdF(d.k); P[f] = Math.max(P[f] || 0, d.i + 1);
   d.full.forEach(c => { if (!P.read.includes(c)) readChapter(c, true); });
   if (!curLamb() && !todayEntry('bible')) db.bible.push({ id: uid(), date: today(), progress: `指引 ${d.r}`, word: '', auto: 1 });
   save(); toast(`${d.name} 讀完了`);
@@ -2772,7 +2784,7 @@ view.addEventListener('submit', ev => {
     db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), b, m }; coTot(b);
     save(); toast(`本週：${uwTitle(0)}`); keepScroll = true; return render();
   }
-  if (form.id === 'gdForm') { BP().gd = +f.gi || 0; save(); keepScroll = true; render(); toast('指引進度已更新'); return; }
+  if (form.id === 'gdForm') { BP()[gdF(form.dataset.k)] = +f.gi || 0; save(); keepScroll = true; render(); toast('指引進度已更新'); return; }
   if (form.id === 'lambForm') { const L = curLamb(), n = (f.name || '').trim().slice(0, 20); if (L && n) { L.name = n; save(); keepScroll = true; render(); toast('已改名'); } return; }
   if (form.id === 'bpForm2') {
     const bi = +f.book; const ch = Math.max(1, Math.min(BOOKS[bi][1], parseInt(f.ch) || 1));
@@ -3031,9 +3043,9 @@ view.addEventListener('click', ev => {
   }
   if (act === 'yr-prev' || act === 'yr-next') { yrYear = (yrYear || new Date().getFullYear()) + (act === 'yr-next' ? 1 : -1); keepScroll = true; return render(); }
   if (act === 'nb-hist') { nbHist = !nbHist; adding = null; editing = null; render(); return window.scrollTo(0, 0); }
-  if (act === 'bp-way') { BP().way = b.dataset.v === 'gd' ? 'gd' : ''; save(); keepScroll = true; if (BP().way) gdLoad(); return render(); }
-  if (act === 'gd-open') return openText('gd', +b.dataset.v);
-  if (act === 'gd-reset') { if (!confirm('新約指引從第一天重新開始？')) return; BP().gd = 0; save(); keepScroll = true; return render(); }
+  if (act === 'bp-way') { BP().way = b.dataset.v === 'gd' ? 'gd' : ''; save(); keepScroll = true; return render(); }
+  if (act === 'gd-open') return openText('gd', { k: b.dataset.k, i: +b.dataset.v });
+  if (act === 'gd-reset') { const k = b.dataset.k; if (!confirm(`${GD_NAME[k]}從第一天重新開始？`)) return; BP()[gdF(k)] = 0; save(); keepScroll = true; return render(); }
   if (act === 'bp-mode') { db.bpMode = b.dataset.v === 'lamb' ? 'lamb' : ''; save(); keepScroll = true; return render(); }
   if (act === 'bp-lamb') { db.bpLamb = b.dataset.v; save(); keepScroll = true; return render(); }
   if (act === 'lamb-add') {
@@ -4198,9 +4210,9 @@ addEventListener('resize', () => growAll(document));
 // 讀經指引的填空：打字就存，格子跟著字數變寬
 let gdT = 0;
 document.addEventListener('input', ev => {
-  const t = ev.target; if (!t.matches || !t.matches('.gd-in')) return;
+  const t = ev.target; if (!t.matches || !t.matches('.gd-in, .gd-ta')) return;
   const A = db.gdAns || (db.gdAns = {}), r = A[t.dataset.gk] || (A[t.dataset.gk] = {});
   if (t.value.trim()) r[t.dataset.gi] = t.value; else delete r[t.dataset.gi];
-  t.style.width = Math.max(4, [...t.value].length + 1) + 'em';
+  if (t.tagName === 'INPUT') t.style.width = Math.max(4, [...t.value].length + 1) + 'em';
   clearTimeout(gdT); gdT = setTimeout(save, 600);
 });
