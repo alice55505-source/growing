@@ -1027,11 +1027,11 @@ function openText(kind, arg) {
 async function gdGet({ k, i }) {
   await gdLoad(k); const T = gdTocs[k]; if (!T) throw new Error('指引目錄讀取失敗');
   const x = T[i]; if (!x) throw new Error('沒有這一天');
-  const [pg, ...chs] = await Promise.all([getJSON(`api/gd?p=${x.p}${k === 'ot' ? '&b=ot' : ''}`, `gd3-${k}-${x.p}`), ...x.rg.map(r => getJSON(`api/bible?b=${bookNo(CHAPTERS[r.c][0])}&c=${CHAPTERS[r.c][1]}`, `bv2-${r.c}`))]);
+  const [pg, ...chs] = await Promise.all([getJSON(`api/gd?p=${x.p}${k === 'ot' ? '&b=ot' : ''}&v=3`, `gd3-${k}-${x.p}`), ...x.rg.map(r => getJSON(`api/bible?b=${bookNo(CHAPTERS[r.c][0])}&c=${CHAPTERS[r.c][1]}`, `bv2-${r.c}`))]);
   // 簡轉繁：把所有字串收起來一次轉
   const S = []; pg.secs.forEach(s => { S.push(s.h); s.items.forEach(it => it.forEach(p => typeof p === 'string' ? S.push(p) : S.push(p.r, p.c))); (s.qa || []).forEach(q => S.push(q.q, q.a)); });
   const TT = await toTrad(S); let n = 0;
-  const secs = pg.secs.map(s => ({ h: TT[n++], items: s.items.map(it => it.map(p => typeof p === 'string' ? TT[n++] : { r: TT[n++], c: TT[n++] })), qa: (s.qa || []).map(() => ({ q: TT[n++], a: TT[n++] })) }));
+  const secs = pg.secs.map(s => ({ h: TT[n++], items: s.items.map(it => it.map(p => typeof p === 'string' ? TT[n++] : { r: TT[n++], c: TT[n++] })), qa: (s.qa || []).map(() => ({ q: TT[n++], a: TT[n++] })) })).map(s => ({ ...s, items: s.items.filter(it => !(it.length === 1 && typeof it[0] === 'string' && />>\s*$|^回首頁$/.test(it[0].trim()))) }));
   const verses = [], full = [];
   x.rg.forEach((r, j) => {
     const vs = chs[j].verses, last = vs.length ? vs[vs.length - 1].v : 0;
