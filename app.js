@@ -3260,8 +3260,20 @@ function showName() {
   document.title = n ? `${n}的屬靈打卡` : '屬靈打卡';
 }
 showName();
+function invLanding() {
+  let d = document.getElementById('invDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'invDlg'; document.body.appendChild(d); }
+  d.innerHTML = `<h3>小組邀請</h3>
+    <p><b>已經在用屬靈打卡？</b><br>關掉這頁，從手機桌面打開 App → 小組 → 「掃描加入」再掃一次，就會直接加入。</p>
+    <p class="muted small">（手機相機掃到的連結會開在瀏覽器，不是桌面的 App。）</p>
+    <div class="btns"><button class="btn" type="button" data-v="new">我是第一次用</button></div>`;
+  d.oncancel = e => e.preventDefault();
+  d.querySelector('[data-v=new]').onclick = () => { sessionStorage.setItem('invNew', '1'); d.close(); startFlow(); };
+  d.showModal();
+}
 function startFlow() {
-  if (!(db.name || '').trim()) document.getElementById('nameDlg').showModal();
+  if (!(db.name || '').trim() && localStorage.getItem(STORE + '-inv') && !sessionStorage.getItem('invNew') && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone) invLanding();
+  else if (!(db.name || '').trim()) document.getElementById('nameDlg').showModal();
   else if (!syncCfg() && !sessionStorage.getItem('pwLater')) showPwDlg();
   else if (syncCfg() && localStorage.getItem(STORE + '-inv')) grpInvite().finally(() => { if ((db.guided || 0) < 3) showGuide(); });
   else if ((db.guided || 0) < 3) showGuide();
@@ -3323,7 +3335,8 @@ const TOUR = [
   ['notebook:year', '[data-act=yr-share]', '分享', '寫好蒙恩見證，按這裡分享到 LINE 或其他 App。', '簿本'],
   ['group', 'nav button[data-tab=group]', '小組', '和朋友一起打卡、看彼此進度。小組不公開，只有被邀請的人看得到。', '小組', 2],
   ['group', '#grpEmpty [data-gs=new]', '建立小組', '建立小組，取名字、勾選組員看得到的項目。之後按「邀請」用 QR code 或連結邀人。', '小組', 2],
-  ['group', '#grpEmpty [data-gs=join]', '加入小組', '收到邀請連結點開就能加入；iPhone 從主畫面打開的話，在這裡貼上邀請碼。', '小組', 2],
+  ['group', '#grpEmpty [data-gs=join]', '加入小組', '收到邀請連結點開就能加入，也可以貼上邀請碼。', '小組', 2],
+  ['group', '#grpEmpty [data-gs=scan]', '掃描加入', '別人給你看小組 QR code 時，在 App 裡按這裡掃，直接加入、不用再輸入名字。（用手機相機掃會開到瀏覽器，不是這個 App。）', '小組', 19],
   ['group', '.gp-g .gp-sum', '收合小組', '每個小組可以收起來只剩名稱，點名稱展開；會記住你上次的開合。', '小組', 4],
   ['group', '.gp-head [data-g=inv]', '邀請', '當面掃 QR code，或把連結傳到 LINE 群組。預設只有房主能邀請。', '小組', 2],
   ['group', '.gp-opt', '分享到小組', '房主開放摸著、申言稿後，你自己勾了才會分享出去。代禱事項一律不分享。', '小組', 2],
@@ -3332,7 +3345,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 18;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 19;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -3961,14 +3974,59 @@ async function grpJoin(code) {
   if (!code) return;
   try {
     const p = await grpApi({ op: 'peek', code });
-    if (!confirm(`加入「${p.name}」小組？（目前 ${p.n} 人）\n\n小組會看到你的打卡狀態（依房主的設定）。劃記不會分享；摸著、代禱要你自己同意才會分享。`)) return;
     const d = await grpApi({ op: 'join', code, nick: db.name || '' });
     grpSel = d.gid; localStorage.setItem(STORE + '-gsel', grpSel); grpOpen[d.gid] = 1; localStorage.setItem(STORE + '-gopen', JSON.stringify(grpOpen));
     localStorage.removeItem(STORE + '-gst');
     await grpMine(); grpPush();
-    toast(d.already ? '你已經在這個小組裡' : '已加入小組');
+    toast(d.already ? `你已經在「${p.name}」裡` : `已加入「${p.name}」`);
     go('group');
   } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能加入小組'); }
+}
+// App 內掃描邀請 QR code（iPhone 掃了會開 Safari，不是主畫面的 App，所以在 App 裡掃）
+function loadJsQR() {
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'vendor/jsqr/jsQR.min.js'; sc.onload = () => ok(window.jsQR); sc.onerror = () => no(new Error('掃描器載入失敗')); document.head.appendChild(sc); });
+}
+async function grpScan() {
+  let d = document.getElementById('qrDlg');
+  if (!d) { d = document.createElement('dialog'); d.id = 'qrDlg'; d.className = 'qr-dlg'; document.body.appendChild(d); }
+  d.innerHTML = `<div class="ld-h"><h3>掃描邀請 QR code</h3><button class="x ld-x" type="button" data-x>✕</button></div>
+    <div class="qr-v"><video playsinline muted></video><i></i></div><p class="muted small qr-m">對準小組的邀請 QR code</p>`;
+  let st = null, on = true, cv = null;
+  const stop = () => { on = false; if (st) st.getTracks().forEach(t => t.stop()); if (d.open) d.close(); };
+  d.querySelector('[data-x]').onclick = stop; d.onclose = () => { on = false; if (st) st.getTracks().forEach(t => t.stop()); };
+  d.showModal();
+  const v = d.querySelector('video'), msg = d.querySelector('.qr-m');
+  try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
+  catch (e) { msg.textContent = '打不開相機：請在設定允許相機，或改用「輸入邀請碼」。'; return; }
+  if (!on) { st.getTracks().forEach(t => t.stop()); return; }
+  v.srcObject = st; await v.play().catch(() => {});
+  let det = null;
+  try { if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) {}
+  const J = det ? null : await loadJsQR().catch(() => null);
+  if (!det && !J) { msg.textContent = '這台手機不能掃描，請改用「輸入邀請碼」。'; return; }
+  const found = async txt => {
+    const m = String(txt).match(/[?&]g=([^&#\s]+)/) || (/^[\w-]{4,40}$/.test(txt) ? [0, txt] : null);
+    if (!m) { msg.textContent = '這不是小組邀請的 QR code'; return false; }
+    stop(); await grpJoin(m[1]); return true;
+  };
+  const tick = async () => {
+    if (!on) return;
+    if (v.readyState >= 2 && v.videoWidth) {
+      try {
+        if (det) { const r = await det.detect(v); if (r[0] && await found(r[0].rawValue)) return; }
+        else {
+          const w = Math.min(640, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
+          cv = cv || document.createElement('canvas'); cv.width = w; cv.height = h;
+          const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(v, 0, 0, w, h);
+          const r = J(c.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+          if (r && r.data && await found(r.data)) return;
+        }
+      } catch (e) {}
+    }
+    setTimeout(tick, 200);
+  };
+  tick();
 }
 // 每個小組一個顏色（照加入順序）
 // 顏色第一次看到這個小組時配好就記住（會同步），退出別組也不會變
@@ -4161,8 +4219,9 @@ function renderGrpSet(mode, box = document.getElementById('grpSet')) {
     return;
   }
   box.innerHTML = `${L.length && box.id !== 'grpSet' ? '' : L.length ? `<div class="gp-set-l">${L.map(g => `<span class="gp-set-g" style="--gc:${grpCol(g.gid)}">${esc(g.name)}${g.own ? '<small>房主</small>' : ''}</span>`).join('')}</div>` : '<p class="muted small">和朋友一起打卡、看彼此進度。小組不公開，只有拿到邀請的人能加入。</p>'}
-    <div class="gp-acts"><button class="chip" data-gs="new">建立小組</button><button class="chip ghost" data-gs="join">輸入邀請碼</button></div>`;
+    <div class="gp-acts"><button class="chip" data-gs="new">建立小組</button><button class="chip" data-gs="scan">掃描加入</button><button class="chip ghost" data-gs="join">輸入邀請碼</button></div>`;
   box.querySelector('[data-gs=new]').onclick = () => renderGrpSet('new', box);
+  box.querySelector('[data-gs=scan]').onclick = async () => { if (!syncCfg()) { alert('要先設定密碼（設定 → 同步）才能加入小組'); return; } const m = document.getElementById('menu'); if (m && m.open) m.close(); await grpScan(); renderGrpSet(undefined, box); };
   box.querySelector('[data-gs=join]').onclick = () => renderGrpSet('join', box);
 }
 if (syncCfg()) grpMine().then(grpPush);

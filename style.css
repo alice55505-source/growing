@@ -960,3 +960,7 @@ textarea.has-mic{min-height:70px}
 .x:not(.sm){width:44px;height:44px;font-size:20px;font-weight:600;color:#2c3a48;background:#f1f4f8;border:1px solid #d5dde7;box-shadow:0 2px 6px -2px rgba(44,58,72,.25);flex:none}
 .ld-h{display:flex;align-items:center;gap:6px}
 .ld-x{margin-left:auto}
+.qr-dlg{width:min(92vw,420px)}
+.qr-v{position:relative;width:100%;aspect-ratio:1;background:#000;border-radius:12px;overflow:hidden;margin:8px 0}
+.qr-v video{width:100%;height:100%;object-fit:cover}
+.qr-v i{position:absolute;inset:18%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
