@@ -2300,7 +2300,13 @@ function previewRange(r) {
   const D = drag && drag.D; if (!D) return;
   if (!L || L.parentNode !== D) { if (L) L.remove(); L = document.createElement('div'); L.id = 'penPv'; D.appendChild(L); }
   const o = D.getBoundingClientRect(), col = PEN_COLORS[pen.c] || PEN_COLORS[0];
-  L.innerHTML = [...r.getClientRects()].filter(q => q.width > 1 && q.height > 1).map(q => `<i style="left:${q.left - o.left}px;top:${q.top - o.top}px;width:${q.width}px;height:${q.height}px;background:${col}"></i>`).join('');
+  const M = [];   // 同一行的合成一塊，不會重疊變深
+  [...r.getClientRects()].filter(q => q.width > 1 && q.height > 1).forEach(q => {
+    const m = M.find(m => Math.abs(m.top + m.height / 2 - (q.top + q.height / 2)) < Math.min(m.height, q.height) / 2);
+    if (m) { const l = Math.min(m.left, q.left), rr = Math.max(m.left + m.width, q.right), t = Math.min(m.top, q.top), bb = Math.max(m.top + m.height, q.bottom); Object.assign(m, { left: l, width: rr - l, top: t, height: bb - t }); }
+    else M.push({ left: q.left, top: q.top, width: q.width, height: q.height });
+  });
+  L.innerHTML = M.map(q => `<i style="left:${q.left - o.left}px;top:${q.top - o.top}px;width:${q.width}px;height:${q.height}px;background:${col}"></i>`).join('');
 }
 // 手機用 touch 事件（橫向劃＝劃記，直向＝捲動）；電腦用滑鼠拖曳
 function dragStart(D, x, y, target) {
