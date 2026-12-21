@@ -1061,11 +1061,12 @@ function nbGo(id, d) {
 // 喜歡的經節：出處＋經文內容（今天範圍外的，去抓那一章）
 const vText = v => (v.p || [v.t]).filter(x => typeof x === 'string').join('');
 function favHtml(L) {
-  return L.map(r => { const v = ts.data.verses.find(v => favRef(v) === r); return `<div class="gd-fv" data-r="${esc(r)}"><b>${esc(r)}</b> <span>${v ? esc(vText(v)) : '…'}</span></div>`; }).join('');
+  if (!L.length) return '<div class="muted small gd-fv-empty">點上面經文的節數，就加進來</div>';
+  return L.map(r => { const v = ts.data.verses.find(v => favRef(v) === r); return `<div class="gd-fv" data-r="${esc(r)}"><b>${esc(r)}</b> <span>${v ? esc(vText(v)) : '…'}</span><button class="gd-fx" data-ts="favx" data-r="${esc(r)}" aria-label="移出">✕</button></div>`; }).join('');
 }
-function favShow() {
-  const box = document.querySelector('#textSheet .gd-favs'), ta = document.querySelector('#textSheet .gd-fav'); if (!box || !ta) return;
-  box.innerHTML = favHtml(ta.value.split(/[、，,\s]+/).filter(Boolean));
+function favShow(L) {
+  const box = document.querySelector('#textSheet .gd-favs'); if (!box) return;
+  if (L) box.innerHTML = favHtml(L);
   box.querySelectorAll('.gd-fv').forEach(el => { const s = el.querySelector('span'); if (s.textContent !== '…') return;
     const m = el.dataset.r.match(/^(\D+?)(\d+):(\d+)$/), bi = m && BK_ID[m[1]];
     if (!bi) { el.remove(); return; }
@@ -1148,7 +1149,7 @@ function renderText() {
       G[grp].push({ s, si, items, h });
     });
     const paras = (g, cls) => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="para gd-p ${cls}">${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('');
-    const fav = () => `<div class="gd-favs">${favHtml(favL)}</div><textarea class="gd-ta gd-fav" data-gk="${esc(key)}" data-gi="f0" rows="1" placeholder="點上面經文的節數就能加入，也可以打字">${esc(['f0', 'f1', 'f2'].map(j => A[j]).filter(Boolean).join('、'))}</textarea>`;
+    const fav = () => `<div class="gd-favs" data-gk="${esc(key)}">${favHtml(favL)}</div>`;
     const qa = g => g.s.qa.map((q, j) => `<div class="gd-q"><div class="gd-qt">${j + 1}. ${esc(q.q)}</div><textarea class="gd-ta" data-gk="${esc(key)}" data-gi="q${j}" rows="2" placeholder="寫下你的回答…">${esc(A['q' + j] || '')}</textarea>${q.a ? `<div class="muted small gd-hint">提示：${esc(q.a)}</div>` : ''}</div>`).join('');
     body = G.pr.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('') + verses + `<h4>你喜歡的經節</h4>${fav()}`
       + G.fill.filter(g => !(/你喜歡/.test(g.h) && !g.items.length)).map(g => `<h4>${esc(g.h)}</h4>${g.s.qa && g.s.qa.length ? qa(g) : paras(g, 'gd-fill')}`).join('')
@@ -1351,12 +1352,17 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     save(); toast('這本讀完了'); return renderText();
   }
   if (b.dataset.ts === 'nbgo') return nbGo(b.dataset.id, +b.dataset.d);
-  if (b.dataset.ts === 'fav') {   // 點經節號碼：加進／移出「你喜歡的經節」
-    const ta = dlg.querySelector('.gd-fav'); if (!ta) return;
-    const r = favRef(ts.data.verses[+b.dataset.v]), L = ta.value.split(/[、，,\s]+/).filter(Boolean), on = L.includes(r);
-    ta.value = (on ? L.filter(x => x !== r) : [...L, r]).join('、');
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-    b.classList.toggle('on', !on); favShow(); toast(on ? `已移出 ${r}` : `已加入喜歡的經節 ${r}`); return;
+  if (b.dataset.ts === 'fav' || b.dataset.ts === 'favx') {   // 點經節號碼：加進／移出「你喜歡的經節」；卡片上的 ✕ 移出
+    const box = dlg.querySelector('.gd-favs'); if (!box) return;
+    const k = box.dataset.gk, A = db.gdAns || (db.gdAns = {}), R = A[k] || (A[k] = {});
+    const r = b.dataset.ts === 'favx' ? b.dataset.r : favRef(ts.data.verses[+b.dataset.v]);
+    const L = ['f0', 'f1', 'f2'].map(j => R[j]).filter(Boolean).join('、').split(/[、，,\s]+/).filter(Boolean), on = L.includes(r);
+    const N = on ? L.filter(x => x !== r) : [...L, r];
+    delete R.f1; delete R.f2; if (N.length) R.f0 = N.join('、'); else delete R.f0;
+    if (!Object.keys(R).length) delete A[k];
+    save();
+    dlg.querySelectorAll('.gd-vn').forEach(el => el.classList.toggle('on', N.includes(favRef(ts.data.verses[+el.dataset.v]))));
+    favShow(N); toast(on ? `已移出 ${r}` : `已加入喜歡的經節 ${r}`); return;
   }
   if (b.dataset.ts === 'gdr' || b.dataset.ts === 'note') {
     const o = b.dataset.ts === 'gdr' ? { t: 'gdr', v: b.dataset.v } : { t: 'note', vi: +b.dataset.v, xi: +b.dataset.i };
@@ -4267,5 +4273,3 @@ document.addEventListener('input', ev => {
   D.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) nbGo(sw.id, dx < 0 ? 1 : -1); sw = null; });
 })();
 
-let favT = 0;
-document.addEventListener('input', ev => { if (ev.target.matches && ev.target.matches('.gd-fav')) { clearTimeout(favT); favT = setTimeout(favShow, 500); } });

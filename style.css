@@ -941,3 +941,6 @@ html,dialog,.para,.bk-p{-webkit-tap-highlight-color:transparent}
 .gd-favs{display:grid;gap:6px;margin:6px 0}
 .gd-fv{background:#fff;border:1px solid var(--line);border-left:4px solid var(--primary);border-radius:12px;padding:8px 12px;font-size:15.5px;line-height:1.85;color:#2c3a48}
 .gd-fv b{color:var(--primary);font-size:13px;margin-right:4px}
+.gd-fv{position:relative;padding-right:36px}
+.gd-fx{position:absolute;top:6px;right:6px;border:0;background:none;color:var(--muted);font-size:14px;width:26px;height:26px;border-radius:50%;cursor:pointer}
+.gd-fv-empty{padding:4px 4px 2px}
