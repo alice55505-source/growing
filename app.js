@@ -432,11 +432,34 @@ function pdfParas(lines) {
   if (buf) out.push(buf);
   return out.filter(Boolean);
 }
+// 掃描的 PDF：用 Tesseract 在手機上辨識（繁中；辨識資料第一次下載後會存在手機）
+var tessW = null, ocrProg = null;
+function ocrWorker() {
+  if (!tessW) tessW = (async () => {
+    if (!window.Tesseract) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/tess/tesseract.min.js'; s.onload = ok; s.onerror = () => no(new Error('辨識程式載入失敗')); document.head.appendChild(s); });
+    const base = new URL('vendor/tess/', location.href).href;
+    return Tesseract.createWorker('chi_tra', 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', gzip: false,
+      logger: m => { if (ocrProg && /loading|initializ/.test(m.status) && m.progress < 1) ocrProg(`準備辨識程式…（第一次要下載，約 10MB）`); } });
+  })().catch(e => { tessW = null; throw new Error('辨識程式載入失敗'); });
+  return tessW;
+}
+async function ocrPages(doc, a, b) {
+  const w = await ocrWorker(), out = [];
+  for (let p = a; p <= b; p++) {
+    if (ocrProg) ocrProg(`辨識文字中… 第 ${p - a + 1} / ${b - a + 1} 頁<br><span class="small">（掃描檔第一次打開要辨識，之後就存起來了）</span>`);
+    const pg = await doc.getPage(p), vp = pg.getViewport({ scale: 2 }), cv = document.createElement('canvas');
+    cv.width = vp.width; cv.height = vp.height;
+    await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    const { data } = await w.recognize(cv);
+    out.push(...data.text.split(/\n\s*\n/).map(x => pdfCjk(x.replace(/\n/g, ' ')).replace(/\s+/g, ' ').trim()).filter(x => x && !/^\d{1,4}$/.test(x)));
+    cv.width = cv.height = 0;
+  }
+  return out;
+}
 // 整本：目錄（每章起訖頁、在起始頁是第幾個開頭）
 async function pdfBook(url) {
   const doc = await pdfDoc(url), lines = await pdfLines(doc, 1, doc.numPages), st = pdfStarts(lines);
   if (!st.length) {
-    if (!lines.length) throw new Error('這個 PDF 抓不到文字（可能是掃描的圖片）');
     // 一般 PDF：有書籤就照書籤分章，沒有就每 10 頁一段
     const ol = await doc.getOutline().catch(() => null), ch = [];
     for (const o of ol || []) {
@@ -444,8 +467,9 @@ async function pdfBook(url) {
     }
     const C = ch.filter((x, i) => x.t && (!i || x.p >= ch[i - 1].p));
     if (C.length >= 2) return C.map((x, i) => ({ t: x.t, pg: [x.p, C[i + 1] ? Math.max(x.p, C[i + 1].p - (C[i + 1].p > x.p ? 1 : 0)) : doc.numPages], j: -1 }));
-    if (doc.numPages <= 12) return [{ t: '全文', pg: [1, doc.numPages], j: -1 }];
-    const out = []; for (let p = 1; p <= doc.numPages; p += 10) out.push({ t: `第 ${p}–${Math.min(doc.numPages, p + 9)} 頁`, pg: [p, Math.min(doc.numPages, p + 9)], j: -1 });
+    const N = lines.length ? 10 : 5;   // 掃描檔每章要辨識，切小一點
+    if (doc.numPages <= N + 2) return [{ t: '全文', pg: [1, doc.numPages], j: -1 }];
+    const out = []; for (let p = 1; p <= doc.numPages; p += N) out.push({ t: `第 ${p}–${Math.min(doc.numPages, p + N - 1)} 頁`, pg: [p, Math.min(doc.numPages, p + N - 1)], j: -1 });
     return out;
   }
   return st.map((x, i) => ({ t: x.t, pg: [x.p, st[i + 1] ? st[i + 1].p : doc.numPages], j: st.filter(y => y.p === x.p).indexOf(x) }));
@@ -453,6 +477,7 @@ async function pdfBook(url) {
 // 一章：只解析這章所在的頁
 async function pdfChapter(url, e) {
   const doc = await pdfDoc(url), lines = await pdfLines(doc, e.pg[0], e.pg[1]), st = pdfStarts(lines);
+  if (!lines.length) return { paras: await ocrPages(doc, e.pg[0], e.pg[1]) };   // 掃描的圖片：在手機上辨識文字
   if (e.j < 0) return { paras: pdfParas(lines.filter(l => l.p > 1 || !/^目[錄录]$/.test(l.s))) };
   const mine = st.filter(x => x.p === e.pg[0]), s = mine[e.j] || st[0], k = st.indexOf(s), nx = st[k + 1];
   return { paras: pdfParas(lines.slice(s ? s.ni + 1 : 0, nx ? nx.ti : lines.length)) };
@@ -564,7 +589,9 @@ async function openBook(id, ci) {
     dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">${esc(b.toc[ci].t)}</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
     if (!dlg.open) dlg.showModal();
     try {
-      const e = b.toc[ci], d = e.pg ? await pdfChapter(b.url, e) : await fetchPage(e.u);
+      const body = dlg.querySelector('.rd-body'); ocrProg = h => { if (body.isConnected) body.innerHTML = `<div class="muted center pad">${h}</div>`; };
+      const e = b.toc[ci], d = e.pg ? await pdfChapter(b.url, e).finally(() => { ocrProg = null; }) : await fetchPage(e.u);
+      if (!d.paras.length) throw new Error('這幾頁辨識不出文字');
       paras = await toTrad(d.paras);
       chRemap(id, ci, paras);
       saveCh(id, ci, paras, await preTrad(d.pre));
