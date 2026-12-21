@@ -958,3 +958,5 @@ textarea.has-mic{min-height:70px}
 .mic.in.on{transform:translateY(50%) scale(1.12)}
 .mic.on[data-tip]:not([data-tip=""])::before{right:54px;bottom:8px}
 .x:not(.sm){width:44px;height:44px;font-size:20px;font-weight:600;color:#2c3a48;background:#f1f4f8;border:1px solid #d5dde7;box-shadow:0 2px 6px -2px rgba(44,58,72,.25);flex:none}
+.ld-h{display:flex;align-items:center;gap:6px}
+.ld-x{margin-left:auto}
