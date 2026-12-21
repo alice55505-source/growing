@@ -910,3 +910,8 @@ dialog.guide{width:min(92vw,380px)}
 
 /* 手指碰到段落時不要閃一下（Android 點擊底色） */
 html,dialog,.para,.bk-p{-webkit-tap-highlight-color:transparent}
+
+/* 讀經：自己進度／陪小羊 */
+.bp-who{margin:10px 0 0}
+.bp-lambs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.bp-empty{margin:12px 2px 4px}

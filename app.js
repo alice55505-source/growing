@@ -623,8 +623,8 @@ const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
 // 不設每日份量：從「讀到哪」接下去，列出接下來的章，讀幾章都可以
 function trackDay(k) {
   const [, name, from, to] = TRACKS.find(t => t[0] === k);
-  const len = to - from, t = db.bp[k];
-  const read = new Set(db.bp.read);
+  const len = to - from, t = BP()[k];
+  const read = new Set(BP().read);
   if (t.date !== today()) {   // 新的一天：跳過已讀的章，從第一個沒讀的開始
     while (t.pos < to && read.has(t.pos)) t.pos++;
     t.date = today(); save();
@@ -637,8 +637,16 @@ function trackDay(k) {
   let next = start; while (next < to && read.has(next)) next++;
   return { k, name, from, to, len, start, end, next, quota: end - start + 1, done, finished: next >= to };
 }
+// 讀經的進度：自己，或陪某隻小羊（每隻小羊各自的進度，資料格式跟自己一樣）
+const lambs = () => db.lambs || (db.lambs = []);
+const curLamb = () => db.bpMode === 'lamb' ? lambs().find(x => x.id === db.bpLamb) || lambs()[0] : null;
+function BP() {
+  const l = curLamb(); if (!l) return db.bp;
+  if (!l.read) Object.assign(l, { read: [], ot: { pos: 0, date: '' }, nt: { pos: OT_END, date: '' } });
+  return l;
+}
 // 今天勾讀完的章
-function bpToday() { const d = db.bp.td; return d && d.d === today() ? d.c : []; }
+function bpToday() { const d = BP().td; return d && d.d === today() ? d.c : []; }
 function ring(pct, label, cls = '') {
   const C = 2 * Math.PI * 22;
   return `<div class="ring2 ${cls}"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" class="bg"/><circle cx="26" cy="26" r="22" class="fg"
@@ -647,18 +655,21 @@ function ring(pct, label, cls = '') {
 function bibleCard() {
   const e = todayEntry('bible');
   const s = streak('bible');
-  const ts = TRACKS.map(([k]) => trackDay(k));
-  const read = new Set(db.bp.read);
+  const lm = db.bpMode === 'lamb', L = curLamb();
+  const ts = lm && !L ? [] : TRACKS.map(([k]) => trackDay(k));
   const done = bpToday().length;
+  const who = `<div class="seg bp-who"><button data-act="bp-mode" data-v="self" class="${lm ? '' : 'on'}">自己進度</button><button data-act="bp-mode" data-v="lamb" class="${lm ? 'on' : ''}">陪小羊</button></div>`
+    + (lm ? `<div class="bp-lambs">${lambs().map(x => `<button class="chip ${L && x.id === L.id ? '' : 'ghost'}" data-act="bp-lamb" data-v="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="lamb-add">＋ 新增小羊</button></div>` : '');
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.bible}</span>
-      <div class="task-t">讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${done ? `今日讀了 ${done} 章` : '從讀到的地方接下去'}</div></div>
+      <div class="task-t">讀經${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${L ? `陪${esc(L.name)}・` : ''}${done ? `今日讀了 ${done} 章` : '從讀到的地方接下去'}</div></div>
       ${bell('bible')}<button class="status" data-act="toggle" data-key="bible" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
-    <div class="bp-stats">
-      ${ts.map(t => { const n = db.bp.read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
+    ${who}
+    ${lm && !L ? '<p class="muted small bp-empty">按「＋ 新增小羊」，取個名字，就能記他讀到哪裡。</p>' : `<div class="bp-stats">
+      ${ts.map(t => { const n = BP().read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
       <button class="bp-go" ${t.finished ? `data-act="bp-reset" data-key="${t.k}"` : `data-act="ch-open" data-v="${t.next}"`}>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${t.name}${t.finished ? '' : ' ›'}</div><div class="muted small">${n} / ${t.len} 章</div><div class="muted small">${t.finished ? '讀完一遍・點這裡再讀一遍' : `下一章 ${BK_SHORT[bookNo(CHAPTERS[t.next][0]) - 1]} ${CHAPTERS[t.next][1]}`}</div></div></button>`; }).join('')}
     </div>
     <details class="fold-in mr-set">
@@ -672,8 +683,10 @@ function bibleCard() {
         </div>
         <div class="btns"><button class="btn ghost danger-t" type="button" data-act="bp-reset" data-key="${t.k}">清除${t.name}進度</button><button class="btn ghost" type="submit">儲存${t.name}</button></div>
       </form>`; }).join('')}
-      <p class="muted small">之後從你讀到的地方自動接下去，沒讀完的隔天會留著。</p>
-    </details>
+      <p class="muted small">之後從${L ? '讀到' : '你讀到'}的地方自動接下去，沒讀完的隔天會留著。</p>
+      ${L ? `<form id="lambForm"><label class="f">小羊名字</label><div class="row"><div><input name="name" value="${esc(L.name)}" maxlength="20" required></div></div>
+        <div class="btns"><button class="btn ghost danger-t" type="button" data-act="lamb-del">刪除${esc(L.name)}</button><button class="btn ghost" type="submit">改名</button></div></form>` : ''}
+    </details>`}
   </section>`;
 }
 function checkBibleDone() {
@@ -685,12 +698,12 @@ function checkBibleDone() {
   else if (e && e.auto) { if (c.length) e.progress = prog; else db.bible = db.bible.filter(x => x !== e); }
 }
 function readChapter(i, force) {
-  const set = new Set(db.bp.read);
-  const t = today(); if (!db.bp.td || db.bp.td.d !== t) db.bp.td = { d: t, c: [] };
-  if (set.has(i) && !force) { set.delete(i); db.bp.td.c = db.bp.td.c.filter(x => x !== i); }
-  else { set.add(i); if (!db.bp.td.c.includes(i)) db.bp.td.c.push(i); }
-  db.bp.read = [...set];
-  checkBibleDone();
+  const set = new Set(BP().read);
+  const t = today(); if (!BP().td || BP().td.d !== t) BP().td = { d: t, c: [] };
+  if (set.has(i) && !force) { set.delete(i); BP().td.c = BP().td.c.filter(x => x !== i); }
+  else { set.add(i); if (!BP().td.c.includes(i)) BP().td.c.push(i); }
+  BP().read = [...set];
+  if (!curLamb()) checkBibleDone();   // 陪小羊讀的不算自己的打卡
   save();
 }
 
@@ -1018,7 +1031,7 @@ function renderText() {
     body = `<div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
       if (typeof x === 'string') { const h = hlText(x, L, 'v' + vi, base); base += x.length; return h; }
       return `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`; }).join('')}</span></p><div class="note-box" id="nb-${vi}" hidden></div>`; }).join('')}</div>`;
-    done = db.bp.read.includes(ts.arg);
+    done = BP().read.includes(ts.arg);
   } else if (ts.kind === 'book') {
     const bk = bookFix(shelf().find(x => x.id === ts.arg)), N = bk.toc.length;
     if (ts.view === 'toc') {
@@ -1217,7 +1230,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
   }
   if (b.dataset.ts === 'done' && ts.data) {
     if (ts.kind === 'bible') {
-      if (!db.bp.read.includes(ts.arg)) readChapter(ts.arg, true);
+      if (!BP().read.includes(ts.arg)) readChapter(ts.arg, true);
     }
     dlg.close();
   }
@@ -1309,7 +1322,7 @@ function auEnded() {
   AU.playing = false; auSync();
   if (AU.id[0] !== 'b') return;
   const arg = +AU.id.slice(1);
-  if (!db.bp.read.includes(arg)) { readChapter(arg, true); toast(`${chName(arg)} 已打卡`); }
+  if (!BP().read.includes(arg)) { readChapter(arg, true); toast(`${chName(arg)} 已打卡`); }
   if (arg + 1 < CHAPTERS.length && auDlg().open && ts && ts.kind === 'bible' && ts.arg === arg) { AU.auto = 'b' + (arg + 1); openText('bible', arg + 1); }
 }
 function auStop() {
@@ -2669,12 +2682,13 @@ view.addEventListener('submit', ev => {
     db.ls.coAnchor = { mon: ymd(mondayOf(new Date())), b, m }; coTot(b);
     save(); toast(`本週：${uwTitle(0)}`); keepScroll = true; return render();
   }
+  if (form.id === 'lambForm') { const L = curLamb(), n = (f.name || '').trim().slice(0, 20); if (L && n) { L.name = n; save(); keepScroll = true; render(); toast('已改名'); } return; }
   if (form.id === 'bpForm2') {
     const bi = +f.book; const ch = Math.max(1, Math.min(BOOKS[bi][1], parseInt(f.ch) || 1));
     const pos = CHAPTERS.findIndex(([b, c]) => b === BOOKS[bi][0] && c === ch);
     const k = pos < OT_END ? 'ot' : 'nt', [, , from, to] = TRACKS.find(t => t[0] === k);
-    db.bp[k] = { pos, date: today() };
-    db.bp.read = db.bp.read.filter(i => i < from || i >= to || i < pos);   // 這章之後的勾選清掉，重新算
+    BP()[k] = { pos, date: today() };
+    BP().read = BP().read.filter(i => i < from || i >= to || i < pos);   // 這章之後的勾選清掉，重新算
     save(); keepScroll = true; render(); toast('進度已更新'); return;
   }
   if (form.id === 'bkForm') {
@@ -2926,11 +2940,22 @@ view.addEventListener('click', ev => {
   }
   if (act === 'yr-prev' || act === 'yr-next') { yrYear = (yrYear || new Date().getFullYear()) + (act === 'yr-next' ? 1 : -1); keepScroll = true; return render(); }
   if (act === 'nb-hist') { nbHist = !nbHist; adding = null; editing = null; render(); return window.scrollTo(0, 0); }
+  if (act === 'bp-mode') { db.bpMode = b.dataset.v === 'lamb' ? 'lamb' : ''; save(); keepScroll = true; return render(); }
+  if (act === 'bp-lamb') { db.bpLamb = b.dataset.v; save(); keepScroll = true; return render(); }
+  if (act === 'lamb-add') {
+    const n = (prompt('小羊的名字') || '').trim(); if (!n) return;
+    const x = { id: uid(), name: n.slice(0, 20) }; lambs().push(x); db.bpMode = 'lamb'; db.bpLamb = x.id;
+    BP(); save(); keepScroll = true; render(); return toast(`已新增 ${x.name}，到「設定進度」選從哪裡開始`);
+  }
+  if (act === 'lamb-del') {
+    const L = curLamb(); if (!L || !confirm(`刪除「${L.name}」和他的讀經進度？`)) return;
+    db.lambs = lambs().filter(x => x !== L); db.bpLamb = (db.lambs[0] || {}).id; save(); keepScroll = true; return render();
+  }
   if (act === 'bp-reset') {   // 讀經：這一約讀過的章全部清掉，從第一卷第一章重新開始（打卡紀錄保留）
     const [, n, from, to] = TRACKS.find(t => t[0] === key);
     if (!confirm(`清除${n}的讀經進度？\n讀過的章都會清掉，從${CHAPTERS[from][0]}第 1 章重新開始。\n打卡紀錄會保留。`)) return;
-    db.bp.read = db.bp.read.filter(i => i < from || i >= to);
-    db.bp[key] = { pos: from, date: today() };
+    BP().read = BP().read.filter(i => i < from || i >= to);
+    BP()[key] = { pos: from, date: today() };
     save(); keepScroll = true; render(); return toast(`已清除${n}進度`);
   }
   if (act === 'nb-sec') { nbSec = key; nbHist = false; adding = null; editing = null; return render(); }
@@ -3047,6 +3072,7 @@ const TOUR = [
   ['reader', '#reader .rnote', '劃記放進摸著', '點一下劃過的句子，會出現「放進摸著」「問題」，按了就把那句加到下面的摸著或問題回答裡。', '晨興', 15],
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
+  ['today', '.bp-who', '讀經：陪小羊', '切到「陪小羊」，按「＋ 新增小羊」取名字，每隻小羊有自己的進度。陪他讀的章不會算到你自己的打卡。', '讀經', 16],
   ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
   ['today', '.ls-mode', '生命讀經：選讀法', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。', '生命讀經'],
   ['today', '.co-set', '共追：先設定進度', '點「設定共追進度」，選書卷、輸入本週從第幾篇開始，按儲存。一週兩篇，分 6 天讀。', '生命讀經'],
@@ -3087,7 +3113,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 15;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 16;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
