@@ -1121,7 +1121,7 @@ function renderText() {
       G[grp].push({ s, si, items, h });
     });
     const paras = (g, cls) => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="para gd-p ${cls}">${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('');
-    const fav = () => `<div class="para gd-p">${[0, 1, 2].map(j => (v => `<input class="gd-in" data-gk="${esc(key)}" data-gi="f${j}" value="${esc(v)}" style="width:${Math.max(5, [...v].length + 1)}em" placeholder="經節" autocomplete="off">`)(A['f' + j] || '')).join('、')}</div>`;
+    const fav = () => `<textarea class="gd-ta gd-fav" data-gk="${esc(key)}" data-gi="f0" rows="1" placeholder="寫下你喜歡的經節">${esc(['f0', 'f1', 'f2'].map(j => A[j]).filter(Boolean).join('、'))}</textarea>`;
     const qa = g => g.s.qa.map((q, j) => `<div class="gd-q"><div class="gd-qt">${j + 1}. ${esc(q.q)}</div><textarea class="gd-ta" data-gk="${esc(key)}" data-gi="q${j}" rows="2" placeholder="寫下你的回答…">${esc(A['q' + j] || '')}</textarea>${q.a ? `<div class="muted small gd-hint">提示：${esc(q.a)}</div>` : ''}</div>`).join('');
     body = G.pr.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('') + verses + `<h4>你喜歡的經節</h4>${fav()}`
       + G.fill.filter(g => !(/你喜歡/.test(g.h) && !g.items.length)).map(g => `<h4>${esc(g.h)}</h4>${g.s.qa && g.s.qa.length ? qa(g) : paras(g, 'gd-fill')}`).join('')
@@ -4219,6 +4219,7 @@ document.addEventListener('input', ev => {
   const t = ev.target; if (!t.matches || !t.matches('.gd-in, .gd-ta')) return;
   const A = db.gdAns || (db.gdAns = {}), r = A[t.dataset.gk] || (A[t.dataset.gk] = {});
   if (t.value.trim()) r[t.dataset.gi] = t.value; else delete r[t.dataset.gi];
+  if (t.dataset.gi === 'f0') { delete r.f1; delete r.f2; }   // 舊版分三格，合成一格
   if (t.tagName === 'INPUT') t.style.width = Math.max(4, [...t.value].length + 1) + 'em';
   clearTimeout(gdT); gdT = setTimeout(save, 600);
 });
