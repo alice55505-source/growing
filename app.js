@@ -1926,8 +1926,13 @@ function foldRow(d, lg) {
 }
 function ptsPanel(d) {
   const P = ptsOf(d); if (!P || !P.t) return '';
-  return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="pts-t">${esc(P.t)}</div>${P.p.map((x, i) => `<div class="pts-i"><b>${i + 1}</b>${esc(x)}</div>`).join('')}</div>`;
+  const cp = [P.t, ...P.p.map((x, i) => `${i + 1}. ${x}`)].join('\n');
+  return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="pts-t">${esc(P.t)}<button type="button" class="cp-b" data-copy="${esc(cp)}">複製</button></div>${P.p.map((x, i) => `<div class="pts-i"><b>${i + 1}</b>${esc(x)}</div>`).join('')}</div>`;
 }
+document.addEventListener('click', e => {   // 要點、問題的「複製」
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); yrCopy(b.dataset.copy);
+}, true);
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-fold]'); if (!b) return;
   const v = b.dataset.fold; rd.fold = rd.fold === v ? null : v;
@@ -2157,7 +2162,7 @@ function mrQHtml(d) {
     return `<details class="mr-q fold-q"${(db.bkAns || {})[k] ? ' open' : ''}><summary>問題</summary><img class="mr-q-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(g)}&sz=w1600" alt="這週的問題" loading="lazy">${bkAnsHtml(k)}</details>`;
   }
   const has = Q.some((q, i) => (db.bkAns || {})[`mr|${d.series}|${d.week}|${d.day}|${i}`]);
-  return `<details class="mr-q fold-q"${has ? ' open' : ''}><summary>問題（${Q.length}）</summary>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</details>`;
+  return `<details class="mr-q fold-q"${has ? ' open' : ''}><summary>問題（${Q.length}）</summary><div class="cp-row"><button type="button" class="cp-b" data-copy="${esc(Q.map((q, i) => `${i + 1}. ${q.replace(/[（(]\s*P[^）)]*[）)]/g, '')}`).join('\n'))}">複製問題</button></div>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</details>`;
 }
 function noteHtml() {
   const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
@@ -2617,7 +2622,7 @@ function yrText(Y, full) {
 }
 async function yrCopy(t) {
   try { await navigator.clipboard.writeText(t); toast('已複製'); }
-  catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); toast('已複製'); }
+  catch (e) { const a = document.createElement('textarea'); a.value = t; (document.querySelector('dialog[open]') || document.body).append(a); a.select(); document.execCommand('copy'); a.remove(); toast('已複製'); }
 }
 function yearView() {
   const Y = yrYear || new Date().getFullYear();

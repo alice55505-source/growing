@@ -985,3 +985,6 @@ textarea.has-mic{min-height:70px}
 .ol-pop.bol .cur{background:var(--primary-soft)}
 /* iPhone：按鈕長按不要選字、不要跳出複製選單 */
 button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pts-t{display:flex;align-items:flex-start;gap:8px}
+.cp-b{margin-left:auto;flex:none;border:1px solid var(--line);background:#fff;color:var(--primary);border-radius:99px;font:500 13px/1 var(--sans);padding:7px 12px;cursor:pointer}
+.cp-row{display:flex;justify-content:flex-end;margin:4px 0 6px}
