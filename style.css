@@ -983,3 +983,5 @@ textarea.has-mic{min-height:70px}
 .ol-pop.bol .ol-r{color:#b0703f;font-weight:400;margin-left:6px;white-space:nowrap}
 .ol-pop.bol .bl2{padding-left:24px}.ol-pop.bol .bl3{padding-left:40px;font-weight:400}.ol-pop.bol .bl4,.ol-pop.bol .bl5{padding-left:56px;font-weight:400;font-size:14px}
 .ol-pop.bol .cur{background:var(--primary-soft)}
+/* iPhone：按鈕長按不要選字、不要跳出複製選單 */
+button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

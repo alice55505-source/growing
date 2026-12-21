@@ -3140,6 +3140,22 @@ view.addEventListener('contextmenu', ev => {
   const x = db.prayer.find(p => p.id === h.dataset.id);
   if (x && prayItem(x, true)) { toast('已減一次'); keepScroll = true; render(); }
 });
+// iPhone 長按不會觸發 contextmenu（只會跳出選字／複製）→ 自己計時，按住 0.5 秒就當長按
+if (isIOS()) {
+  let ip = null, ipEat = 0;
+  view.addEventListener('touchstart', ev => {
+    const el = ev.touches.length === 1 && ev.target.closest('.pr-ht,.chn'); if (!el) return;
+    const t = ev.touches[0];
+    ip = { el, x: t.clientX, y: t.clientY, t: setTimeout(() => {
+      ip = null; ipEat = Date.now();
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: t.clientX, clientY: t.clientY }));
+      if (navigator.vibrate) navigator.vibrate(15);
+    }, 500) };
+  }, { passive: true });
+  view.addEventListener('touchmove', ev => { if (ip && Math.hypot(ev.touches[0].clientX - ip.x, ev.touches[0].clientY - ip.y) > 10) { clearTimeout(ip.t); ip = null; } }, { passive: true });
+  ['touchend', 'touchcancel'].forEach(t => view.addEventListener(t, () => { if (ip) { clearTimeout(ip.t); ip = null; } }, { passive: true }));
+  view.addEventListener('click', ev => { if (Date.now() - ipEat < 700 && ev.target.closest('.pr-ht,.chn')) { ipEat = 0; ev.preventDefault(); ev.stopPropagation(); } }, true);
+}
 view.addEventListener('toggle', ev => { if (ev.target.matches('.yr-tmpl')) yrTmplOpen = ev.target.open; }, true);
 view.addEventListener('toggle', ev => { if (ev.target.matches('[data-pr-fold]')) prayerFilter = ev.target.open ? 'ok' : 'wait'; }, true);
 view.addEventListener('click', ev => {
