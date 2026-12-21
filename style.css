@@ -967,3 +967,12 @@ textarea.has-mic{min-height:70px}
 .bv-ol{color:var(--primary);font-weight:600;font-size:.92em;margin:10px 0 4px;line-height:1.5}
 .bv-ol+.bv-ol{margin-top:2px}
 .bv-l2{padding-left:1em}.bv-l3{padding-left:2em}.bv-l4{padding-left:3em}.bv-l5{padding-left:4em}
+/* 電腦：分頁列放左邊，版面拉寬 */
+@media (min-width:900px){
+  body{padding-bottom:40px}
+  main{max-width:960px;padding-left:140px;padding-right:32px}
+  nav{left:20px;right:auto;top:96px;bottom:auto;width:92px;max-width:none;margin:0;flex-direction:column;gap:4px;border-radius:26px;padding:8px}
+  nav button{flex:none;border-radius:18px;padding:12px 0 10px;font-size:13px}
+  nav button svg{width:24px;height:24px}
+  dialog.sheet{max-width:920px}
+}
