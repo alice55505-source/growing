@@ -1047,6 +1047,19 @@ function gdItem(it, key, n) {   // 填空：底線換成輸入格；經節／註
     ? p.split(/(_{2,}[　 ]*|(?<=[^\n　])　{2,}(?=[^\n]))/).map((s, q) => q % 2 ? (g => (v => `<input class="gd-in" data-gk="${esc(key)}" data-gi="${g}" value="${esc(v)}" style="width:${Math.max(4, [...v].length + 1)}em" autocomplete="off">`)(A[g] || ''))(n.i++) : esc(s)).join('')
     : `<button class="gd-r" data-ts="gdr" data-v="${n.k}-${j}">${esc(p.r)}</button>`).join('');
 }
+// 展開的經節／註解：內容也能劃記（重畫後保持展開）
+function nbFill(id) {
+  const o = ts.nbOpen[id], box = document.getElementById(id); if (!o || !box) return;
+  const marks = (db.hl[tsKey()] || {}).items || {};
+  let head, text, pid, cls;
+  if (o.t === 'gdr') { const [si, ii, j] = o.v.split('-').map(Number), p = ts.data.secs[si].items[ii][j]; head = p.r; text = p.c; pid = 'r' + o.v; cls = 'fn'; }
+  else {
+    const v = ts.data.verses[o.vi], x = v.p[o.xi], tag = (x.n ? '註' : '串珠 ') + (x.n || x.x);
+    head = `${ts.kind === 'gd' ? CHAPTERS[v.ch][1] : CHAPTERS[ts.arg][1]}:${v.v} ${tag}`; text = x.c; pid = `n${o.vi}-${o.xi}`; cls = x.n ? 'fn' : 'xr';
+  }
+  box.className = 'note-box ' + cls; box.hidden = false;
+  box.innerHTML = `<b>${esc(head)}</b><div data-pid="${pid}"><span class="tx">${hlText(text, hlList(marks[pid]), pid)}</span></div>`;
+}
 function renderText() {
   const dlg = document.getElementById('textSheet');
   const d = ts.data;
@@ -1218,6 +1231,7 @@ function renderText() {
     ${done === null ? '' : `<button class="btn done-btn ${done ? 'ghost' : ''}" data-ts="done">${done ? '已讀完 ✓' : '讀完了'}</button>`}
   </div>`;
   if (trIn) { dlg.appendChild(trBox); setTimeout(tourPlace, 30); }
+  if (ts.nbOpen) Object.keys(ts.nbOpen).forEach(nbFill);
   barScroll(dlg);  auAfter();
 }
 document.getElementById('textSheet').addEventListener('click', ev => {
@@ -1308,21 +1322,12 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     if (ci < bk.toc.length - 1) { bk.ci = ci + 1; bk.at = null; delete bk.atN; save(); return openBook(ts.arg, ci + 1); }
     save(); toast('這本讀完了'); return renderText();
   }
-  if (b.dataset.ts === 'gdr') {
-    const [si, ii, j] = b.dataset.v.split('-').map(Number), p = ts.data.secs[si].items[ii][j], box = document.getElementById(`gdn-${si}-${ii}`);
-    if (!box.hidden && box.dataset.tag === b.dataset.v) { box.hidden = true; return; }
-    box.dataset.tag = b.dataset.v; box.hidden = false; box.className = 'note-box fn';
-    box.innerHTML = `<b>${esc(p.r)}</b>${esc(p.c)}`; return;
-  }
-  if (b.dataset.ts === 'note') {
-    const vi = +b.dataset.v, x = ts.data.verses[vi].p[+b.dataset.i];
-    const box = document.getElementById('nb-' + vi);
-    const tag = (x.n ? '註' : '串珠 ') + (x.n || x.x);
-    if (!box.hidden && box.dataset.tag === tag) { box.hidden = true; return; }
-    box.dataset.tag = tag; box.hidden = false;
-    box.className = 'note-box ' + (x.n ? 'fn' : 'xr');
-    box.innerHTML = `<b>${esc(ts.kind === 'gd' ? CHAPTERS[ts.data.verses[vi].ch][1] : CHAPTERS[ts.arg][1])}:${ts.data.verses[vi].v} ${esc(tag)}</b>${esc(x.c)}`;
-    return;
+  if (b.dataset.ts === 'gdr' || b.dataset.ts === 'note') {
+    const o = b.dataset.ts === 'gdr' ? { t: 'gdr', v: b.dataset.v } : { t: 'note', vi: +b.dataset.v, xi: +b.dataset.i };
+    const id = o.t === 'gdr' ? 'gdn-' + o.v.split('-').slice(0, 2).join('-') : 'nb-' + o.vi, tag = o.t === 'gdr' ? o.v : o.vi + '-' + o.xi;
+    const N = ts.nbOpen || (ts.nbOpen = {});
+    if (N[id] && N[id].tag === tag) { delete N[id]; const box = document.getElementById(id); if (box) box.hidden = true; return; }
+    N[id] = { ...o, tag }; nbFill(id); return;
   }
   if (b.dataset.ts === 'done' && ts.data) {
     if (ts.kind === 'bible') {
