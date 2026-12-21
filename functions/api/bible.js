@@ -4,6 +4,15 @@ const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, header
 export async function onRequestGet(ctx) {
   const q = new URL(ctx.request.url).searchParams;
   const b = parseInt(q.get('b')), c = parseInt(q.get('c'));
+  if (q.get('ol') && b >= 1 && b <= 66) {   // 整卷書的綱目
+    const cache = caches.default, key = new Request(`https://cache.local/bibleol/${b}`), hit = await cache.match(key);
+    if (hit) return hit;
+    try {
+      const r = await fetch(`https://recoveryversion.com.tw/api/getOutlines?VERSION=1&chapter_code=${b}&section_code=1`, { headers: { 'User-Agent': 'Mozilla/5.0' } }).then(r => r.json());
+      const ol = (Array.isArray(r) ? r : []).sort((x, y) => x.volume_order - y.volume_order).map(o => ({ l: o.level, t: String(o.outline_content || '').trim(), c: o.related_chapters, v: o.related_number }));
+      const res = json({ b, ol }); ctx.waitUntil(cache.put(key, res.clone())); return res;
+    } catch (e) { return json({ error: '讀取失敗：' + e.message }, 502); }
+  }
   if (!(b >= 1 && b <= 66 && c >= 1 && c <= 150)) return json({ error: '參數錯誤' }, 400);
   const cache = caches.default;
   const key = new Request(`https://cache.local/bible3/${b}/${c}`);

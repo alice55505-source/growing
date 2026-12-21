@@ -1077,6 +1077,7 @@ function openText(kind, arg) {
     .then(d => {
       if (kind === 'ls' && (d.b !== db.ls.b || d.m !== db.ls.m) && db.ls.b === arg.b && db.ls.m === arg.m) { db.ls.b = d.b; db.ls.m = d.m; save(); }   // 跨到下一卷
       ts.data = d; renderText();
+      if (ts.goV) { const vi = d.verses.findIndex(x => x.v === ts.goV); ts.goV = 0; if (vi >= 0) bvScroll(vi); }
       const at = kind === 'ls' && db.ls.at != null && document.getElementById('bp-' + db.ls.at);
       if (at) at.scrollIntoView({ block: 'center' });
     })
@@ -1108,6 +1109,14 @@ function gdItem(it, key, n) {   // 填空：底線換成輸入格；經節／註
 // 展開的經節／註解：內容也能劃記（重畫後保持展開）
 const favRef = v => `${BK_SHORT[bookNo(CHAPTERS[v.ch][0]) - 1]}${CHAPTERS[v.ch][1]}:${v.v}`;
 // 這一章（這一天）的註解（n）或串珠（x），照順序
+// 經文的書名（章節：這一章；指引：第一節所在的書）
+const tsBook = () => CHAPTERS[ts.kind === 'bible' ? ts.arg : ts.data.verses[0].ch][0];
+function bvScroll(vi) {
+  const dlg = document.getElementById('textSheet'), body = dlg.querySelector('.rd-body');
+  let el = dlg.querySelector(`[data-pid="v${vi}"]`); if (!el || !body) return;
+  while (el.previousElementSibling && el.previousElementSibling.classList.contains('bv-ol')) el = el.previousElementSibling;
+  body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+}
 // 經文綱目（插在那節前面）
 const bvOl = v => (v.o || []).map(o => `<div class="bv-ol bv-l${Math.min(o.l || 1, 5)}">${esc(o.t)}</div>`).join('');
 const noteSeq = t => ts.data.verses.flatMap((v, vi) => (v.p || []).map((x, xi) => x && typeof x === 'object' && (t === 'n' ? x.n : x.x) ? { vi, xi } : null).filter(Boolean));
@@ -1297,9 +1306,12 @@ function renderText() {
     done = null;
   }
   // 綱目：這篇的小標題（點了跳過去）＋全書目錄
-  const hasOl = ts.view !== 'toc' && (ts.kind === 'book' || ts.kind === 'ls' || ts.kind === 'gs');
+  const hasOl = ts.view !== 'toc' && (ts.kind === 'book' || ts.kind === 'ls' || ts.kind === 'gs' || ts.kind === 'bible' || ts.kind === 'gd');
   let ol = '';
-  if (hasOl && ts.ol) {
+  if (hasOl && ts.ol && (ts.kind === 'bible' || ts.kind === 'gd')) {
+    const bk = tsBook(), cc = ts.kind === 'bible' ? [CHAPTERS[ts.arg][1]] : [...new Set(d.verses.map(v => CHAPTERS[v.ch][1]))];
+    ol = `<div class="ol-pop bol"><div class="bol-t">${esc(bk)}　綱目</div>${!ts.bol ? '<div class="muted small">載入中…</div>' : ts.bol.length ? ts.bol.map(o => { const m = o.t.match(/^(.*)　(\S+)$/); return `<button class="ol-i bl${Math.min(o.l || 1, 5)} ${cc.includes(o.c) ? 'cur' : ''}" data-ts="bjump" data-c="${o.c}" data-v="${o.v}">${esc(m ? m[1] : o.t)}${m ? ` <span class="ol-r">${esc(m[2])}</span>` : ''}</button>`; }).join('') : '<div class="muted small">這卷書沒有綱目</div>'}</div>`;
+  } else if (hasOl && ts.ol) {
     const heads = ts.kind === 'book' ? d.paras.map((p, i) => isHead(p) ? [i, unHead(p)] : null).filter(Boolean)
       : d.blocks.map((x, i) => x.h ? [i, x.h, x.lv] : null).filter(Boolean);
     const multi = ts.kind === 'ls' || ts.kind === 'gs' || bookFix(shelf().find(x => x.id === ts.arg)).toc.length > 1;
@@ -1350,6 +1362,16 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     gsCheckin(wk0, n, (db.ls.coTitles || {})[k] || ts.data.title); save();
     if (n < 6) return openCo(wk0, n + 1);
     toast('本週讀完了'); return renderText();
+  }
+  if (b.dataset.ts === 'ol' && (ts.kind === 'bible' || ts.kind === 'gd') && !ts.ol && !ts.bol) {
+    const n = bookNo(tsBook());
+    getJSON(`api/bible?b=${n}&ol=1`, `bol-${n}`).then(r => { ts.bol = r.ol || []; if (ts.ol) renderText(); }).catch(() => { ts.bol = []; if (ts.ol) renderText(); });
+  }
+  if (b.dataset.ts === 'bjump') {
+    const c = +b.dataset.c, v = +b.dataset.v, bk = tsBook(), ci = CHAPTERS.findIndex(([n, x]) => n === bk && x === c);
+    const vi = ts.data.verses.findIndex(x => x.v === v && (ts.kind === 'bible' ? ts.arg === ci : x.ch === ci));
+    if (vi < 0) { if (ci >= 0) { const keep = ts.bol; openText('bible', ci); ts.bol = keep; ts.goV = v; } return; }
+    ts.ol = false; renderText(); bvScroll(vi); return;
   }
   if (b.dataset.ts === 'ol') { ts.ol = !ts.ol; const y = dlg.querySelector('.rd-body').scrollTop; renderText(); dlg.querySelector('.rd-body').scrollTop = y; return; }
   if (b.dataset.ts === 'jump') {
@@ -3305,6 +3327,7 @@ const TOUR = [
   ['reader', '#reader .rnote textarea', '摸著', '讀完把摸著寫在這裡，會自動儲存，整理到簿本的「本週摸著」。', '晨興'],
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
   ['today', '.bp-way', '讀經：章節／指引', '「章節」是一章一章讀；「指引」照《新約聖經恢復本讀經指引（進階版）》一天一段：禱告、禱讀、當天經文都放在一起，填空直接點格子打字，會自動儲存。點底線的經節或註解可以看內容。', '讀經', 17],
+  ['today', '.bp-way', '讀經：綱目', '經文裡會插著恢復本的綱目。打開一章後，按左上角「綱目」看整卷書的綱目，點一條就跳到那段經文。', '讀經', 20],
   ['today', '.bp-who', '讀經：陪小羊', '切到「陪小羊」，按「＋ 新增小羊」取名字，每隻小羊有自己的進度。陪他讀的章不會算到你自己的打卡。', '讀經', 16],
   ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
   ['today', '.ls-mode', '生命讀經：選讀法', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。', '生命讀經'],
@@ -3347,7 +3370,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 19;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 20;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {

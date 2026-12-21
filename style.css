@@ -976,3 +976,9 @@ textarea.has-mic{min-height:70px}
   nav button svg{width:24px;height:24px}
   dialog.sheet{max-width:920px}
 }
+.ol-pop.bol{max-height:62vh;gap:0;padding:4px 8px}
+.bol-t{font-weight:600;padding:8px 10px;color:var(--ink);position:sticky;top:-4px;background:#f8fafc}
+.ol-pop.bol .ol-i{font-weight:500;color:var(--ink);font-size:15px;padding:9px 10px;border-bottom:1px solid var(--line);border-radius:0}
+.ol-pop.bol .ol-r{color:#b0703f;font-weight:400;margin-left:6px;white-space:nowrap}
+.ol-pop.bol .bl2{padding-left:24px}.ol-pop.bol .bl3{padding-left:40px;font-weight:400}.ol-pop.bol .bl4,.ol-pop.bol .bl5{padding-left:56px;font-weight:400;font-size:14px}
+.ol-pop.bol .cur{background:var(--primary-soft)}
