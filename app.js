@@ -1048,6 +1048,7 @@ function gdItem(it, key, n) {   // 填空：底線換成輸入格；經節／註
     : `<button class="gd-r" data-ts="gdr" data-v="${n.k}-${j}">${esc(p.r)}</button>`).join('');
 }
 // 展開的經節／註解：內容也能劃記（重畫後保持展開）
+const favRef = v => `${BK_SHORT[bookNo(CHAPTERS[v.ch][0]) - 1]}${CHAPTERS[v.ch][1]}:${v.v}`;
 function nbFill(id) {
   const o = ts.nbOpen[id], box = document.getElementById(id); if (!o || !box) return;
   const marks = (db.hl[tsKey()] || {}).items || {};
@@ -1108,9 +1109,11 @@ function renderText() {
   } else if (ts.kind === 'gd') {
     title = d.name; sub = `${d.k === 'ot' ? '舊約讀經指引' : '新約讀經指引'}・${d.r}`;
     const key = `${gdWho()}|${d.k === 'ot' ? 'o' : ''}${d.p}`, n = { i: 0 }, A = (db.gdAns || {})[key] || {};
-    const verses = `<h4 class="bk-h">讀經　${esc(d.r)}</h4><div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `${v.head ? `<div class="gd-ch">${esc(v.head)}</div>` : ''}<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
+    const verses = `<h4 class="bk-h">讀經　${esc(d.r)}</h4><div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `${v.head ? `<div class="gd-ch">${esc(v.head)}</div>` : ''}<p data-pid="v${vi}"><sup class="vn gd-vn ${favHas(favRef(v)) ? 'on' : ''}" data-ts="fav" data-v="${vi}">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
       if (typeof x === 'string') { const h = hlText(x, L, 'v' + vi, base); base += x.length; return h; }
       return `<sup class="${x.n ? 'fn' : 'xr'}" data-ts="note" data-v="${vi}" data-i="${xi}">${x.n || x.x}</sup>`; }).join('')}</span></p><div class="note-box" id="nb-${vi}" hidden></div>`; }).join('')}</div>`;
+    const favList = () => ['f0', 'f1', 'f2'].map(j => A[j]).filter(Boolean).join('、').split(/[、，,\s]+/).filter(Boolean);
+    function favHas(r) { return favList().includes(r); }
     // 順序：禱讀 → 經文 → 填空（問答）→ 參讀（小字）→ 禱告 → 結語
     const G = { pr: [], fill: [], ref: [], pray: [], end: [] };
     d.secs.forEach((s, si) => {
@@ -1121,7 +1124,7 @@ function renderText() {
       G[grp].push({ s, si, items, h });
     });
     const paras = (g, cls) => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="para gd-p ${cls}">${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('');
-    const fav = () => `<textarea class="gd-ta gd-fav" data-gk="${esc(key)}" data-gi="f0" rows="1" placeholder="寫下你喜歡的經節">${esc(['f0', 'f1', 'f2'].map(j => A[j]).filter(Boolean).join('、'))}</textarea>`;
+    const fav = () => `<textarea class="gd-ta gd-fav" data-gk="${esc(key)}" data-gi="f0" rows="1" placeholder="點上面經文的節數就能加入，也可以打字">${esc(['f0', 'f1', 'f2'].map(j => A[j]).filter(Boolean).join('、'))}</textarea>`;
     const qa = g => g.s.qa.map((q, j) => `<div class="gd-q"><div class="gd-qt">${j + 1}. ${esc(q.q)}</div><textarea class="gd-ta" data-gk="${esc(key)}" data-gi="q${j}" rows="2" placeholder="寫下你的回答…">${esc(A['q' + j] || '')}</textarea>${q.a ? `<div class="muted small gd-hint">提示：${esc(q.a)}</div>` : ''}</div>`).join('');
     body = G.pr.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('') + verses + `<h4>你喜歡的經節</h4>${fav()}`
       + G.fill.filter(g => !(/你喜歡/.test(g.h) && !g.items.length)).map(g => `<h4>${esc(g.h)}</h4>${g.s.qa && g.s.qa.length ? qa(g) : paras(g, 'gd-fill')}`).join('')
@@ -1321,6 +1324,13 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     bookCheckin(bk);
     if (ci < bk.toc.length - 1) { bk.ci = ci + 1; bk.at = null; delete bk.atN; save(); return openBook(ts.arg, ci + 1); }
     save(); toast('這本讀完了'); return renderText();
+  }
+  if (b.dataset.ts === 'fav') {   // 點經節號碼：加進／移出「你喜歡的經節」
+    const ta = dlg.querySelector('.gd-fav'); if (!ta) return;
+    const r = favRef(ts.data.verses[+b.dataset.v]), L = ta.value.split(/[、，,\s]+/).filter(Boolean), on = L.includes(r);
+    ta.value = (on ? L.filter(x => x !== r) : [...L, r]).join('、');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    b.classList.toggle('on', !on); toast(on ? `已移出 ${r}` : `已加入喜歡的經節 ${r}`); return;
   }
   if (b.dataset.ts === 'gdr' || b.dataset.ts === 'note') {
     const o = b.dataset.ts === 'gdr' ? { t: 'gdr', v: b.dataset.v } : { t: 'note', vi: +b.dataset.v, xi: +b.dataset.i };

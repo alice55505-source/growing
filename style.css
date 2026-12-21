@@ -931,3 +931,5 @@ html,dialog,.para,.bk-p{-webkit-tap-highlight-color:transparent}
 .gd-q textarea{width:100%;box-sizing:border-box}
 .gd-hint{margin-top:4px}
 .gd-fav{width:100%;box-sizing:border-box;margin:6px 0 4px}
+.gd-vn{cursor:pointer;border-radius:6px;padding:1px 3px}
+.gd-vn.on{background:var(--primary);color:#fff !important}
