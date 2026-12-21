@@ -4059,3 +4059,17 @@ function collectView(from, to) {
     ${L.map(x => `<div class="entry"><div class="meta"><span>${fmtDate(x.date)}・${esc(x.who)}${x.grp ? `・${esc(x.grp)}` : ''}${x.c ? `・${esc(x.c)}` : ''}</span></div>
       <div class="word">${favWhole('c|' + x.id, x.t, { date: x.date, cat: '收集', label: x.who, text: x.t })}</div></div>`).join('')}</section>`;
 }
+
+/* ---------- 所有輸入格隨字數長高，不用在格子裡捲動 ---------- */
+function autoGrow(t) {
+  if (!t || t.tagName !== 'TEXTAREA' || !t.offsetParent) return;
+  const b = t.offsetHeight - t.clientHeight;   // 邊框
+  t.style.height = 'auto'; t.style.height = t.scrollHeight + b + 'px';
+}
+const growAll = root => (root.querySelectorAll ? root.querySelectorAll('textarea') : []).forEach(autoGrow);
+document.addEventListener('input', ev => autoGrow(ev.target), true);
+document.addEventListener('toggle', ev => growAll(ev.target), true);   // 收合的格子打開時
+let growQ = 0;
+new MutationObserver(() => { if (growQ) return; growQ = requestAnimationFrame(() => { growQ = 0; growAll(document); }); })
+  .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open'] });
+addEventListener('resize', () => growAll(document));

@@ -82,7 +82,7 @@ label.f{display:block;font-size:13px;color:var(--muted);letter-spacing:.12em;mar
 input[type=text],input[type=search],input[type=password],input[type=url],input[type=date],input[type=number],textarea,select{width:100%;font-family:var(--sans);font-size:16px;font-weight:400;padding:11px 14px;
   border:1px solid var(--line);border-radius:14px;background:#f7f9fb;color:var(--ink);min-height:46px;-webkit-appearance:none;appearance:none;
   transition:border-color .2s,box-shadow .2s,background .2s}
-textarea{resize:vertical;line-height:1.7;margin-top:8px}
+textarea{resize:none;overflow:hidden;line-height:1.7;margin-top:8px}
 form>textarea:first-of-type{margin-top:8px}
 label.f+textarea{margin-top:0}
 input:focus,textarea:focus,select:focus{outline:none;border-color:#a9bfd4;background:#fff;box-shadow:0 0 0 4px var(--primary-soft)}
