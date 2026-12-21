@@ -1333,6 +1333,7 @@ function renderText() {
   if (trIn) { dlg.appendChild(trBox); setTimeout(tourPlace, 30); }
   if (ts.nbOpen) Object.keys(ts.nbOpen).forEach(nbFill);
   if (ts.kind === 'gd') favShow();
+  { const c = ts.ol && dlg.querySelector('.ol-pop.bol .cur'); if (c) c.parentNode.scrollTop = c.offsetTop - 50; }
   barScroll(dlg);  auAfter();
 }
 document.getElementById('textSheet').addEventListener('click', ev => {
