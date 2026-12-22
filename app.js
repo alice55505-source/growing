@@ -310,7 +310,13 @@ function bookCard() {
   const lm = db.bkMode === 'lamb', L = bkLamb();
   const list = lm && !L ? [] : shelf().map(bookFix).sort((a, b) => (b.read || b.added).localeCompare(a.read || a.added));
   const who = `<div class="seg bp-who bk-who"><button data-act="bk-mode" data-v="self" class="${lm ? '' : 'on'}">自己讀</button><button data-act="bk-mode" data-v="lamb" class="${lm ? 'on' : ''}">陪小羊</button></div>`
-    + (lm ? `<div class="bp-lambs">${bkLambs().map(x => `<button class="chip ${L && x.id === L.id ? '' : 'ghost'}" data-act="bk-lamb" data-v="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="bk-lamb-add">＋ 新增小羊</button>${L ? `<button class="chip ghost danger-t" data-act="bk-lamb-del">刪除${esc(L.name)}</button>` : ''}</div>` : '');
+    + (lm && bkLambs().length ? `<div class="bp-lambs">${bkLambs().map(x => `<button class="chip ${L && x.id === L.id ? '' : 'ghost'}" data-act="bk-lamb" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : '')
+    + (lm && !bkLambs().length ? `<div class="btns"><button class="btn ghost" data-act="bk-lamb-add">＋ 新增小羊</button></div>` : '');
+  // 新增／改名／刪除收在最下面的「管理小羊」，不跟名字擠在一起，免得誤按
+  const lambSet = lm && L ? `<details class="fold-in mr-set"><summary>管理小羊</summary>
+      <form id="bkLambForm"><label class="f">小羊名字</label><div class="row"><div><input type="text" name="name" value="${esc(L.name)}" maxlength="20" required></div></div>
+        <div class="btns"><button class="btn ghost danger-t" type="button" data-act="bk-lamb-del">刪除${esc(L.name)}</button><button class="btn ghost" type="submit">改名</button></div></form>
+      <div class="btns"><button class="btn ghost" type="button" data-act="bk-lamb-add">＋ 新增小羊</button></div></details>` : '';
   const sub = lm ? (L ? `陪 ${esc(L.name)} 讀・${list.length} 本` : '先新增小羊') : e ? '今日已完成' : list.length ? `${list.length} 本在讀` : '搜尋書名開始讀';
   return `
   <section class="card task ${e ? 'is-done' : ''}">
@@ -326,6 +332,7 @@ function bookCard() {
       <button class="btn" type="submit" ${bookBusy ? 'disabled' : ''}>${bookBusy ? '讀取中…' : '加入'}</button>
     </form>
     <div class="bk-res" id="bkRes"></div>`}
+    ${lambSet}
   </section>`;
 }
 // 今日卡片直接顯示正在讀的那章：從上次讀到的地方往下幾段
@@ -885,7 +892,7 @@ function bibleCard() {
       ${gd ? ['ot', 'nt'].filter(k => gdTocs[k]).map(k => `<form id="gdForm" data-k="${k}"><label class="f">${GD_NAME[k]}從哪一天開始</label><select name="gi">${gdTocs[k].map((x, i) => `<option value="${i}" ${i === gdPos(k) ? 'selected' : ''}>${gdName(x)}　${esc(x.r)}</option>`).join('')}</select>
         <div class="btns"><button class="btn ghost" type="submit">儲存${GD_NAME[k]}進度</button></div></form>`).join('') : ''}
       <p class="muted small">之後從${L ? '讀到' : '你讀到'}的地方自動接下去，沒讀完的隔天會留著。</p>
-      ${L ? `<form id="lambForm"><label class="f">小羊名字</label><div class="row"><div><input name="name" value="${esc(L.name)}" maxlength="20" required></div></div>
+      ${L ? `<form id="lambForm"><label class="f">小羊名字</label><div class="row"><div><input type="text" name="name" value="${esc(L.name)}" maxlength="20" required></div></div>
         <div class="btns"><button class="btn ghost danger-t" type="button" data-act="lamb-del">刪除${esc(L.name)}</button><button class="btn ghost" type="submit">改名</button></div></form>` : ''}
     </details>`}
   </section>`;
@@ -3232,6 +3239,7 @@ view.addEventListener('submit', ev => {
     save(); toast(`本週：${uwTitle(0)}`); keepScroll = true; return render();
   }
   if (form.id === 'gdForm') { BP()[gdF(form.dataset.k)] = +f.gi || 0; save(); keepScroll = true; render(); toast('指引進度已更新'); return; }
+  if (form.id === 'bkLambForm') { const L = bkLamb(), n = (f.name || '').trim().slice(0, 20); if (L && n) { L.name = n; save(); keepScroll = true; render(); toast('已改名'); } return; }
   if (form.id === 'lambForm') { const L = curLamb(), n = (f.name || '').trim().slice(0, 20); if (L && n) { L.name = n; save(); keepScroll = true; render(); toast('已改名'); } return; }
   if (form.id === 'bpForm2') {
     const bi = +f.book; const ch = Math.max(1, Math.min(BOOKS[bi][1], parseInt(f.ch) || 1));
