@@ -2284,7 +2284,7 @@ function barScroll(dlg) {
   }, { passive: true });
 }
 // 劃記模式：不用系統選字（避免跳出複製／搜尋選單），手指橫向劃過就畫上
-let pm = localStorage.getItem(STORE + '-pm') !== '';
+let pm = localStorage.getItem(STORE + '-pm') === '1';   // 劃記預設關閉；打開後會記住
 function caretAt(x, y) {
   if (document.caretPositionFromPoint) { const q = document.caretPositionFromPoint(x, y); if (q && q.offsetNode) return [q.offsetNode, q.offset]; }
   if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) return [r.startContainer, r.startOffset]; }
