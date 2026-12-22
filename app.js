@@ -2184,7 +2184,7 @@ async function loadDigest(body, at) {
     }
     if (!document.body.contains(body)) return;
     const items = dgCache[key]; dgAt[key] = at;
-    const up = `<div class="dg-up-row"><label class="bk-up dg-up">${items.length ? '＋PDF' : '＋ 上傳文摘 PDF（大家都會看到）'}<input type="file" accept="application/pdf,.pdf" class="dg-pdf" data-k="${esc(key)}" hidden></label></div>`;
+    const up = '';   // 自己上傳文摘已取消（辨識錯字太多）
     // 好幾份文摘：上面一排分頁切換，一次只顯示一份
     const di = Math.min(mrOpt.di || 0, Math.max(0, items.length - 1)), x = items[di];
     body.innerHTML = items.length ? up + (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
@@ -3663,7 +3663,6 @@ const TOUR = [
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
   ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
-  ['today', '#mrBody .dg-up', '上傳職事文摘', '網站沒更新時，在「職事文摘」分頁按「上傳文摘 PDF」，手機會把 PDF 轉成文字（圖片檔也會辨識），上傳後所有人都看得到。', '晨興', 23],
   ['reader', '#reader .mrx-b', '自己打要點、問題', '網站上沒有要點或問題時，按「自己打要點」「打這天的問題」或「編輯」打進去。儲存後所有人都會看到，會標示是誰打的。', '晨興', 22],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記，會自動對齊整句（從句首劃到句點），不用對準第一個字；關掉就可以長按選字複製。', '晨興', 21],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
