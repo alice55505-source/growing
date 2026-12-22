@@ -692,6 +692,7 @@ async function openBook(id, ci) {
   // 晨興聖言體舊的快取沒有分天：重抓一次
   if (paras && /晨興/.test(b.title) && paras.some(p => /^[（(]\s*《[^》]{1,40}》[^（）()]{0,40}[）)][。.]?$/.test(p))) paras = null;   // 出處單獨一段的舊快取
   if (paras && !(chPre(id, ci) || {}).days && (paras.filter(p => /^§§[週周][一二三四五六]$/.test(p)).length >= 3 || (/晨興/.test(b.title) && paras.some(p => /^(§§)?學習與光照$/.test(p))))) paras = null;
+  if (paras && /^data\//.test((b.toc[ci] || {}).u || '')) paras = null;   // 內建書：每次照最新版（內容會修訂），不用舊快取
   if (!paras) {
     ts = { kind: 'book', arg: id, ci, data: null };
     dlg.innerHTML = `<div class="rd-head"><div class="grab"></div><div class="rd-row"><div class="rd-t">${esc(b.toc[ci].t)}</div><button class="x" data-ts="close" aria-label="關閉">✕</button></div></div><div class="rd-body"><div class="muted center pad">載入中…</div></div>`;
@@ -1450,7 +1451,14 @@ function renderText() {
             : Array.from({ length: w.b - w.a }, (_, j) => w.a + j).filter(i => i > w.a || !/^[週周][一二三四五六日]/.test(unHead(d.paras[i]))).map(i => paraHtml(i) + (/學習與光照/.test(w.n) && /[？?]\s*$/.test(d.paras[i]) ? bkAnsHtml(`${bk.id}|${ci}|${i}`) : '')).join(''));   // 初信讀本：每天的課名留著
       } else body = (pre ? (pre.read ? `<details class="bk-pre"><summary>讀經</summary><div class="bk-pre-b">${esc(pre.read)}</div></details>` : '')
         + ((pre.ol || []).length ? `<details class="bk-pre"><summary>綱目</summary><div class="bk-pre-b">${pre.ol.map(x => { const k = x.indexOf('|'), l = k > 0 ? +x.slice(0, k) || 1 : 1; return `<div class="bk-ol" style="padding-left:${(Math.min(l, 6) - 1) * 1.1}em">${esc(k > 0 ? x.slice(k + 1) : x)}</div>`; }).join('')}</div></details>` : '') : '')
-        + d.paras.map((p, i) => paraHtml(i)).join('');
+        + (() => {   // 「參考資料」一律收到最下面、縮小、收合（段落編號不變，劃記照舊）
+          const ref = new Set();
+          d.paras.forEach((p, i) => { if (isHead(p) && /^(參考資料|參考書目|參讀)[:：]?$/.test(unHead(p).trim())) { ref.add(i); for (let j = i + 1; j < d.paras.length && !isHead(d.paras[j]) && !d.paras[j].startsWith('§'); j++) ref.add(j); }
+            else if (/^參考資料[:：]/.test(p)) ref.add(i); });
+          const main = d.paras.map((p, i) => ref.has(i) ? '' : paraHtml(i)).join('');
+          const rp = [...ref].filter(i => !isHead(d.paras[i])).map(i => d.paras[i].replace(/^參考資料[:：]\s*/, ''));
+          return main + (rp.length ? `<details class="bk-fold"><summary>參考資料</summary><div>${rp.map(x => `<p>${esc(x)}</p>`).join('')}</div></details>` : '');
+        })();
       body += (N > 1 ? `<div class="bk-nav">
             ${ci > 0 ? `<button class="btn ghost" data-ts="ch" data-v="${ci - 1}">‹ 上一篇</button>` : '<span></span>'}
             <button class="btn ghost" data-ts="toc">目錄</button>
