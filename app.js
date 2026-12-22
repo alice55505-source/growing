@@ -4666,7 +4666,7 @@ function renderGrpSet(mode, box = document.getElementById('grpSet')) {
   if (!c) { box.innerHTML = `<p class="muted small">要先到設定裡設定同步密碼，才能建立或加入小組。${inv ? '（有一個小組邀請等你加入）' : ''}</p>`; return; }
   if (mode === 'new') {
     box.innerHTML = `<form class="sy-form" id="gpNewForm"><input type="text" name="name" maxlength="20" placeholder="小組名稱，例如：青職晨興小組" required data-nomic>
-      <label class="f">公開給組員看的項目（之後可以改）</label>${grpPubHtml({ chk: 1, streak: 1, co: 1 })}
+      <label class="f">公開給組員看的項目（之後可以改）</label>${grpPubHtml({ chk: 1, streak: 1, co: 1, mo: 1, ph: 1 })}
       <p class="muted small">小組不會公開，只有拿到邀請的人能加入。</p>
       <div class="btns"><button class="btn ghost" type="button" data-gs="back">取消</button><button class="btn" type="submit">建立</button></div></form>`;
     box.querySelector('[data-gs=back]').onclick = () => renderGrpSet(undefined, box);

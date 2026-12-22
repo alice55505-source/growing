@@ -16,7 +16,7 @@ const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', 
 const AB = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rand = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => AB[x % AB.length]).join('');
 const PUB_KEYS = ['chk', 'streak', 'co', 'mo', 'ph', 'inv'];   // 代禱事項一律不分享   // inv：組員也可以邀請（預設只有房主）
-const PUB_DEF = { chk: 1, streak: 1, co: 1, mo: 0, ph: 0, inv: 0 };
+const PUB_DEF = { chk: 1, streak: 1, co: 1, mo: 1, ph: 1, inv: 0 };
 const cleanPub = p => Object.fromEntries(PUB_KEYS.map(k => [k, p && p[k] ? 1 : 0]));
 const cleanName = s => String(s || '').trim().slice(0, 20);
 const cleanNick = s => String(s || '').trim().slice(0, 12) || '（沒有名字）';
