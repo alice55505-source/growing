@@ -1987,7 +1987,8 @@ function hlText(text, all, pid, base = 0) {
 }
 // 綱目、要點：同一排兩個按鈕，點了在下面展開（再點一次收起）
 var mrPts = {};
-const ptsRaw = d => (((mrPts[`${d.series}|${d.week}`] || {}).days || {})[d.day]) || null;
+// 網站的要點（文字）；網站只放圖片時，用 data/mrq.json 裏整理好的「_p|系列|週」
+const ptsRaw = d => { const r = (((mrPts[`${d.series}|${d.week}`] || {}).days || {})[d.day]) || null; if (r && (r.p || []).length) return r; const s = (((mrQ || {})[`_p|${d.series}|${d.week}`]) || {})[d.day]; return s ? { ...(r || {}), t: s.t, p: s.p } : r; };
 // 自訂要點、問題（大家共用）：網站沒有時有人打了，全部人都看得到；有打就以自訂的為準
 var mrX = {}, mrxReg = {};
 const mrxOf = d => (((mrX[`${d.series}|${d.week}`] || {}).days || {})[d.day]) || null;
@@ -2005,7 +2006,7 @@ async function mrxLoad(d) {
     mrX[k] = { days: j.days || {}, at: Date.now() }; return ch;
   } catch (e) { return false; }
 }
-async function ptsLoad(d) { const [a, b] = await Promise.all([ptsLoad0(d), mrxLoad(d)]); return a || b; }
+async function ptsLoad(d) { const [a, b, c] = await Promise.all([ptsLoad0(d), mrxLoad(d), mrQ === null ? mrQLoad().then(() => true) : false]); return a || b || c; }
 const mrxBtn = (d, f, t) => { const k = `${d.series}|${d.week}|${d.day}`; mrxReg[k] = d; return `<button type="button" class="cp-b mrx-b" data-mrx="${esc(k)}" data-f="${f}">${t}</button>`; };
 function mrxEdit(k, f) {
   const d = mrxReg[k]; if (!d) return;
@@ -3635,7 +3636,6 @@ const TOUR = [
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
   ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
-  ['today', '#bkForm', '福音牧養材料', '書報搜尋「福音牧養材料」就能加入《福音牧養材料（精簡版）》：24 課，每課有禱讀經文、福音信息、生活操練和詩歌簡譜，適合一對一或家聚會使用。', '書報', 24],
   ['today', '#mrBody .dg-up', '上傳職事文摘', '網站沒更新時，在「職事文摘」分頁按「上傳文摘 PDF」，手機會把 PDF 轉成文字（圖片檔也會辨識），上傳後所有人都看得到。', '晨興', 23],
   ['reader', '#reader .mrx-b', '自己打要點、問題', '網站上沒有要點或問題時，按「自己打要點」「打這天的問題」或「編輯」打進去。儲存後所有人都會看到，會標示是誰打的。', '晨興', 22],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記，會自動對齊整句（從句首劃到句點），不用對準第一個字；關掉就可以長按選字複製。', '晨興', 21],
@@ -3689,7 +3689,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 24;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 23;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -3790,10 +3790,12 @@ function tourEnd() {
   demoOff(); nbSec = 'week';
   tourAt = -1; tourEl = null; db.guided = 3; save(); localStorage.setItem(STORE + '-seenV', NEWV); go('today'); window.scrollTo(0, 0);
 }
-// g：只看某一類（例如「代禱」）；不給就從頭全部
+// 從頭看的導覽只走這幾個重點；其餘在「說明」裏照分類點開看
+const TOUR_KEY = new Set(['今日打卡', '晨興：先設定進度', '綱目與要點', '劃記開關', '摸著', '讀經：先設定進度', '讀經：閱讀', '生命讀經：選讀法', '書報', '美地', '今日代禱', '加入代禱事項', '簿本', '小組', '設定']);
+// g：只看某一類（例如「代禱」）；不給就從頭看重點
 const showGuide = g => {
   tourMode = g ? 'group' : 'all';
-  tourList = TOUR.map((x, i) => [x[4], i]).filter(([n]) => !g || n === g).map(([, i]) => i);
+  tourList = TOUR.map((x, i) => [x, i]).filter(([x]) => g ? x[4] === g : TOUR_KEY.has(x[2])).map(([, i]) => i);
   setTimeout(() => tourGo(0, 1), 300);
 };
 // 只展示沒看過的新功能
