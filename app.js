@@ -4908,3 +4908,14 @@ document.addEventListener('change', async ev => {
   await addBook('local:' + id, f.name.replace(/\.pdf$/i, ''), { pdf: 1 });
   if (!allBooks().some(b => b.url === 'local:' + id)) pdfDel(id);   // 加入失敗：檔案也清掉
 });
+
+/* 打字時（鍵盤打開）把下面的分頁列、美地球收起來，不擋住打字框 */
+(() => {
+  const isField = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color)$/.test(el.type)) || el.isContentEditable);
+  const upd = () => {
+    const vv = window.visualViewport, kbd = vv ? innerHeight - vv.height > 120 : false;
+    document.body.classList.toggle('kb', isField(document.activeElement) && (kbd || isMobile()));
+  };
+  document.addEventListener('focusin', upd); document.addEventListener('focusout', () => setTimeout(upd, 50));
+  if (window.visualViewport) visualViewport.addEventListener('resize', upd);
+})();
