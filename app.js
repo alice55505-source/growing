@@ -3784,7 +3784,7 @@ const TOUR = [
   ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、晨興都能聽朗讀，書報用手機內建語音。打開「朗讀」後，點哪一節、哪一段就從那裡往下念；不用就關掉。讀經念完自動打卡接下一章。音檔線上串流，不佔手機空間。', '生命讀經', 9],
   ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面；李文集可加年份，如「李文集 1968」），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。不讀的書往左滑就能刪除。', '書報', 11],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
-  ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上記一則美地：按住麥克風說話，放開就停；也可以直接打字。按住球可以拖到旁邊。所有打字框的麥克風都一樣：按住說、放開停。', '美地', 18],
+  ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上記一則美地。長按球直接說話，放開就自動記下；點一下則打開框打字。按住球拖動可以移到旁邊。所有打字框的麥克風都一樣：按住說、放開停。', '美地', 25],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
   ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。按住右邊的麥克風說話，放開就停。', '代禱'],
   ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項（以下是示範內容）。', '代禱'],
@@ -4776,23 +4776,49 @@ view.addEventListener('click', ev => {
     b.style.left = b.style.right = ''; b.style.transform = '';
   };
   place(); addEventListener('resize', place);
-  let sx, sy, drag = false, down = false;
-  b.addEventListener('pointerdown', e => { down = true; drag = false; sx = e.clientX; sy = e.clientY; b.setPointerCapture(e.pointerId); });
+  // 長按球：直接語音打字，放開就存成一則美地（不打開框）
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const tip = document.createElement('div'); tip.id = 'landTip'; tip.hidden = true; document.body.append(tip);
+  const showTip = t => { const r = b.getBoundingClientRect(); tip.textContent = t; tip.hidden = false; tip.style.bottom = (innerHeight - r.top + 10) + 'px'; tip.classList.toggle('l', pos.s === 'l'); };
+  let vs = null;
+  function vListen(s) {
+    const r = new SR(); s.r = r; r.lang = 'zh-TW'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
+    let got = false;
+    r.onresult = ev => { const res = ev.results[ev.results.length - 1], t = res[0].transcript.trim();
+      if (res.isFinal) { if (!got) { got = true; if (t && t !== s.txt[s.txt.length - 1]) s.txt.push(t); } showTip(s.txt.join('，') || '聽你說…'); }
+      else showTip([...s.txt, t].filter(Boolean).join('，') || '聽你說…'); };
+    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('請允許使用麥克風'); s.hold = false; } };
+    r.onend = () => { if (s.hold && vs === s) setTimeout(() => { if (s.hold && vs === s) { try { vListen(s); } catch (e) { vEnd(s); } } else vEnd(s); }, 120); else vEnd(s); };
+    r.start();
+  }
+  function vStart() { const s = vs = { hold: true, txt: [] }; b.classList.add('rec'); showTip('聽你說…（放開就記下）'); if (navigator.vibrate) navigator.vibrate(30); try { vListen(s); } catch (e) { vEnd(s); } }
+  function vRelease() { const s = vs; if (!s || !s.hold) return; s.hold = false; b.classList.remove('rec'); try { s.r.stop(); } catch (e) { vEnd(s); } setTimeout(() => { if (vs === s) { try { s.r.abort(); } catch (e) {} vEnd(s); } }, 2500); }
+  function vEnd(s) {
+    if (vs !== s) return; vs = null; b.classList.remove('rec'); tip.hidden = true;
+    const word = s.txt.join('\n').trim(); if (!word) return toast('沒有聽到聲音');
+    db.land.push({ id: uid(), date: today(), time: normTime(nowHHMM()), word }); save(); toast('已記下美地'); keepScroll = true; render();
+  }
+  let sx, sy, drag = false, down = false, voice = false, lpT = 0;
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('pointerdown', e => { down = true; drag = false; voice = false; sx = e.clientX; sy = e.clientY; b.setPointerCapture(e.pointerId);
+    clearTimeout(lpT); if (SR) lpT = setTimeout(() => { if (down && !drag) { voice = true; vStart(); } }, 450); });
   b.addEventListener('pointermove', e => {
-    if (!down) return;
+    if (!down || voice) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
     if (!drag && Math.hypot(dx, dy) < 8) return;
-    drag = true; b.classList.add('drag'); b.style.transform = `translate(${dx}px,${dy}px)`;
+    clearTimeout(lpT); drag = true; b.classList.add('drag'); b.style.transform = `translate(${dx}px,${dy}px)`;
   });
   const up = e => {
+    clearTimeout(lpT);
     if (!down) return; down = false; b.classList.remove('drag');
+    if (voice) { vRelease(); return; }
     if (!drag) return;
     const r = b.getBoundingClientRect();
     pos = { s: r.left + r.width / 2 < innerWidth / 2 ? 'l' : 'r', y: innerHeight - r.bottom };
     localStorage.setItem(K, JSON.stringify(pos)); place();
   };
   b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
-  b.addEventListener('click', e => { if (drag) { drag = false; e.preventDefault(); return; } landQuick(true); });
+  b.addEventListener('click', e => { if (drag || voice) { drag = voice = false; e.preventDefault(); return; } landQuick(true); });
 })();
 function landQuick(voice) {
   let d = document.getElementById('landDlg');

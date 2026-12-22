@@ -1043,3 +1043,8 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 .pr-arch{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
 .pr-arch summary{cursor:pointer}
 .pr-arch-i{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;font-size:14px;color:var(--muted)}
+/* 美地球：長按語音 */
+#landFab{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+#landFab.rec{transform:scale(1.18);box-shadow:0 0 0 8px rgba(217,83,79,.25);background:#d9534f}
+#landTip{position:fixed;right:16px;max-width:70vw;padding:10px 14px;border-radius:14px;background:rgba(44,58,72,.92);color:#fff;font-size:15px;line-height:1.5;z-index:60;pointer-events:none}
+#landTip.l{right:auto;left:16px}
