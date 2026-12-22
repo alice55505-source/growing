@@ -3790,12 +3790,12 @@ function tourEnd() {
   demoOff(); nbSec = 'week';
   tourAt = -1; tourEl = null; db.guided = 3; save(); localStorage.setItem(STORE + '-seenV', NEWV); go('today'); window.scrollTo(0, 0);
 }
-// 從頭看的導覽只走這幾個重點；其餘在「說明」裏照分類點開看
-const TOUR_KEY = new Set(['今日打卡', '晨興：先設定進度', '綱目與要點', '劃記開關', '摸著', '讀經：先設定進度', '讀經：閱讀', '生命讀經：選讀法', '書報', '美地', '今日代禱', '加入代禱事項', '簿本', '小組', '設定']);
+// 從頭看的導覽只講表面看不出來的操作（長按、滑動、按住說話…）；看得到的按鈕不解釋，其餘在「說明」裏照分類點開看
+const TOUR_KEY = new Set(['#reader [data-pen=mode]', '#reader [data-pen=toggle]', '#reader .rnote', '#textSheet .bk-mark', '#bkForm', '#landFab', '#prayCard', '.hl-fold', '.col-card', '.entry .word.res', '.yr-fav']);
 // g：只看某一類（例如「代禱」）；不給就從頭看重點
 const showGuide = g => {
   tourMode = g ? 'group' : 'all';
-  tourList = TOUR.map((x, i) => [x, i]).filter(([x]) => g ? x[4] === g : TOUR_KEY.has(x[2])).map(([, i]) => i);
+  tourList = TOUR.map((x, i) => [x, i]).filter(([x]) => g ? x[4] === g : TOUR_KEY.has(x[1])).map(([, i]) => i);
   setTimeout(() => tourGo(0, 1), 300);
 };
 // 只展示沒看過的新功能
