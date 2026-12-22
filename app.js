@@ -2113,7 +2113,7 @@ async function loadDigest(body, at) {
     }
     if (!document.body.contains(body)) return;
     const items = dgCache[key]; dgAt[key] = at;
-    const up = `<div class="dg-up-row"><label class="bk-up dg-up">＋ 上傳文摘 PDF（大家都會看到）<input type="file" accept="application/pdf,.pdf" class="dg-pdf" data-k="${esc(key)}" hidden></label></div>`;
+    const up = `<div class="dg-up-row"><label class="bk-up dg-up">${items.length ? '＋PDF' : '＋ 上傳文摘 PDF（大家都會看到）'}<input type="file" accept="application/pdf,.pdf" class="dg-pdf" data-k="${esc(key)}" hidden></label></div>`;
     // 好幾份文摘：上面一排分頁切換，一次只顯示一份
     const di = Math.min(mrOpt.di || 0, Math.max(0, items.length - 1)), x = items[di];
     body.innerHTML = items.length ? up + (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
