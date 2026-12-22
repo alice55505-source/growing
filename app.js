@@ -1483,7 +1483,7 @@ function auId() {
   if (ts.kind === 'ls') return `l${ts.data.b}_${ts.data.m}`;
   if (ts.kind === 'gs') return `g${ts.arg.x.b}_${ts.arg.x.m}_${ts.arg.x.p}`;
   if (ts.kind === 'book') return `k${ts.arg}_${ts.ci}`;
-  if (ts.kind === 'dg') return 'd' + ts.data.key;
+  if (ts.kind === 'dg') return ts.data.audio ? 'd' + ts.data.key : '';
   return '';
 }
 const auFmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
