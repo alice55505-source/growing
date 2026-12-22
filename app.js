@@ -2075,19 +2075,21 @@ async function loadDigest(body, at) {
   const key = `${at.series}|${at.week}`;
   try {
     if (!dgCache[key] || (!dgCache[key].length && Date.now() - dgCache[key].at > 6e5)) {   // 沒有文摘的結果 10 分鐘後再問一次
-      const j = await (await fetch(`api/mr?digest=1&series=${encodeURIComponent(at.series || '')}&w=${at.week}`)).json();
-      const items = j.items || [], tt = items.length ? await toTrad(items.map(x => x.title)) : [];
+      const [j, cx] = await Promise.all([fetch(`api/mr?digest=1&series=${encodeURIComponent(at.series || '')}&w=${at.week}`).then(r => r.json()).catch(() => ({})), dgxGet(at)]);
+      const items = [...(j.items || []), ...cx], tt = items.length ? await toTrad(items.map(x => x.title)) : [];
       items.forEach((x, i) => { x.title = (tt[i] || x.title).replace(/併/g, '並'); }); items.at = Date.now(); dgCache[key] = items;
     }
     if (!document.body.contains(body)) return;
-    const items = dgCache[key];
+    const items = dgCache[key]; dgAt[key] = at;
+    const up = `<div class="dg-up-row"><label class="bk-up dg-up">＋ 上傳文摘 PDF（大家都會看到）<input type="file" accept="application/pdf,.pdf" class="dg-pdf" data-k="${esc(key)}" hidden></label></div>`;
     // 好幾份文摘：上面一排分頁切換，一次只顯示一份
     const di = Math.min(mrOpt.di || 0, Math.max(0, items.length - 1)), x = items[di];
     body.innerHTML = items.length ? (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
       + `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
       ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
-</div>`
-      : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>`;
+      ${x.cid ? `<div class="muted small dg-by">${esc(x.by || '')} 上傳${dgMine().includes(x.cid) ? `　<button class="chip ghost" type="button" data-dgdel="${x.cid}" data-k="${esc(key)}">刪除</button>` : ''}</div>` : ''}
+</div>` + up
+      : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>` + up;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
     // 預覽高度跟本日、綱目一樣；「閱讀全文」用卡片下面那顆
     body.classList.remove('open');
@@ -2097,14 +2099,62 @@ async function loadDigest(body, at) {
 }
 
 // 文摘 PDF：在手機上取出文字、轉繁體，直接顯示
-var dgText = {};
+var dgText = {}, dgAt = {};
 async function dgTextOf(u) {
+  if (u.startsWith('x:')) return dgText[u] || [];
   if (!dgText[u]) {
     const doc = await pdfDoc(u), lines = await pdfLines(doc, 1, doc.numPages);
     dgText[u] = (await toTrad(pdfParas(lines))).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著').replace(/(?<![公千萬鄉鄰故])里(?!程)/g, '裡'));
   }
   return dgText[u];
 }
+// 大家上傳的文摘（PDF 在手機轉成文字後存到伺服器）
+const dgMine = () => JSON.parse(localStorage.getItem(STORE + '-dgmine') || '[]');
+async function dgxGet(at) {
+  try {
+    const j = await (await fetch(`api/mrx?dg=1&series=${encodeURIComponent(at.series || '')}&w=${at.week}`)).json();
+    return (j.items || []).map(c => { dgText['x:' + c.id] = c.paras; return { title: c.title, pdf: 'x:' + c.id, cid: c.id, by: c.by }; });
+  } catch (e) { return []; }
+}
+async function dgReload(k) { delete dgCache[k]; const m = document.getElementById('mrBody'); if (m && dgAt[k]) loadDigest(m, dgAt[k]); }
+document.addEventListener('change', async ev => {
+  const inp = ev.target.closest('.dg-pdf'); if (!inp) return;
+  const f = inp.files && inp.files[0], k = inp.dataset.k, at = dgAt[k]; inp.value = ''; if (!f || !at) return;
+  const c = syncCfg(); if (!c) { alert('要先設定同步密碼（設定 → 同步）才能上傳，大家才知道是誰傳的。'); return; }
+  const box = document.getElementById('mrBody'), say = h => { if (box && box.isConnected) box.innerHTML = `<div class="muted small center pad">${h}</div>`; };
+  try {
+    say('讀取 PDF 中…');
+    if (!pdfLib) { pdfLib = await import('./vendor/pdfjs/pdf.min.mjs'); pdfLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.mjs'; }
+    const doc = await pdfLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false, verbosity: 0 }).promise;
+    const lines = await pdfLines(doc, 1, doc.numPages);
+    let paras;
+    if (lines.length) paras = pdfParas(lines);
+    else { ocrProg = say; try { paras = await ocrPages(doc, 1, doc.numPages); } finally { ocrProg = null; } }
+    paras = (await toTrad(paras)).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著')).filter(t => t.trim());
+    if (!paras.length) throw new Error('這個 PDF 讀不到文字');
+    const t0 = dgHead(paras[0]) ? paras[0] : f.name.replace(/\.pdf$/i, '');
+    const title = (prompt('文摘標題', t0) || '').trim(); if (!title) { dgReload(k); return; }
+    if (paras[0] === title) paras.shift();
+    say('上傳中…');
+    const r = await fetch('api/mrx', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'dg', id: c.id || c.name, auth: c.auth, series: at.series, w: at.week, title, paras, nick: db.name || '' }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '上傳失敗');
+    localStorage.setItem(STORE + '-dgmine', JSON.stringify([...dgMine(), j.id]));
+    const n = (dgCache[k] || []).length; mrOpt.di = n; toast('已上傳，大家都看得到');
+  } catch (e) { alert(navigator.onLine ? (e.message || '上傳失敗') : '要連上網路才能上傳'); }
+  dgReload(k);
+});
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-dgdel]'); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (!confirm('刪除這份上傳的文摘？大家都會看不到。')) return;
+  const c = syncCfg() || {};
+  try {
+    const r = await fetch('api/mrx', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'dgdel', id: c.id || c.name, auth: c.auth, did: +b.dataset.dgdel }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '刪除失敗');
+    localStorage.setItem(STORE + '-dgmine', JSON.stringify(dgMine().filter(x => x !== +b.dataset.dgdel)));
+    mrOpt.di = 0; toast('已刪除'); dgReload(b.dataset.k);
+  } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能刪除'); }
+}, true);
 const dgHead = t => t.length <= 24 && !/[，。；：、？！」』）)]$/.test(t);   // 短、沒有句讀的行是小標題
 // 今日卡片：每份文摘先直接顯示開頭幾段，「閱讀全文」打開抽屜（可朗讀）
 async function dgLoad(box) {
@@ -3441,6 +3491,7 @@ const TOUR = [
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
   ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
+  ['today', '#mrBody .dg-up', '上傳職事文摘', '網站沒更新時，在「職事文摘」分頁按「上傳文摘 PDF」，手機會把 PDF 轉成文字（圖片檔也會辨識），上傳後所有人都看得到。', '晨興', 23],
   ['reader', '#reader .mrx-b', '自己打要點、問題', '網站上沒有要點或問題時，按「自己打要點」「打這天的問題」或「編輯」打進去。儲存後所有人都會看到，會標示是誰打的。', '晨興', 22],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記，會自動對齊整句（從句首劃到句點），不用對準第一個字；關掉就可以長按選字複製。', '晨興', 21],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
@@ -3493,7 +3544,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 22;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 23;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
