@@ -272,14 +272,19 @@ function taskCard(l) {
 }
 
 /* ---------- 書報：貼目錄連結 → 列出各章 → 點進去讀（簡轉繁、分段、記錄讀到哪） ---------- */
-const shelf = () => db.shelf || (db.shelf = []);
+const myShelf = () => db.shelf || (db.shelf = []);
+// 書報・陪小羊：另一份小羊名單，每隻小羊有自己的書架；陪讀的不算自己的打卡
+const bkLambs = () => db.bkLambs || (db.bkLambs = []);
+const bkLamb = () => db.bkMode === 'lamb' ? bkLambs().find(x => x.id === db.bkLamb) || bkLambs()[0] || null : null;
+const shelf = () => { const L = bkLamb(); return L ? (L.shelf || (L.shelf = [])) : myShelf(); };
+const allBooks = () => [...myShelf(), ...bkLambs().flatMap(l => l.shelf || [])];
 const bookKey = id => STORE + '-book-' + id;
 const chKey = (id, ci) => ci ? `${bookKey(id)}-${ci}` : bookKey(id);
 // 內文快取 {v:2, paras}；有目錄的書若是舊格式（沒有小標題標記）就重抓
 function chParas(id, ci) {
   const raw = JSON.parse(localStorage.getItem(chKey(id, ci)) || 'null');
   if (!raw) return null;
-  if (Array.isArray(raw)) { const b = shelf().find(x => x.id === id); return b && b.toc && b.toc.length > 1 ? null : raw; }
+  if (Array.isArray(raw)) { const b = allBooks().find(x => x.id === id); return b && b.toc && b.toc.length > 1 ? null : raw; }
   // 舊的抓法（v3 以前）把綱目、開頭的讀經混在內文 → 重抓（這篇有劃記就不動，劃記是照第幾段記的、又會同步，換了會對不上）
   if ((raw.v || 0) < 6 && !Object.keys((db.hl[`book|${id}${ci ? '|' + ci : ''}`] || {}).items || {}).length) return null;
   return raw.paras;
@@ -302,21 +307,26 @@ let bookBusy = false;
 function bookCard() {
   const e = todayEntry('books');
   const s = streak('books');
-  const list = shelf().map(bookFix).sort((a, b) => (b.read || b.added).localeCompare(a.read || a.added));
+  const lm = db.bkMode === 'lamb', L = bkLamb();
+  const list = lm && !L ? [] : shelf().map(bookFix).sort((a, b) => (b.read || b.added).localeCompare(a.read || a.added));
+  const who = `<div class="seg bp-who bk-who"><button data-act="bk-mode" data-v="self" class="${lm ? '' : 'on'}">自己讀</button><button data-act="bk-mode" data-v="lamb" class="${lm ? 'on' : ''}">陪小羊</button></div>`
+    + (lm ? `<div class="bp-lambs">${bkLambs().map(x => `<button class="chip ${L && x.id === L.id ? '' : 'ghost'}" data-act="bk-lamb" data-v="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="bk-lamb-add">＋ 新增小羊</button>${L ? `<button class="chip ghost danger-t" data-act="bk-lamb-del">刪除${esc(L.name)}</button>` : ''}</div>` : '');
+  const sub = lm ? (L ? `陪 ${esc(L.name)} 讀・${list.length} 本` : '先新增小羊') : e ? '今日已完成' : list.length ? `${list.length} 本在讀` : '搜尋書名開始讀';
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
       <span class="task-ic">${SVG.books}</span>
-      <div class="task-t">書報${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${e ? '今日已完成' : list.length ? `${list.length} 本在讀` : '搜尋書名開始讀'}</div></div>
+      <div class="task-t">書報${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${sub}</div></div>
       ${bell('books')}<button class="status" data-act="toggle" data-key="books" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
+    ${who}
     ${list.map(bookPreview).join('')}
-    <form id="bkForm" class="bk-form">
+    ${lm && !L ? '' : `<form id="bkForm" class="bk-form">
       <input type="search" name="url" placeholder="搜尋書名，或貼上連結" autocomplete="off" required ${bookBusy ? 'disabled' : ''}>
       <button class="btn" type="submit" ${bookBusy ? 'disabled' : ''}>${bookBusy ? '讀取中…' : '加入'}</button>
     </form>
     <label class="bk-up ${bookBusy ? 'off' : ''}">＋ 上傳 PDF<input type="file" accept="application/pdf,.pdf" id="bkPdf" hidden ${bookBusy ? 'disabled' : ''}></label>
-    <div class="bk-res" id="bkRes"></div>
+    <div class="bk-res" id="bkRes"></div>`}
   </section>`;
 }
 // 今日卡片直接顯示正在讀的那章：從上次讀到的地方往下幾段
@@ -731,6 +741,7 @@ function bookProgress(b) {
   return b.toc.length > 1 ? `${b.title}・${b.toc[b.ci].t}${b.at != null ? ` 第 ${b.at + 1} 段` : ''}` : `${b.title}${b.at != null ? ` 第 ${b.at + 1} 段` : ''}`;
 }
 function bookCheckin(b) {
+  if (bkLamb()) return;   // 陪小羊讀的不算自己的打卡
   const progress = bookProgress(b);
   const e = todayEntry('books');
   if (e && (!e.progress || e.progress.startsWith(b.title))) e.progress = progress;
@@ -1513,7 +1524,7 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     const bk = bookFix(shelf().find(x => x.id === ts.arg));
     bk.toc.forEach((x, i) => localStorage.removeItem(chKey(ts.arg, i)));
     { const bk = shelf().find(x => x.id === ts.arg); if (bk && /^local:/.test(bk.url)) pdfDel(bk.url.slice(6)); }
-    db.shelf = shelf().filter(x => x.id !== ts.arg); save();
+    { const a = shelf(), j = a.findIndex(x => x.id === ts.arg); if (j >= 0) a.splice(j, 1); } save();
     return dlg.close();
   }
   if (b.dataset.ts === 'toc') return openToc(ts.arg);
@@ -3500,6 +3511,18 @@ view.addEventListener('click', ev => {
   if (act === 'gd-open') return openText('gd', { k: b.dataset.k, i: +b.dataset.v });
   if (act === 'gd-reset') { const k = b.dataset.k; if (!confirm(`${GD_NAME[k]}從第一天重新開始？`)) return; BP()[gdF(k)] = 0; save(); keepScroll = true; return render(); }
   if (act === 'bp-mode') { db.bpMode = b.dataset.v === 'lamb' ? 'lamb' : ''; save(); keepScroll = true; return render(); }
+  if (act === 'bk-mode') { db.bkMode = b.dataset.v === 'lamb' ? 'lamb' : ''; save(); keepScroll = true; return render(); }
+  if (act === 'bk-lamb') { db.bkLamb = b.dataset.v; save(); keepScroll = true; return render(); }
+  if (act === 'bk-lamb-add') {
+    const n = (prompt('小羊的名字') || '').trim(); if (!n) return;
+    const x = { id: uid(), name: n.slice(0, 20), shelf: [] }; bkLambs().push(x); db.bkMode = 'lamb'; db.bkLamb = x.id;
+    save(); keepScroll = true; render(); return toast(`已新增 ${x.name}，搜尋書名加入他要讀的書`);
+  }
+  if (act === 'bk-lamb-del') {
+    const L = bkLamb(); if (!L || !confirm(`刪除「${L.name}」和他的書報進度？`)) return;
+    (L.shelf || []).forEach(bk => (bk.toc || []).forEach((x, i) => localStorage.removeItem(chKey(bk.id, i))));
+    db.bkLambs = bkLambs().filter(x => x !== L); db.bkLamb = (db.bkLambs[0] || {}).id; save(); keepScroll = true; return render();
+  }
   if (act === 'bp-lamb') { db.bpLamb = b.dataset.v; save(); keepScroll = true; return render(); }
   if (act === 'lamb-add') {
     const n = (prompt('小羊的名字') || '').trim(); if (!n) return;
@@ -4016,7 +4039,7 @@ async function shareLink(k) {
       if (pos) { const day = (await gsDaysW(pos.w)).find(y => y.d === pos.d); if (day) return 'https://sites.google.com' + encodeURI(day.u); }
       return lsU(g.b, g.m);
     }
-    if (k === 'books') { const b = shelf().map(bookFix).sort((a, b) => (b.read || b.added).localeCompare(a.read || a.added))[0]; if (!b) return ''; const c = b.toc[b.ci || 0]; return (c && c.u) || b.url || ''; }
+    if (k === 'books') { const b = myShelf().map(bookFix).sort((a, b) => (b.read || b.added).localeCompare(a.read || a.added))[0]; if (!b) return ''; const c = b.toc[b.ci || 0]; return (c && c.u) || b.url || ''; }
   } catch (e) {}
   return '';
 }
@@ -4304,7 +4327,7 @@ function grpProg() {
   if (db.ls.mode === 'co') { const g = coToday(); pg.ls = `共追 ${uwTitle(g.k)}・${gsDay(g.n)}${coRead().includes(coKey(g)) ? ' ✓' : ''}`; }
   else { const { b, m } = db.ls, T = (db.ls.tot || {})[b]; pg.ls = `${lsName(b)} 第${m}篇${T ? ` / ${T}篇` : ''}`; }
   // 書報：最近讀的兩本，讀完幾 %
-  const bks = shelf().map(bookFix).sort((a, b) => (b.read || b.added || '').localeCompare(a.read || a.added || '')).slice(0, 2);
+  const bks = myShelf().map(bookFix).sort((a, b) => (b.read || b.added || '').localeCompare(a.read || a.added || '')).slice(0, 2);
   if (bks.length) pg.book = bks.map(x => `${x.title} ${bookPct(x)}`).join('、');
   return pg;
 }
@@ -4758,5 +4781,5 @@ document.addEventListener('change', async ev => {
   try { await pdfPut(id, await f.arrayBuffer()); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
   catch (e) { return toast('手機空間不足，存不下這個 PDF'); }
   await addBook('local:' + id, f.name.replace(/\.pdf$/i, ''), { pdf: 1 });
-  if (!shelf().some(b => b.url === 'local:' + id)) pdfDel(id);   // 加入失敗：檔案也清掉
+  if (!allBooks().some(b => b.url === 'local:' + id)) pdfDel(id);   // 加入失敗：檔案也清掉
 });
