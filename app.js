@@ -1927,7 +1927,7 @@ function foldRow(d, lg) {
 function ptsPanel(d) {
   const P = ptsOf(d); if (!d.day) return '';
   if (!P || !P.t) return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="muted small">這週的要點部落格還沒放上來，放上來後約 10 分鐘內會出現。</div></div>`;
-  const cp = [P.t, ...P.p.map((x, i) => `${i + 1}. ${x}`)].join('\n');
+  const cp = [`週${'日一二三四五六'[d.day]}要點`, P.t, ...P.p.map((x, i) => `${i + 1}. ${x}`)].join('\n');
   return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="pts-t">${esc(P.t)}<button type="button" class="cp-b" data-copy="${esc(cp)}">複製</button></div>${P.p.map((x, i) => `<div class="pts-i"><b>${i + 1}</b>${esc(x)}</div>`).join('')}</div>`;
 }
 document.addEventListener('click', e => {   // 要點、問題的「複製」
@@ -2163,7 +2163,7 @@ function mrQHtml(d) {
     return `<details class="mr-q fold-q"${(db.bkAns || {})[k] ? ' open' : ''}><summary>問題</summary><img class="mr-q-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(g)}&sz=w1600" alt="這週的問題" loading="lazy">${bkAnsHtml(k)}</details>`;
   }
   const has = Q.some((q, i) => (db.bkAns || {})[`mr|${d.series}|${d.week}|${d.day}|${i}`]);
-  return `<details class="mr-q fold-q"${has ? ' open' : ''}><summary>問題（${Q.length}）</summary><div class="cp-row"><button type="button" class="cp-b" data-copy="${esc(Q.map((q, i) => `${i + 1}. ${q.replace(/[（(]\s*P[^）)]*[）)]/g, '')}`).join('\n'))}">複製問題</button></div>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</details>`;
+  return `<details class="mr-q fold-q"${has ? ' open' : ''}><summary>問題（${Q.length}）</summary><div class="cp-row"><button type="button" class="cp-b" data-copy="${esc(`週${'日一二三四五六'[d.day] || ''}問題\n` + Q.map((q, i) => `${i + 1}. ${q.replace(/[（(]\s*P[^）)]*[）)]/g, '')}`).join('\n'))}">複製問題</button></div>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</details>`;
 }
 function noteHtml() {
   const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
