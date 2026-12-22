@@ -404,9 +404,9 @@ async function pdfDoc(url) {
   if (!pdfDocs[url]) pdfDocs[url] = (async () => {
     if (url.startsWith('local:')) {
       const buf = await pdfGet(url.slice(6)); if (!buf) throw new Error('這本 PDF 是在另一支手機上傳的，這裡沒有檔案');
-      return pdfLib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false, verbosity: 0 }).promise;
+      return pdfLib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false, verbosity: 0, cMapUrl: 'vendor/pdfjs/cmaps/', cMapPacked: true }).promise;
     }
-    return pdfLib.getDocument({ url: 'api/pdf?u=' + encodeURIComponent(url), disableRange: true, disableStream: true, isEvalSupported: false, verbosity: 0 }).promise;
+    return pdfLib.getDocument({ url: 'api/pdf?u=' + encodeURIComponent(url), disableRange: true, disableStream: true, isEvalSupported: false, verbosity: 0, cMapUrl: 'vendor/pdfjs/cmaps/', cMapPacked: true }).promise;
   })().catch(e => { delete pdfDocs[url]; throw new Error(/另一支手機/.test(e.message) ? e.message : 'PDF 讀取失敗'); });
   return pdfDocs[url];
 }
@@ -567,7 +567,7 @@ async function pdfChapter(url, e) {
 // 書報搜尋：三個網站的書名清單（伺服器每週更新，手機轉成繁體後存一份）
 var bkIdx = null;
 // 內建的書（整理好放在 data/ 裏）：福音牧養材料
-const LOCAL_BKS = [{ t: '福音牧養材料（精簡版）', u: 'data/gospel.json', local: 1 }];
+const LOCAL_BKS = [{ t: '福音牧養材料（精簡版）', u: 'data/gospel.json', local: 1 }, { t: '初信牧養材料（精簡版）', u: 'data/newbeliever.json', local: 1 }];
 async function bkIndex() {
   if (bkIdx) return bkIdx;
   const r = await bkIndex0(); LOCAL_BKS.forEach(x => { if (!r.some(y => y.u === x.u)) r.unshift(x); }); return r;
@@ -600,7 +600,7 @@ async function bkSearch(q) {
     const terms = tq.split(/\s+/).map(bkNorm).filter(Boolean);
     const have = new Set(shelf().map(b => b.url));
     // 除了書名，也比對來源（李常受文集／李文集、倪柝聲文集／倪文集）和年份
-    const tag = x => x.local ? '福音書庫' : x.pdf ? `李常受文集李文集${x.pdf > 1 ? x.pdf : ''}` : x.lee ? '李文集' : x.nee || /christiansquare/.test(x.u) ? '倪柝聲文集倪文集' : '';
+    const tag = x => x.local ? '書庫' : x.pdf ? `李常受文集李文集${x.pdf > 1 ? x.pdf : ''}` : x.lee ? '李文集' : x.nee || /christiansquare/.test(x.u) ? '倪柝聲文集倪文集' : '';
     const yr = x => x.pdf > 1 ? x.pdf : x.lee ? 1900 + '〇一二三四五六七八九'.indexOf(x.t.match(/一九(.)/)?.[1]) * 10 + '〇一二三四五六七八九'.indexOf(x.t.match(/一九.(.)/)?.[1]) : 9999;
     const hits = idx.map(x => { const n = bkNorm(x.t); return { x, n, a: bkNorm(n + tag(x)), h: terms.every(t => n.includes(t)) }; }).filter(o => terms.every(t => o.a.includes(t)))
       .sort((a, b) => (b.h - a.h) || (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || (a.h ? a.n.length - b.n.length : yr(a.x) - yr(b.x) || a.x.u.localeCompare(b.x.u, undefined, { numeric: true }))).slice(0, 60);
@@ -2240,7 +2240,7 @@ document.addEventListener('change', async ev => {
   try {
     say('讀取 PDF 中…');
     if (!pdfLib) { pdfLib = await import('./vendor/pdfjs/pdf.min.mjs'); pdfLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.mjs'; }
-    const doc = await pdfLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false, verbosity: 0 }).promise;
+    const doc = await pdfLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false, verbosity: 0, cMapUrl: 'vendor/pdfjs/cmaps/', cMapPacked: true }).promise;
     const lines = await pdfLines(doc, 1, doc.numPages);
     let paras;
     if (lines.length) paras = pdfParas(lines);
