@@ -2,7 +2,7 @@
 // GET  ?series=&w=          → {days:{d:{t, p:[], q:[], by, upd}}}
 // POST {id, auth, series, w, d, t, p:[], q:[], nick} → {ok}（全部空白＝刪除）
 // 職事文摘（上傳 PDF 在手機轉成文字）：GET ?dg=1&series=&w= → {items:[{id, title, paras, by}]}
-//   POST {op:'dg', series, w, title, paras, nick} → {id}；{op:'dgdel', did}、{op:'dgedit', did, title, paras} → {ok}（只能刪、改自己上傳的）
+//   POST {op:'dg', series, w, title, paras, nick} → {id}；{op:'dgdel', did}、{op:'dgedit', did, title, paras} → {ok}（刪除只能刪自己上傳的；改文字大家都可以）
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
 let ready = false;
@@ -44,12 +44,12 @@ export async function onRequestPost({ request, env }) {
     const r = await db.prepare('DELETE FROM mrdg WHERE id = ? AND uid = ?').bind(parseInt(b.did) || 0, uid).run();
     return r.meta && r.meta.changes ? json({ ok: 1 }) : json({ error: '只能刪除自己上傳的' }, 403);
   }
-  if (b.op === 'dgedit') {   // 改文字：只有上傳的人能改
+  if (b.op === 'dgedit') {   // 改文字：有同步身分的人都能改（修錯字）
     const paras = (Array.isArray(b.paras) ? b.paras : []).map(x => String(x || '').trim().slice(0, 5000)).filter(Boolean).slice(0, 2000);
     if (!paras.length) return json({ error: '內容不能是空的' }, 400);
-    const r = await db.prepare('UPDATE mrdg SET title = ?, paras = ?, upd = ? WHERE id = ? AND uid = ?')
-      .bind(String(b.title || '').trim().slice(0, 200) || '職事文摘', JSON.stringify(paras), Date.now(), parseInt(b.did) || 0, uid).run();
-    return r.meta && r.meta.changes ? json({ ok: 1 }) : json({ error: '只有上傳的人能修改' }, 403);
+    const r = await db.prepare('UPDATE mrdg SET title = ?, paras = ?, upd = ? WHERE id = ?')
+      .bind(String(b.title || '').trim().slice(0, 200) || '職事文摘', JSON.stringify(paras), Date.now(), parseInt(b.did) || 0).run();
+    return r.meta && r.meta.changes ? json({ ok: 1 }) : json({ error: '找不到這份文摘' }, 404);
   }
   if (b.op === 'dg') {
     const series = String(b.series || '').trim().slice(0, 100), w = parseInt(b.w) || 0;

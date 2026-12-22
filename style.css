@@ -1004,3 +1004,4 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 .dg-up-row:first-child{justify-content:flex-end;margin:0 0 6px}.dg-up-row:first-child .dg-up{font-size:13px}
 .dg-by .chip{margin-left:6px}
 .dg-cat{margin-bottom:4px}
+.dg-lk{border:0;background:none;color:var(--muted);font:inherit;text-decoration:underline;padding:2px 4px;margin-left:6px;cursor:pointer;opacity:.8}
