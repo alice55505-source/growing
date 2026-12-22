@@ -1006,3 +1006,5 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 .dg-cat{margin-bottom:4px}
 .dg-lk{border:0;background:none;color:var(--muted);font:inherit;text-decoration:underline;padding:2px 4px;margin-left:6px;cursor:pointer;opacity:.8}
 .dg-up-row:first-child .dg-up{font-size:12px;padding:3px 10px;opacity:.75}.dg-up-row:first-child{margin:0 0 2px}
+.bk-fig{margin:18px 0 8px;padding:10px;background:#fff;border-radius:12px;border:1px solid var(--line,#e6e2da)}
+.bk-fig img{display:block;width:100%;height:auto}

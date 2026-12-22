@@ -362,6 +362,8 @@ async function toTrad(arr) {
   }
   return arr.map(t => occ(t));
 }
+var localBk = {};
+async function localBook(f) { return localBk[f] || (localBk[f] = await fetch(f).then(r => { if (!r.ok) throw new Error('讀取失敗'); return r.json(); })); }
 async function fetchPage(url) {
   const r = await fetch('api/page?url=' + encodeURIComponent(url));
   const d = await r.json();
@@ -545,11 +547,16 @@ async function pdfChapter(url, e) {
 
 // 書報搜尋：三個網站的書名清單（伺服器每週更新，手機轉成繁體後存一份）
 var bkIdx = null;
+// 內建的書（整理好放在 data/ 裏）：福音牧養材料
+const LOCAL_BKS = [{ t: '福音牧養材料（精簡版）', u: 'data/gospel.json', local: 1 }];
 async function bkIndex() {
   if (bkIdx) return bkIdx;
+  const r = await bkIndex0(); LOCAL_BKS.forEach(x => { if (!r.some(y => y.u === x.u)) r.unshift(x); }); return r;
+}
+async function bkIndex0() {
   localStorage.removeItem(STORE + '-bks'); localStorage.removeItem(STORE + '-bks2'); localStorage.removeItem(STORE + '-bks3'); localStorage.removeItem(STORE + '-bks4'); localStorage.removeItem(STORE + '-bks5'); localStorage.removeItem(STORE + '-bks6');
   const c = JSON.parse(localStorage.getItem(STORE + '-bks7') || 'null');
-  if (c && Date.now() - c.t < 7 * 864e5) return (bkIdx = c.list);
+  if (c && Date.now() - c.t < 7 * 864e5) return (bkIdx = c.list.filter(x => !x.local));
   const [d, lee] = await Promise.all([fetch('api/bks').then(r => r.json()), fetch('data/lee.json').then(r => r.json()).catch(() => [])]);
   if (!d.list) throw new Error(d.error || '書報清單讀取失敗');
   d.list.push(...lee.map(([t, u, y]) => ({ t, u: LEE_BASE + u, pdf: y || 1 })));   // 李常受文集（rucoc.com 的 PDF）
@@ -558,7 +565,7 @@ async function bkIndex() {
   const seen = new Set(); bkIdx = [];
   const kept = {};
   d.list.forEach((x, i) => { const k = bkNorm(tt[i]); if (seen.has(k)) { if (x.s === 'nee') kept[k].nee = 1; return; } seen.add(k); bkIdx.push(kept[k] = Object.assign({ t: tt[i], u: x.u }, x.toc ? { toc: x.toc } : {}, x.lee ? { lee: x.lee } : {}, x.pdf ? { pdf: x.pdf } : {}, x.s === 'nee' ? { nee: 1 } : {})); });
-  try { localStorage.setItem(STORE + '-bks7', JSON.stringify({ t: Date.now(), list: bkIdx })); } catch (e) {}
+  try { localStorage.setItem(STORE + '-bks7', JSON.stringify({ t: Date.now(), list: bkIdx.filter(x => !x.local) })); } catch (e) {}
   return bkIdx;
 }
 const bkNorm = t => t.replace(/[0-9０-９]/g, c => '〇一二三四五六七八九'[(c.charCodeAt(0) - 48) % 65248 % 10]).replace(/[零]/g, '〇').replace(/脩/g, '修').replace(/[裡著為祂牠纔甚麽祕ㄧ]/g, c => VAR[c]).replace(/[\s・·．.、，,－—\-（）()「」『』]/g, '').toLowerCase();
@@ -574,12 +581,12 @@ async function bkSearch(q) {
     const terms = tq.split(/\s+/).map(bkNorm).filter(Boolean);
     const have = new Set(shelf().map(b => b.url));
     // 除了書名，也比對來源（李常受文集／李文集、倪柝聲文集／倪文集）和年份
-    const tag = x => x.pdf ? `李常受文集李文集${x.pdf > 1 ? x.pdf : ''}` : x.lee ? '李文集' : x.nee || /christiansquare/.test(x.u) ? '倪柝聲文集倪文集' : '';
+    const tag = x => x.local ? '福音書庫' : x.pdf ? `李常受文集李文集${x.pdf > 1 ? x.pdf : ''}` : x.lee ? '李文集' : x.nee || /christiansquare/.test(x.u) ? '倪柝聲文集倪文集' : '';
     const yr = x => x.pdf > 1 ? x.pdf : x.lee ? 1900 + '〇一二三四五六七八九'.indexOf(x.t.match(/一九(.)/)?.[1]) * 10 + '〇一二三四五六七八九'.indexOf(x.t.match(/一九.(.)/)?.[1]) : 9999;
     const hits = idx.map(x => { const n = bkNorm(x.t); return { x, n, a: bkNorm(n + tag(x)), h: terms.every(t => n.includes(t)) }; }).filter(o => terms.every(t => o.a.includes(t)))
       .sort((a, b) => (b.h - a.h) || (b.n.startsWith(terms[0]) - a.n.startsWith(terms[0])) || (a.h ? a.n.length - b.n.length : yr(a.x) - yr(b.x) || a.x.u.localeCompare(b.x.u, undefined, { numeric: true }))).slice(0, 60);
     const more = idx.length && hits.length === 60;
-    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-i="${idx.indexOf(x)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : x.pdf ? `李常受文集${x.pdf > 1 ? ' ' + x.pdf : ''}` : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站', 'www.lightinnj.org': 'lightinnj', 'www.christiansquare.org': '倪柝聲文集' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
+    box.innerHTML = hits.length ? hits.map(({ x }) => `<button class="bk-hit" data-act="bk-pick" data-i="${idx.indexOf(x)}">${esc(x.t)}<span class="muted small">${have.has(x.u) ? '已在書架' : x.pdf ? `李常受文集${x.pdf > 1 ? ' ' + x.pdf : ''}` : x.local ? '書庫' : ({ 'mana.stmn1.com': 'mana', 'www.lsmchinese.org': '水流職事站', 'www.lightinnj.org': 'lightinnj', 'www.christiansquare.org': '倪柝聲文集' })[new URL(x.u).hostname] || new URL(x.u).hostname}</span></button>`).join('')
       + (more ? '<div class="muted small">只列前 60 本，多打幾個字可以縮小範圍（例如「李文集 1968」）</div>' : '')
       : '<div class="muted small">找不到，換個關鍵字，或直接貼上連結</div>';
   } catch (e) { if (tok === bkQ) box.innerHTML = `<div class="muted small">${esc(navigator.onLine ? e.message : '離線中，無法搜尋')}</div>`; }
@@ -590,6 +597,12 @@ async function addBook(url, name, it) {
   bookBusy = true; keepScroll = true; render();
   try {
     let d;
+    if (it && it.local) {
+      const g = await localBook(url), id = uid();
+      const b = { id, url, title: name, toc: g.toc.map((t, i) => ({ t, u: `${url}#${i}` })), ci: 0, at: null, done: [], added: today() };
+      shelf().push(b); save(); toast(`已加入，共 ${b.toc.length} 篇`);
+      bookBusy = false; keepScroll = true; render(); openToc(id); return;
+    }
     if (it && it.pdf) d = { url, title: name, toc: (await pdfBook(url)).map((x, i) => ({ ...x, u: `${url}#${i}` })) };   // PDF：手機上切章
     else if (it && it.toc) d = { url, title: name, toc: it.toc };   // 目錄已經知道（初信餵養）
     else if (it && it.lee) {   // 李常受文集：一冊是一串連續頁面，分批抓各頁標題
@@ -650,11 +663,13 @@ async function openBook(id, ci) {
     if (!dlg.open) dlg.showModal();
     try {
       const body = dlg.querySelector('.rd-body'); ocrProg = h => { if (body.isConnected) body.innerHTML = `<div class="muted center pad">${h}</div>`; };
-      const e = b.toc[ci], d = e.pg ? await pdfChapter(b.url, e).finally(() => { ocrProg = null; }) : await fetchPage(e.u);
+      const e = b.toc[ci];
+      if (/^data\//.test(e.u)) { const [f, k] = e.u.split('#'); paras = (await localBook(f)).ch[+k]; if (!paras) throw new Error('找不到這篇'); saveCh(id, ci, paras, null); }
+      else { const d = e.pg ? await pdfChapter(b.url, e).finally(() => { ocrProg = null; }) : await fetchPage(e.u);
       if (!d.paras.length) throw new Error('這幾頁辨識不出文字');
       paras = await toTrad(d.paras);
       chRemap(id, ci, paras);
-      saveCh(id, ci, paras, await preTrad(d.pre));
+      saveCh(id, ci, paras, await preTrad(d.pre)); }
     } catch (e) {
       dlg.querySelector('.rd-body').innerHTML = `<div class="muted center pad">${esc(navigator.onLine ? e.message : '離線中，無法載入')}</div>`;
       return;
@@ -1293,7 +1308,7 @@ function renderText() {
     if (ts.view === 'toc') {
       title = bk.title; sub = `目錄・共 ${N} 篇`;
       const tocBtn = (x, i, n, t) => `<button class="toc-i ${bk.done.includes(i) ? 'done' : ''} ${i === bk.ci ? 'cur' : ''}" id="toc-${i}" data-ts="ch" data-v="${i}">
-        <span class="ls-ck">${bk.done.includes(i) ? SVG.check : ''}</span>${n < 0 ? '' : `<span class="toc-n">第${zhNum(n + 1)}篇</span>`}<span class="toc-t">${esc(t)}</span>${i === bk.ci && (bk.at != null || bk.done.length) ? '<span class="bk-flag">讀到這</span>' : ''}</button>`;
+        <span class="ls-ck">${bk.done.includes(i) ? SVG.check : ''}</span>${n < 0 || /^第.{1,4}[課篇章]|^說明$/.test(t) ? '' : `<span class="toc-n">第${zhNum(n + 1)}篇</span>`}<span class="toc-t">${esc(t)}</span>${i === bk.ci && (bk.at != null || bk.done.length) ? '<span class="bk-flag">讀到這</span>' : ''}</button>`;
       // 篇數多又分冊（標題「第一冊 靈修指微・序」）：照冊收合，點開才列各篇
       const grp = [];
       bk.toc.forEach((x, i) => { const m = x.t.match(/^(.+?)・(.+)$/), k = m ? m[1] : ''; const g = grp[grp.length - 1]; if (g && g.k === k) g.it.push(i); else grp.push({ k, it: [i] }); });
@@ -1313,8 +1328,9 @@ function renderText() {
       const vref = {}, pray = {};
       if (W) d.paras.forEach((p, i) => { const m = /^禱讀[:：]\s*(.*?)(?:\s*(詩歌[:：].*))?$/.exec(p); if (m) { pray[i] = m[2] || ''; const refs = m[1].split(/[，,；;]/).map(x => x.trim()).filter(Boolean); for (let j = i + 1; refs.length && j < d.paras.length && /^[“『「]/.test(d.paras[j]); j++) vref[j] = refs.shift(); } });
       const paraHtml = i => { const p = d.paras[i], at = isCur && i === bk.at;
+        if (p.startsWith('§img:')) { const [src, alt] = p.slice(5).split('|'); return `<figure class="bk-fig" id="bp-${i}"><img src="${esc(src)}" alt="${esc(alt || '')}" loading="lazy"></figure>`; }
         if (i in pray) return `<h4 id="bp-${i}">禱讀${pray[i] ? `<span class="bk-hymn">${esc(pray[i])}</span>` : ''}</h4>`;
-        if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${W && isVerse(unHead(p)) ? 'verse' : ''} ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}${vref[i] ? `<span class="vref">${esc(vref[i])}</span> ` : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; };
+        if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${(W || /^data\//.test(bk.url)) && isVerse(unHead(p)) ? 'verse' : ''} ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}${vref[i] ? `<span class="vref">${esc(vref[i])}</span> ` : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; };
       if (W) {   // 晨興聖言體：綱目／週一…週六 分頁
         if (ts.wd == null) ts.wd = isCur && bk.at != null ? Math.max(0, W.findIndex(w => w.a != null && bk.at >= w.a && bk.at < w.b)) : 0;
         const w = W[ts.wd] || W[0];
@@ -3600,6 +3616,7 @@ const TOUR = [
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
   ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
+  ['today', '#bkForm', '福音牧養材料', '書報搜尋「福音牧養材料」就能加入《福音牧養材料（精簡版）》：24 課，每課有禱讀經文、福音信息、生活操練和詩歌簡譜，適合一對一或家聚會使用。', '書報', 24],
   ['today', '#mrBody .dg-up', '上傳職事文摘', '網站沒更新時，在「職事文摘」分頁按「上傳文摘 PDF」，手機會把 PDF 轉成文字（圖片檔也會辨識），上傳後所有人都看得到。', '晨興', 23],
   ['reader', '#reader .mrx-b', '自己打要點、問題', '網站上沒有要點或問題時，按「自己打要點」「打這天的問題」或「編輯」打進去。儲存後所有人都會看到，會標示是誰打的。', '晨興', 22],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記，會自動對齊整句（從句首劃到句點），不用對準第一個字；關掉就可以長按選字複製。', '晨興', 21],
@@ -3653,7 +3670,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 23;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 24;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
