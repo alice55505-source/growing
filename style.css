@@ -1002,3 +1002,4 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 #dgEdDlg{width:min(96vw,720px)}
 #dgEdDlg .dg-ed-ta{width:100%;min-height:50vh;max-height:60vh;overflow:auto!important;resize:vertical;font-size:16px;line-height:1.7}
 .dg-up-row:first-child{justify-content:flex-end;margin:0 0 6px}.dg-up-row:first-child .dg-up{font-size:13px}
+.dg-by .chip{margin-left:6px}
