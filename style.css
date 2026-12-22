@@ -998,3 +998,5 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 #mrxDlg{width:min(94vw,520px)}
 #mrxDlg textarea{width:100%}
 .dg-up-row{display:flex;justify-content:center;margin:12px 0 4px}.dg-by{margin-top:6px;text-align:right}
+#dgEdDlg{width:min(96vw,720px)}
+#dgEdDlg .dg-ed-ta{width:100%;min-height:50vh;max-height:60vh;overflow:auto!important;resize:vertical;font-size:16px;line-height:1.7}

@@ -2118,7 +2118,7 @@ async function loadDigest(body, at) {
     body.innerHTML = items.length ? (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
       + `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
       ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
-      ${x.cid ? `<div class="muted small dg-by">${esc(x.by || '')} 上傳${dgMine().includes(x.cid) ? `　<button class="chip ghost" type="button" data-dgdel="${x.cid}" data-k="${esc(key)}">刪除</button>` : ''}</div>` : ''}
+      ${x.cid ? `<div class="muted small dg-by">${esc(x.by || '')} 上傳${dgMine().includes(x.cid) ? `　<button class="chip ghost" type="button" data-dged="${x.cid}" data-k="${esc(key)}">編輯文字</button><button class="chip ghost" type="button" data-dgdel="${x.cid}" data-k="${esc(key)}">刪除</button>` : ''}</div>` : ''}
 </div>` + up
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>` + up;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
@@ -2174,6 +2174,33 @@ document.addEventListener('change', async ev => {
   } catch (e) { alert(navigator.onLine ? (e.message || '上傳失敗') : '要連上網路才能上傳'); }
   dgReload(k);
 });
+// 編輯上傳的文摘文字（修正辨識錯字）：空一行＝分段
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-dged]'); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const id = +b.dataset.dged, k = b.dataset.k, it = (dgCache[k] || []).find(x => x.cid === id), P = dgText['x:' + id] || [];
+  const c = syncCfg(); if (!c) { alert('要先設定同步密碼才能修改'); return; }
+  let dl = document.getElementById('dgEdDlg');
+  if (!dl) { dl = document.createElement('dialog'); dl.id = 'dgEdDlg'; document.body.appendChild(dl); }
+  dl.innerHTML = `<div class="ld-h"><h3>編輯文摘文字</h3><button class="x ld-x" type="button" data-x>✕</button></div>
+    <p class="muted small">修正辨識錯字。空一行代表分段；短、沒有標點的一行會當小標題。改好儲存，大家看到的也會更新。</p>
+    <form class="sy-form" id="dgEdForm"><label class="f">標題</label><input type="text" name="t" maxlength="200" value="${esc(it ? it.title : '')}" data-nomic>
+    <label class="f">內文</label><textarea name="p" class="dg-ed-ta" data-nomic>${esc(P.join('\n\n'))}</textarea>
+    <div class="btns"><button class="btn" type="submit">儲存</button></div></form>`;
+  dl.querySelector('[data-x]').onclick = () => dl.close();
+  dl.showModal(); if (document.activeElement) document.activeElement.blur();
+  dl.querySelector('form').onsubmit = async e => {
+    e.preventDefault(); const F = e.target, btn = F.querySelector('[type=submit]');
+    const paras = F.p.value.split(/\n\s*\n/).map(t => t.replace(/\s*\n\s*/g, '').trim()).filter(Boolean), title = F.t.value.trim();
+    if (!paras.length) { alert('內容不能是空的'); return; }
+    btn.disabled = true; btn.textContent = '儲存中…';
+    try {
+      const r = await fetch('api/mrx', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'dgedit', id: c.id || c.name, auth: c.auth, did: id, title, paras }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '儲存失敗');
+      dl.close(); toast('已儲存'); dgReload(k);
+    } catch (err) { alert(navigator.onLine ? err.message : '要連上網路才能儲存'); btn.disabled = false; btn.textContent = '儲存'; }
+  };
+}, true);
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-dgdel]'); if (!b) return;
   ev.preventDefault(); ev.stopPropagation();
@@ -4598,7 +4625,7 @@ function collectView(from, to) {
 
 /* ---------- 所有輸入格隨字數長高，不用在格子裡捲動 ---------- */
 function autoGrow(t) {
-  if (!t || t.tagName !== 'TEXTAREA' || !t.offsetParent) return;
+  if (!t || t.tagName !== 'TEXTAREA' || !t.offsetParent || t.classList.contains('dg-ed-ta')) return;   // 文摘全文編輯框太長，固定高度自己捲
   const b = t.offsetHeight - t.clientHeight;   // 邊框
   t.style.height = 'auto'; t.style.height = t.scrollHeight + b + 'px';
 }
