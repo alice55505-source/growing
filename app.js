@@ -2140,6 +2140,28 @@ async function dgTextOf(u) {
   }
   return dgText[u];
 }
+// 文摘分類：標題寫成「真理-標題」
+const DG_CAT = ['真理', '生命', '事奉'];
+const dgTitle = (c, t) => (c ? c + '-' : '') + t.replace(/^(真理|生命|事奉)\s*[-－—]\s*/, '');
+const dgSplit = T => { const m = String(T || '').match(/^(真理|生命|事奉)\s*[-－—]\s*(.*)$/); return m ? { c: m[1], t: m[2] } : { c: '', t: String(T || '') }; };
+const dgCatHtml = c => `<label class="f">分類</label><div class="seg dg-cat">${DG_CAT.map(x => `<button type="button" data-c="${x}" class="${x === c ? 'on' : ''}">${x}</button>`).join('')}</div>`;
+function dgCatWire(root) { root.querySelectorAll('.dg-cat button').forEach(b => { b.onclick = () => { const on = !b.classList.contains('on'); root.querySelectorAll('.dg-cat button').forEach(x => x.classList.remove('on')); b.classList.toggle('on', on); }; }); }
+const dgCatOf = root => ((root.querySelector('.dg-cat button.on') || {}).dataset || {}).c || '';
+// 上傳時：標題＋分類
+function dgMeta(t, c) {
+  return new Promise(ok => {
+    let dl = document.getElementById('dgMetaDlg');
+    if (!dl) { dl = document.createElement('dialog'); dl.id = 'dgMetaDlg'; document.body.appendChild(dl); }
+    dl.innerHTML = `<div class="ld-h"><h3>文摘標題</h3><button class="x ld-x" type="button" data-x>✕</button></div>
+      <form class="sy-form">${dgCatHtml(c)}<label class="f">標題</label><input type="text" name="t" maxlength="200" value="${esc(t)}" data-nomic>
+      <div class="btns"><button class="btn" type="submit">上傳</button></div></form>`;
+    dgCatWire(dl);
+    let done = false; const end = v => { if (done) return; done = true; dl.close(); ok(v); };
+    dl.querySelector('[data-x]').onclick = () => end(null); dl.onclose = () => end(null);
+    dl.querySelector('form').onsubmit = e => { e.preventDefault(); const v = e.target.t.value.trim(); if (!v) return; end({ t: v, c: dgCatOf(dl) }); };
+    dl.showModal(); if (document.activeElement) document.activeElement.blur();
+  });
+}
 // 大家上傳的文摘（PDF 在手機轉成文字後存到伺服器）
 const dgMine = () => JSON.parse(localStorage.getItem(STORE + '-dgmine') || '[]');
 async function dgxGet(at) {
@@ -2164,9 +2186,11 @@ document.addEventListener('change', async ev => {
     else { ocrProg = say; try { paras = await ocrPages(doc, 1, doc.numPages); } finally { ocrProg = null; } }
     paras = (await toTrad(paras)).map(t => t.replace(/併/g, '並').replace(/借著/g, '藉著')).filter(t => t.trim());
     if (!paras.length) throw new Error('這個 PDF 讀不到文字');
-    const t0 = dgHead(paras[0]) ? paras[0] : f.name.replace(/\.pdf$/i, '');
-    const title = (prompt('文摘標題', t0) || '').trim(); if (!title) { dgReload(k); return; }
-    if (paras[0] === title) paras.shift();
+    const t0 = dgHead(paras[0]) ? paras[0] : f.name.replace(/\.pdf$/i, ''), raw = paras.slice(0, 3).join('');
+    const cat0 = DG_CAT.find(c => raw.slice(0, 40).includes(c)) || '';
+    const m = await dgMeta(t0, cat0); if (!m) { dgReload(k); return; }
+    if (paras[0] === t0 && m.t === t0) paras.shift();
+    const title = dgTitle(m.c, m.t);
     say('上傳中…');
     const r = await fetch('api/mrx', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'dg', id: c.id || c.name, auth: c.auth, series: at.series, w: at.week, title, paras, nick: db.name || '' }) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '上傳失敗');
@@ -2185,14 +2209,14 @@ document.addEventListener('click', ev => {
   if (!dl) { dl = document.createElement('dialog'); dl.id = 'dgEdDlg'; document.body.appendChild(dl); }
   dl.innerHTML = `<div class="ld-h"><h3>編輯文摘文字</h3><button class="x ld-x" type="button" data-x>✕</button></div>
     <p class="muted small">修正辨識錯字。空一行代表分段；短、沒有標點的一行會當小標題。改好儲存，大家看到的也會更新。</p>
-    <form class="sy-form" id="dgEdForm"><label class="f">標題</label><input type="text" name="t" maxlength="200" value="${esc(it ? it.title : '')}" data-nomic>
+    <form class="sy-form" id="dgEdForm">${dgCatHtml(dgSplit(it && it.title).c)}<label class="f">標題</label><input type="text" name="t" maxlength="200" value="${esc(dgSplit(it && it.title).t)}" data-nomic>
     <label class="f">內文</label><textarea name="p" class="dg-ed-ta" data-nomic>${esc(P.join('\n\n'))}</textarea>
     <div class="btns"><button class="btn" type="submit">儲存</button></div></form>`;
-  dl.querySelector('[data-x]').onclick = () => dl.close();
+  dl.querySelector('[data-x]').onclick = () => dl.close(); dgCatWire(dl);
   dl.showModal(); if (document.activeElement) document.activeElement.blur();
   dl.querySelector('form').onsubmit = async e => {
     e.preventDefault(); const F = e.target, btn = F.querySelector('[type=submit]');
-    const paras = F.p.value.split(/\n\s*\n/).map(t => t.replace(/\s*\n\s*/g, '').trim()).filter(Boolean), title = F.t.value.trim();
+    const paras = F.p.value.split(/\n\s*\n/).map(t => t.replace(/\s*\n\s*/g, '').trim()).filter(Boolean), title = F.t.value.trim() ? dgTitle(dgCatOf(dl), F.t.value.trim()) : '';
     if (!paras.length) { alert('內容不能是空的'); return; }
     btn.disabled = true; btn.textContent = '儲存中…';
     try {
