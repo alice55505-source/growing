@@ -2235,9 +2235,10 @@ document.addEventListener('click', ev => {
   dl.innerHTML = `<div class="ld-h"><h3>編輯文摘文字</h3><button class="x ld-x" type="button" data-x>✕</button></div>
     <p class="muted small">修正辨識錯字。空一行代表分段；短、沒有標點的一行會當小標題。改好儲存，大家看到的也會更新。</p>
     <form class="sy-form" id="dgEdForm">${dgCatHtml(dgSplit(it && it.title).c)}<label class="f">標題</label><input type="text" name="t" maxlength="200" value="${esc(dgSplit(it && it.title).t)}" data-nomic>
-    <label class="f">內文</label><textarea name="p" class="dg-ed-ta" data-nomic>${esc(P.join('\n\n'))}</textarea>
+    <label class="f">內文 <button type="button" class="dg-lk" data-fix>自動修正錯字</button></label><textarea name="p" class="dg-ed-ta" data-nomic>${esc(P.join('\n\n'))}</textarea>
     <div class="btns"><button class="btn" type="submit">儲存</button></div></form>`;
   dl.querySelector('[data-x]').onclick = () => dl.close(); dgCatWire(dl);
+  dl.querySelector('[data-fix]').onclick = () => { const ta = dl.querySelector('[name=p]'), o = ta.value, n = o.split(/\n\s*\n/).map(ocrSmart).join('\n\n'); ta.value = n; let k = 0; for (let i = 0; i < o.length; i++) if (o[i] !== n[i]) k++; toast(n === o ? '沒有找到要修正的字' : '已修正，檢查一下再儲存'); };
   dl.showModal(); if (document.activeElement) document.activeElement.blur();
   dl.querySelector('form').onsubmit = async e => {
     e.preventDefault(); const F = e.target, btn = F.querySelector('[type=submit]');
