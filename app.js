@@ -434,29 +434,60 @@ function pdfParas(lines) {
 }
 // 掃描的 PDF：用 Tesseract 在手機上辨識（繁中；辨識資料第一次下載後會存在手機）
 var tessW = null, ocrProg = null;
-function ocrWorker() {
-  if (!tessW) tessW = (async () => {
+function ocrWorker(lang = 'chi_tra') {
+  tessW = tessW || {};
+  if (!tessW[lang]) tessW[lang] = (async () => {
     if (!window.Tesseract) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/tess/tesseract.min.js'; s.onload = ok; s.onerror = () => no(new Error('辨識程式載入失敗')); document.head.appendChild(s); });
     const base = new URL('vendor/tess/', location.href).href;
-    return Tesseract.createWorker('chi_tra', 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', gzip: false,
+    const w = await Tesseract.createWorker(lang, 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', gzip: false,
       logger: m => { if (ocrProg && /loading|initializ/.test(m.status) && m.progress < 1) ocrProg(`準備辨識程式…（第一次要下載，約 10MB）`); } });
-  })().catch(e => { tessW = null; throw new Error('辨識程式載入失敗'); });
-  return tessW;
+    if (lang === 'chi_tra_vert') await w.setParameters({ tessedit_pageseg_mode: '3' });   // 直排：自動版面（分欄、標題）
+    return w;
+  })().catch(e => { delete tessW[lang]; throw new Error('辨識程式載入失敗'); });
+  return tessW[lang];
 }
 // 中文旁邊的半形標點換成全形，字和標點中間的空白拿掉
 const OCR_P = { ',': '，', ':': '：', ';': '；', '?': '？', '!': '！', '(': '（', ')': '）' };
 const ocrFix = s => s.replace(/([\u3000-\u9fff\uff00-\uffef])\s*([,:;?!()])\s*/g, (m, c, p) => c + OCR_P[p]).replace(/\s*([,:;?!()])\s*(?=[\u3000-\u9fff])/g, (m, p) => OCR_P[p])
   .replace(/([\u3000-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u9fff\uff00-\uffef])/g, '$1');
+async function ocrCanvas(doc, p) {
+  const pg = await doc.getPage(p), v0 = pg.getViewport({ scale: 1 }), sc = Math.min(2, 2200 / Math.max(v0.width, v0.height) * 1.4), vp = pg.getViewport({ scale: sc }), cv = document.createElement('canvas');
+  cv.width = vp.width; cv.height = vp.height;
+  await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+  return cv;
+}
+// 直排還是橫排：兩種都辨識第一頁，讀出來的常見詞多的那個才是對的（方向錯了會變成亂序的字）
+const OCR_BI = '我們 他們 你們 基督 就是 所以 是一 一個 的人 主的 神的 我的 這個 因為 不是 這樣 如果 已經 什麼 可以 沒有 生命 教會 聖經 我們的 經歷 認識 喜樂 祂的 這是 也是 要有 乃是 就要 並且 但是 自己 能夠 因此 起來 出來 一切 時候'.split(' ');
+const ocrScore = t => { const n = (t.match(/[\u3400-\u9fff]/g) || []).length; if (n < 20) return 0; let k = 0; for (const b of OCR_BI) k += t.split(b).length - 1; return k / n + ((t.match(/[，。]/g) || []).length > 3 ? 0.01 : 0); };
+// 掃描檔：第一頁先判斷直排／橫排（職事文摘、書報常是直排），整份都用同一種
 async function ocrPages(doc, a, b) {
-  const w = await ocrWorker(), out = [];
+  const pages = [], cjk = t => (t.match(/[\u3400-\u9fff]/g) || []).length;
+  let lang = null;
   for (let p = a; p <= b; p++) {
-    if (ocrProg) ocrProg(`辨識文字中… 第 ${p - a + 1} / ${b - a + 1} 頁<br><span class="small">（掃描檔第一次打開要辨識，之後就存起來了）</span>`);
-    const pg = await doc.getPage(p), vp = pg.getViewport({ scale: 2 }), cv = document.createElement('canvas');
-    cv.width = vp.width; cv.height = vp.height;
-    await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-    const { data } = await w.recognize(cv);
-    out.push(...data.text.split(/\n\s*\n/).map(x => ocrFix(pdfCjk(x.replace(/\n/g, ' ')).replace(/\s+/g, ' ').trim())).filter(x => x && !/^\d{1,4}$/.test(x)));
+    if (ocrProg) ocrProg(`辨識文字中… 第 ${p - a + 1} / ${b - a + 1} 頁<br><span class="small">（圖片檔要逐頁辨識，請稍等）</span>`);
+    const cv = await ocrCanvas(doc, p);
+    let data;
+    if (!lang) {
+      const h = (await (await ocrWorker('chi_tra')).recognize(cv)).data, v = (await (await ocrWorker('chi_tra_vert')).recognize(cv)).data;
+      lang = ocrScore(v.text) > ocrScore(h.text) ? 'chi_tra_vert' : 'chi_tra'; data = lang === 'chi_tra' ? h : v;
+    } else data = (await (await ocrWorker(lang)).recognize(cv)).data;
     cv.width = cv.height = 0;
+    pages.push(data.text.split(/\n\s*\n/).map(x => ocrFix(pdfCjk(x.replace(/\n/g, ' ')).replace(/\s+/g, ' ').trim())
+      .replace(/[\[【]/g, '『').replace(/[\]】]/g, '』'))
+      .filter(x => { if (!x || /^\d{1,4}$/.test(x)) return false; const n = x.replace(/\s/g, '').length, c = cjk(x); return c >= 2 && (n > 20 || (c / n >= 0.7 && !/[A-Za-z|#]/.test(x))); })
+      .map(x => lang === 'chi_tra_vert' ? x.replace(/\s*\|\s*/g, '—') : x).map(x => x.replace(/^[A-Za-z\-—.、,，\s]+(?=[\u3400-\u9fff『「])/, '')));
+  }
+  // 每頁重複出現的短行＝頁首頁尾（期數、刊名、篇名），拿掉
+  const norm = t => t.replace(/[\d\s·・.]/g, '');
+  if (pages.length >= 3) {
+    const cnt = {}; pages.forEach(P => new Set(P.filter(t => t.length <= 20).map(norm)).forEach(k => { cnt[k] = (cnt[k] || 0) + 1; }));
+    pages.forEach((P, i) => { pages[i] = P.filter(t => !(t.length <= 20 && cnt[norm(t)] >= Math.max(3, pages.length / 3))); });
+  }
+  // 換欄、換頁時一句話被切開：前一段沒有句尾標點、又不是短標題 → 接起來
+  const out = [];
+  for (const t of pages.flat()) {
+    const l = out[out.length - 1];
+    if (l && l.length > 20 && !/[。！？」』：；…）)]$/.test(l)) out[out.length - 1] = l + t; else out.push(t);
   }
   return out;
 }
