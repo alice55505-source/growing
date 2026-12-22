@@ -2118,8 +2118,8 @@ async function loadDigest(body, at) {
     const di = Math.min(mrOpt.di || 0, Math.max(0, items.length - 1)), x = items[di];
     body.innerHTML = items.length ? up + (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
       + `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
-      ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
       ${x.cid ? `<div class="muted small dg-by">${esc(x.by || '')} 上傳<button class="dg-lk" type="button" data-dged="${x.cid}" data-k="${esc(key)}">編輯</button>${dgMine().includes(x.cid) ? `<button class="dg-lk" type="button" data-dgdel="${x.cid}" data-k="${esc(key)}">刪除</button>` : ''}</div>` : ''}
+      ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
 </div>`
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>` + up;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);

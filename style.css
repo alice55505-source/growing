@@ -998,7 +998,7 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 .mrx-by{text-align:right;margin-top:6px}
 #mrxDlg{width:min(94vw,520px)}
 #mrxDlg textarea{width:100%}
-.dg-up-row{display:flex;justify-content:center;margin:12px 0 4px}.dg-by{margin-top:6px;text-align:right}
+.dg-up-row{display:flex;justify-content:center;margin:12px 0 4px}.dg-by{margin:2px 0 6px}
 #dgEdDlg{width:min(96vw,720px)}
 #dgEdDlg .dg-ed-ta{width:100%;min-height:50vh;max-height:60vh;overflow:auto!important;resize:vertical;font-size:16px;line-height:1.7}
 .dg-up-row:first-child{justify-content:flex-end;margin:0 0 6px}.dg-up-row:first-child .dg-up{font-size:13px}
