@@ -9,7 +9,7 @@ let pushLast = '', pushT = 0, syncApplying = false;
 // 小組（var：開頭 render() 就會用到）
 var grpT = 0, grpSel = '', grpData = {}, grpAdminOpen = false, grpPgOpen = {}, grpOpen = {};
 var GCOL = ['#4f7fae', '#5b9a6a', '#c08a3e', '#8a6bb8', '#c0607a', '#3f9292'];
-var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '閱讀進度（讀經、生命讀經、書報）'], ['mo', '摸著（成員自己同意才分享）'], ['ph', '申言稿（成員自己同意才分享）'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
+var GPUB = [['chk', '今日打卡'], ['streak', '連續天數'], ['co', '閱讀進度（讀經、生命讀經、書報）'], ['mo', '摸著'], ['ph', '申言稿'], ['inv', '組員也可以邀請新成員（不勾＝只有房主能邀請）']];
 /* ================= 設定 ================= */
 const SVG = {
   today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
@@ -3968,13 +3968,13 @@ async function grpMine() {
     renderGrpSet(); grpSoon();
   } catch (e) {}
 }
-// 要給小組看的今天狀態（伺服器會再依房主設定、自己的同意過濾）
+// 要給小組看的今天狀態（伺服器會再依房主設定過濾）
 function grpStat() {
   const t = today(), L = grpList(), st = {};
   LOGS.forEach(l => { st[l.key] = streak(l.key); });
   const o = { d: t, chk: doneKeys().filter(k => k !== 'pray'), st };
   try { o.pg = grpProg(); } catch (e) {}
-  if (L.some(g => g.pub && g.pub.mo && g.opt && g.opt.mo)) {
+  if (L.some(g => g.pub && g.pub.mo)) {
     o.mo = [];
     LOGS.forEach(l => {
       const kind = { morning: 'mr', bible: 'bible', lifestudy: 'ls', books: 'book' }[l.key];
@@ -3982,7 +3982,7 @@ function grpStat() {
       db[l.key].forEach(e => { if (e.date === t && e.word) o.mo.push({ c: l.name, t: e.word }); });
     });
   }
-  if (L.some(g => g.pub && g.pub.ph && g.opt && g.opt.ph)) {   // 本週申言稿
+  if (L.some(g => g.pub && g.pub.ph)) {   // 本週申言稿
     const mon = ymd(mondayOf(new Date())), sun = ymd(new Date(mondayOf(new Date()).getTime() + 6 * 864e5));
     const e = db.prophecy.find(x => x.date >= mon && x.date <= sun);
     if (e) o.ph = { w: mon, topic: e.topic || '', verses: e.verses || '', truth: e.truth || '', burden: e.burden || '', exp: e.exp || '' };
@@ -4135,9 +4135,7 @@ function grpHtml(d) {
   const t = today(), P = d.pub || {}, keys = LOGS.map(l => [l.key, l.name]);
   const live = m => m.stat && m.stat.d === t;
   const done = d.members.filter(m => live(m) && (m.stat.chk || []).length).length;
-  const opt = (P.mo || P.ph) ? `<div class="gp-opt"><span class="muted small">分享：</span>
-      ${P.mo ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="mo" ${d.opt.mo ? 'checked' : ''}> 摸著</label>` : ''}
-      ${P.ph ? `<label class="gp-ck"><input type="checkbox" data-g="opt" data-k="ph" ${d.opt.ph ? 'checked' : ''}> 申言稿</label>` : ''}</div>` : '';
+  const opt = '';   // 摸著、申言稿：房主勾了就分享，不用組員另外同意
   const mem = m => {
     const s = live(m) ? m.stat : null, chk = (s && s.chk) || [], st = (s && s.st) || {};
     let body = '';

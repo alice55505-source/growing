@@ -29,8 +29,8 @@ function filt(stat, pub, opt) {
   if (pub.streak && stat.st && typeof stat.st === 'object') o.st = Object.fromEntries(Object.entries(stat.st).filter(([k]) => k !== 'pray').slice(0, 10).map(([k, v]) => [k, +v || 0]));
   if (pub.co && stat.co) o.co = String(stat.co).slice(0, 80);
   if (pub.co && stat.pg && typeof stat.pg === 'object') o.pg = Object.fromEntries(['bible', 'ls', 'book'].filter(k => stat.pg[k]).map(k => [k, String(stat.pg[k]).slice(0, 160)]));   // 閱讀進度
-  if (pub.mo && opt.mo && Array.isArray(stat.mo)) o.mo = stat.mo.slice(0, 10).map(x => ({ c: String(x.c || '').slice(0, 10), t: String(x.t || '').slice(0, 400) }));
-  if (pub.ph && opt.ph && stat.ph && typeof stat.ph === 'object') o.ph = Object.fromEntries(['w', 'topic', 'verses', 'truth', 'burden', 'exp'].map(k => [k, String(stat.ph[k] || '').slice(0, k === 'w' ? 10 : 3000)]));
+  if (pub.mo && Array.isArray(stat.mo)) o.mo = stat.mo.slice(0, 10).map(x => ({ c: String(x.c || '').slice(0, 10), t: String(x.t || '').slice(0, 400) }));
+  if (pub.ph && stat.ph && typeof stat.ph === 'object') o.ph = Object.fromEntries(['w', 'topic', 'verses', 'truth', 'burden', 'exp'].map(k => [k, String(stat.ph[k] || '').slice(0, k === 'w' ? 10 : 3000)]));
   return o;
 }
 let ready = false;
