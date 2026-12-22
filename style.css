@@ -137,7 +137,8 @@ details.fold-in{margin-top:10px;padding-top:10px;border-top:1px solid var(--line
 .seg-link::after{content:" ›"}
 .mr-body{position:relative;max-height:400px;overflow:hidden;margin-top:12px}
 .mr-body.open{max-height:none}
-.mr-body:not(.open)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:80px;background:linear-gradient(rgba(255,255,255,0),#fff)}
+.mr-body:not(.open)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:80px;background:linear-gradient(rgba(255,255,255,0),#fff);pointer-events:none}
+.mr-body.short::after{display:none}
 .mr-body h4{font-size:13px;font-weight:500;letter-spacing:.3em;color:var(--primary);margin:16px 0 4px}
 .mr-body .mr-day{font-size:13px;letter-spacing:.15em;color:var(--muted)}
 .more{display:block;margin:6px auto 0;border:0;background:var(--primary);color:#fff;font-family:var(--sans);font-size:14px;letter-spacing:.15em;
@@ -1000,3 +1001,4 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 .dg-up-row{display:flex;justify-content:center;margin:12px 0 4px}.dg-by{margin-top:6px;text-align:right}
 #dgEdDlg{width:min(96vw,720px)}
 #dgEdDlg .dg-ed-ta{width:100%;min-height:50vh;max-height:60vh;overflow:auto!important;resize:vertical;font-size:16px;line-height:1.7}
+.dg-up-row:first-child{justify-content:flex-end;margin:0 0 6px}.dg-up-row:first-child .dg-up{font-size:13px}

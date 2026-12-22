@@ -2080,6 +2080,7 @@ async function loadMR() {
   const date = mrViewDate();
   const at = mrAt(date);
   const d = mrOpt.outline ? 0 : at.day;
+  body.classList.remove('short');
   if (mrOpt.dg) return loadDigest(body, at);
   try {
     const data = await getMR(at.week, d, at.series);
@@ -2115,15 +2116,15 @@ async function loadDigest(body, at) {
     const up = `<div class="dg-up-row"><label class="bk-up dg-up">＋ 上傳文摘 PDF（大家都會看到）<input type="file" accept="application/pdf,.pdf" class="dg-pdf" data-k="${esc(key)}" hidden></label></div>`;
     // 好幾份文摘：上面一排分頁切換，一次只顯示一份
     const di = Math.min(mrOpt.di || 0, Math.max(0, items.length - 1)), x = items[di];
-    body.innerHTML = items.length ? (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
+    body.innerHTML = items.length ? up + (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
       + `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
       ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
       ${x.cid ? `<div class="muted small dg-by">${esc(x.by || '')} 上傳${dgMine().includes(x.cid) ? `　<button class="chip ghost" type="button" data-dged="${x.cid}" data-k="${esc(key)}">編輯文字</button><button class="chip ghost" type="button" data-dgdel="${x.cid}" data-k="${esc(key)}">刪除</button>` : ''}</div>` : ''}
-</div>` + up
+</div>`
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>` + up;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
     // 預覽高度跟本日、綱目一樣；「閱讀全文」用卡片下面那顆
-    body.classList.remove('open');
+    body.classList.remove('open'); body.classList.toggle('short', !items.length);
     const mm = document.getElementById('mrMore');
     if (mm) { mm.hidden = !items.length; mm.dataset.act = 'dg-open'; mm.dataset.v = di; mm.textContent = '閱讀全文' + (x && x.audio ? '・五分鐘文摘' : ''); }
   } catch (e) { if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${navigator.onLine ? '讀不到職事文摘' : '離線中，無法載入'}</div>`; }
