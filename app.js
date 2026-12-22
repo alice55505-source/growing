@@ -1922,10 +1922,11 @@ function bdHtml(d) {
 }
 function foldRow(d, lg) {
   const P = lg === 'zh' && (ptsOf(d) || {}).t;
-  return `<div class="fold-row"><button type="button" class="fold-b ${rd.fold === 'ol' ? 'on' : ''}" data-fold="ol">綱目</button>${P ? `<button type="button" class="fold-b ${rd.fold === 'pt' ? 'on' : ''}" data-fold="pt">要點</button>` : ''}</div>`;
+  return `<div class="fold-row"><button type="button" class="fold-b ${rd.fold === 'ol' ? 'on' : ''}" data-fold="ol">綱目</button>${lg === 'zh' && d.day ? `<button type="button" class="fold-b ${rd.fold === 'pt' ? 'on' : ''} ${P ? '' : 'dim'}" data-fold="pt">要點</button>` : ''}</div>`;
 }
 function ptsPanel(d) {
-  const P = ptsOf(d); if (!P || !P.t) return '';
+  const P = ptsOf(d); if (!d.day) return '';
+  if (!P || !P.t) return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="muted small">這週的要點部落格還沒放上來，放上來後約 10 分鐘內會出現。</div></div>`;
   const cp = [P.t, ...P.p.map((x, i) => `${i + 1}. ${x}`)].join('\n');
   return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="pts-t">${esc(P.t)}<button type="button" class="cp-b" data-copy="${esc(cp)}">複製</button></div>${P.p.map((x, i) => `<div class="pts-i"><b>${i + 1}</b>${esc(x)}</div>`).join('')}</div>`;
 }
