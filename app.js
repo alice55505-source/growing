@@ -2297,7 +2297,38 @@ function dragRange(e) {
   const r = document.createRange(), [an, ao] = drag.a;
   r.setStart(an, ao); r.setEnd(an, ao);
   if (r.comparePoint(b[0], b[1]) < 0) { r.setStart(b[0], b[1]); } else r.setEnd(b[0], b[1]);
-  return r;
+  return snapSentence(r);
+}
+// 劃記自動對齊整句：起點往前到句首、終點往後到句點（年長者常劃不到第一個字）
+const SEN_END = /[。！？；!?]/, SEN_TAIL = /[」』”’）)〉》]/;
+function txPoint(tx, off) {
+  let t = 0; const ns = txNodes(tx);
+  for (const n of ns) { if (off <= t + n.length) return [n, off - t]; t += n.length; }
+  const l = ns[ns.length - 1]; return l ? [l, l.length] : null;
+}
+function snapSentence(r) {
+  if (r.collapsed) return r;
+  const txOf = n => (n.nodeType === 1 ? n : n.parentNode).closest('[data-pid] > .tx');
+  const ta = txOf(r.startContainer), tb = txOf(r.endContainer);
+  if (!ta || !tb) return r;
+  const A = txNodes(ta).map(n => n.data).join(''), B = ta === tb ? A : txNodes(tb).map(n => n.data).join('');
+  let from = txOff(ta, r.startContainer, r.startOffset), to = txOff(tb, r.endContainer, r.endOffset);
+  // 起點：剛好落在上一句的句點／引號上 → 往後跳過；否則往前找到句首
+  while (from < A.length && (SEN_END.test(A[from]) || SEN_TAIL.test(A[from]) || /\s/.test(A[from]))) from++;
+  let i = from; while (i > 0 && !SEN_END.test(A[i - 1]) && !(SEN_TAIL.test(A[i - 1]) && i > 1 && SEN_END.test(A[i - 2]))) i--;
+  while (i < A.length && (SEN_TAIL.test(A[i]) || /\s/.test(A[i]))) i++;
+  from = i;
+  // 終點：只超過句點一兩個字 → 收回到那個句點；否則往後找到句點
+  const lo = ta === tb ? from : 0;
+  let k = to - 1; while (k >= lo && k >= to - 3 && !SEN_END.test(B[k])) k--;
+  let e;
+  if (k >= lo && k >= to - 3 && SEN_END.test(B[k]) && k + 1 < to) e = k + 1;
+  else { e = Math.max(to - 1, lo); while (e < B.length && !SEN_END.test(B[e])) e++; e = Math.min(B.length, e + 1); }
+  while (e < B.length && SEN_TAIL.test(B[e])) e++;
+  if (ta === tb && e <= from) return r;
+  const ps = txPoint(ta, from), pe = txPoint(tb, e); if (!ps || !pe) return r;
+  const n = document.createRange(); n.setStart(ps[0], ps[1]); n.setEnd(pe[0], pe[1]);
+  return n.collapsed ? r : n;
 }
 // 劃的時候即時顯示：用色塊蓋在字上（iPhone 舊版不支援 CSS Highlight，所以自己畫）
 function previewRange(r) {
