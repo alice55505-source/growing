@@ -56,6 +56,13 @@ nav button.done::after{content:"";position:absolute;top:6px;right:calc(50% - 15p
 .pill.on i{background:rgba(255,255,255,.28);border-color:transparent}
 .pill.on i svg{opacity:1}
 .pill:active{transform:scale(.96)}
+.pill{padding-left:6px!important;gap:4px!important}
+.pill button{background:none;border:0;color:inherit;font:inherit;padding:0;margin:0;cursor:pointer}
+.pill-ck{display:grid;place-items:center;width:34px;height:34px;margin:-6px -4px -6px 0!important;border-radius:50%}
+.pill-go{padding:6px 2px!important}
+section.card.flash{animation:cardFlash 1.2s ease}
+@keyframes cardFlash{0%,40%{box-shadow:0 0 0 3px var(--primary,#3f6587)}100%{box-shadow:none}}
+section.card{scroll-margin-top:12px}
 .count{position:absolute;right:22px;bottom:18px;font-size:17px;color:#5d6d7c;letter-spacing:.1em}
 
 /* task */

@@ -185,7 +185,7 @@ function todayView() {
   <section class="card hero">
     <div class="hero-top"><h2>今日</h2><span class="script-date">${en}</span></div>
     <div class="pills">
-      ${pills.map(p => `<button class="pill ${p.on ? 'on' : ''}" data-act="toggle" data-key="${p.key}"><i>${SVG.check}</i>${p.name}</button>`).join('')}
+      ${pills.map(p => `<span class="pill ${p.on ? 'on' : ''}"><button class="pill-ck" data-act="toggle" data-key="${p.key}" aria-label="${p.name}打卡"><i>${SVG.check}</i></button><button class="pill-go" data-act="pill-go" data-key="${p.key}">${p.name}</button></span>`).join('')}
     </div>
     <div class="count">${done}/${pills.length}</div>
   </section>
@@ -3529,6 +3529,11 @@ view.addEventListener('click', ev => {
   if (act === 'gs-open') { const g = coToday(); return openCo(g.k, g.n); }
   if (act === 'gs-week') return openGsWeek(coToday().k);
   if (act === 'bk-open') return openBook(b.dataset.v);
+  if (act === 'pill-go') {   // 點項目名稱：捲到那張卡片（打卡要點左邊的圓圈）
+    const c = [...document.querySelectorAll(`main [data-act=toggle][data-key="${b.dataset.key}"]`)].map(x => x.closest('section.card')).find(x => x && !x.classList.contains('hero'));
+    if (!c) return;
+    c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); return;
+  }
   if (act === 'bk-pick') {
     const it = bkIdx && bkIdx[+b.dataset.i]; if (!it) return;
     const ex = shelf().find(x => x.url === it.u); if (ex) return openBook(ex.id);
@@ -3630,7 +3635,7 @@ document.getElementById('nameForm').addEventListener('submit', e => {
 /* ---------- 使用說明：在畫面上框出位置和按鈕，一步一步講 ---------- */
 // [分頁, 要框的元素, 標題, 說明]；找不到的元素（例如沒用共追）自動跳過
 const TOUR = [
-  ['today', '.pills', '今日打卡', '今天要做的項目。完成會變色，也可以直接點來打卡。', '今日打卡'],
+  ['today', '.pills', '今日打卡', '點左邊的圓圈打卡；點項目名稱會跳到那一項。', '今日', 24],
   ['today', '.bell.shr', '分享', '點這個圖示，會擬好邀大家上線的文字，可以改，再分享到 LINE 等。', '今日打卡'],
   ['today', '.bell:not(.shr)', '提醒', '點鈴鐺設定每天的提醒時間。到點還沒打卡，手機會跳通知。iPhone 要先「加入主畫面」再從主畫面打開。', '今日打卡'],
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
@@ -3689,7 +3694,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 23;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 24;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -3791,7 +3796,7 @@ function tourEnd() {
   tourAt = -1; tourEl = null; db.guided = 3; save(); localStorage.setItem(STORE + '-seenV', NEWV); go('today'); window.scrollTo(0, 0);
 }
 // 從頭看的導覽只講表面看不出來的操作（長按、滑動、按住說話…）；看得到的按鈕不解釋，其餘在「說明」裏照分類點開看
-const TOUR_KEY = new Set(['#reader [data-pen=mode]', '#reader [data-pen=toggle]', '#reader .rnote', '#textSheet .bk-mark', '#bkForm', '#landFab', '#prayCard', '.hl-fold', '.col-card', '.entry .word.res', '.yr-fav']);
+const TOUR_KEY = new Set(['.pills', '#reader [data-pen=mode]', '#reader [data-pen=toggle]', '#reader .rnote', '#textSheet .bk-mark', '#bkForm', '#landFab', '#prayCard', '.hl-fold', '.col-card', '.entry .word.res', '.yr-fav']);
 // g：只看某一類（例如「代禱」）；不給就從頭看重點
 const showGuide = g => {
   tourMode = g ? 'group' : 'all';
