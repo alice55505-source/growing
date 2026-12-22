@@ -325,7 +325,6 @@ function bookCard() {
       <input type="search" name="url" placeholder="搜尋書名，或貼上連結" autocomplete="off" required ${bookBusy ? 'disabled' : ''}>
       <button class="btn" type="submit" ${bookBusy ? 'disabled' : ''}>${bookBusy ? '讀取中…' : '加入'}</button>
     </form>
-    <label class="bk-up ${bookBusy ? 'off' : ''}">＋ 上傳 PDF<input type="file" accept="application/pdf,.pdf" id="bkPdf" hidden ${bookBusy ? 'disabled' : ''}></label>
     <div class="bk-res" id="bkRes"></div>`}
   </section>`;
 }
@@ -3684,7 +3683,7 @@ const TOUR = [
   ['today:self', '[data-act=ls-open]', '自己讀：繼續讀', '點篇名就打開上次讀到的那篇，自動跳到上次讀到的段落。', '生命讀經'],
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、晨興都能聽朗讀，書報用手機內建語音。打開「朗讀」後，點哪一節、哪一段就從那裡往下念；不用就關掉。讀經念完自動打卡接下一章。音檔線上串流，不佔手機空間。', '生命讀經', 9],
-  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面；李文集可加年份，如「李文集 1968」），點一本就加入書架；也可以直接貼目錄連結，或按「＋ 上傳 PDF」放自己手機裡的 PDF。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。不讀的書往左滑就能刪除。', '書報', 11],
+  ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面；李文集可加年份，如「李文集 1968」），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。不讀的書往左滑就能刪除。', '書報', 11],
   ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
   ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上記一則美地：按住麥克風說話，放開就停；也可以直接打字。按住球可以拖到旁邊。所有打字框的麥克風都一樣：按住說、放開停。', '美地', 18],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
