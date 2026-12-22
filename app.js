@@ -450,11 +450,36 @@ function ocrWorker(lang = 'chi_tra') {
 const OCR_P = { ',': '，', ':': '：', ';': '；', '?': '？', '!': '！', '(': '（', ')': '）' };
 const ocrFix = s => s.replace(/([\u3000-\u9fff\uff00-\uffef])\s*([,:;?!()])\s*/g, (m, c, p) => c + OCR_P[p]).replace(/\s*([,:;?!()])\s*(?=[\u3000-\u9fff])/g, (m, p) => OCR_P[p])
   .replace(/([\u3000-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u9fff\uff00-\uffef])/g, '$1');
+// 長邊 2200 像素：實測錯字最少（太大、太小都比較差）
 async function ocrCanvas(doc, p) {
-  const pg = await doc.getPage(p), v0 = pg.getViewport({ scale: 1 }), sc = Math.min(2, 2200 / Math.max(v0.width, v0.height) * 1.4), vp = pg.getViewport({ scale: sc }), cv = document.createElement('canvas');
+  const pg = await doc.getPage(p), v0 = pg.getViewport({ scale: 1 }), sc = Math.min(3, 2200 / Math.max(v0.width, v0.height)), vp = pg.getViewport({ scale: sc }), cv = document.createElement('canvas');
   cv.width = vp.width; cv.height = vp.height;
   await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
   return cv;
+}
+// 辨識後的智慧修正：這類屬靈書報常見的認錯字（照前後文判斷），再把括號裡的經卷名稱對到正確書名
+const OCR_RULES = [
+  [/[「『\[【〔]/g, '『'], [/[」』\]】〕]/g, '』'],
+  [/症(?![狀候])/g, '着'], [/(?<=[得活靠藉向隨跟摸看顯守等照接拿帶])[葬凍]/g, '着'], [/『+/g, '『'], [/』+/g, '』'], [/得著/g, '得着'],
+  [/([渴愛戀羨仰思])幕/g, '$1慕'], [/幕([求戀])/g, '慕$1'],
+  [/[加知]何/g, '如何'], [/聖[濠溢潔]/g, '聖潔'],
+  [/[脫歡及噁邢弄玟殘雜]歌(?=[是說重裏中的這繼就內])/g, '雅歌'],
+  [/([一這那本此每])[矢禿]/g, '$1卷'], [/[矢禿](?=書)/g, '卷'],
+  [/([向與在從叫使讓為給被跟隨同對愛意把乎作蒙])[禍禮](?![拜物堂節儀貌服])/g, '$1祂'], [/祁/g, '祂'], [/[禍禮](?=[的在來回所是說要愛使就也已向對和將便那這])/g, '祂'],
+  [/[唇脣]示/g, '啟示'], [/翠耐/g, '忍耐'], [/[皓卑]微/g, '卑微'], [/催[融逼]/g, '催逼'], [/拐列/g, '排列'],
+  [/傳這書/g, '傳道書'], [/[彷瑰蘆箴]言(?=[）)的，])/g, '箴言'], [/[終結]伯記/g, '約伯記'],
+  [/(\S)人(快樂)/g, (m, a, b) => /[、，]/.test(a) ? a + b : m],
+];
+function ocrSmart(t) {
+  for (const [re, to] of OCR_RULES) t = t.replace(re, to);
+  // 括號裡的書名：和 66 卷書名只差一個字就換成正確的（例如「唇示錄」→「啟示錄」）
+  t = t.replace(/（([^（）]{2,6})）/g, (m, x) => {
+    const name = x.replace(/[\d\s一二三四五六七八九十上下，、～~]+$/, ''), rest = x.slice(name.length);
+    if (name.length < 2) return m;
+    const hit = BOOKS.map(b => b[0]).find(b => b.length === name.length && b !== name && [...b].filter((c, i) => c === name[i]).length >= b.length - 1);
+    return hit ? `（${hit}${rest}）` : m;
+  });
+  return t;
 }
 // 直排還是橫排：兩種都辨識第一頁，讀出來的常見詞多的那個才是對的（方向錯了會變成亂序的字）
 const OCR_BI = '我們 他們 你們 基督 就是 所以 是一 一個 的人 主的 神的 我的 這個 因為 不是 這樣 如果 已經 什麼 可以 沒有 生命 教會 聖經 我們的 經歷 認識 喜樂 祂的 這是 也是 要有 乃是 就要 並且 但是 自己 能夠 因此 起來 出來 一切 時候'.split(' ');
@@ -474,8 +499,8 @@ async function ocrPages(doc, a, b) {
     cv.width = cv.height = 0;
     pages.push(data.text.split(/\n\s*\n/).map(x => ocrFix(pdfCjk(x.replace(/\n/g, ' ')).replace(/\s+/g, ' ').trim())
       .replace(/[\[【]/g, '『').replace(/[\]】]/g, '』'))
-      .filter(x => { if (!x || /^\d{1,4}$/.test(x)) return false; const n = x.replace(/\s/g, '').length, c = cjk(x); return c >= 2 && (n > 20 || (c / n >= 0.7 && !/[A-Za-z|#]/.test(x))); })
-      .map(x => lang === 'chi_tra_vert' ? x.replace(/\s*\|\s*/g, '—') : x).map(x => x.replace(/^[A-Za-z\-—.、,，\s]+(?=[\u3400-\u9fff『「])/, '')));
+      .filter(x => { if (!x || /^\d{1,4}$/.test(x)) return false; const n = x.replace(/\s/g, '').length, c = cjk(x); return c >= 2 && n > 3 && (n > 20 || (c / n >= 0.7 && !/[A-Za-z|#]/.test(x))); })
+      .map(x => lang === 'chi_tra_vert' ? x.replace(/\s*\|\s*/g, '—') : x).map(x => ocrSmart(x.replace(/^[A-Za-z\-—.、,，\s]+(?=[\u3400-\u9fff『「])/, ''))));
   }
   // 每頁重複出現的短行＝頁首頁尾（期數、刊名、篇名），拿掉
   const norm = t => t.replace(/[\d\s·・.]/g, '');
@@ -489,7 +514,7 @@ async function ocrPages(doc, a, b) {
     const l = out[out.length - 1];
     if (l && l.length > 20 && !/[。！？」』：；…）)]$/.test(l)) out[out.length - 1] = l + t; else out.push(t);
   }
-  return out;
+  return out.map(ocrSmart);   // 接起來之後再修一次（跨欄的詞，例如「渴／慕」）
 }
 // 整本：目錄（每章起訖頁、在起始頁是第幾個開頭）
 async function pdfBook(url) {
