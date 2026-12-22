@@ -828,6 +828,76 @@ function gdRange(r, bk) {
   const out = []; for (let i = i1; i <= i2; i++) out.push({ c: i, a: i === i1 ? v1 : 1, z: i === i2 ? v2 : 0 });
   return out;
 }
+// 內建書（data/）：括號裏、「經文／背經」段落裏的經文出處 → 點了在那段下面展開恢復本經文，再點收起
+const VR_BK = [...BK_SHORT].sort((a, b) => b.length - a.length).join('|');
+const VR_CN = '〇一二三四五六七八九十';
+function vrFind(t, any) {   // → [{s, e, r: [{b, c1, v1, c2, v2}]}]（v=0 表示整章）
+  const out = [], re = new RegExp(`(${VR_BK})(?=[${VR_CN}\\d])`, 'g'), cont = new RegExp(`^(${VR_BK})[${VR_CN}\\d]`);
+  const unit = new RegExp(`^([${VR_CN}]+)?(\\d+)?[上中下]?(?:[~～]([${VR_CN}]+)?(\\d+)?[上中下]?)?章?`);
+  let m;
+  while ((m = re.exec(t))) {
+    const st = m.index, prev = t[st - 1] || '';
+    if (prev && !/[（(，,、；;：:\s。]/.test(prev)) continue;
+    if (!any) { const o = t.lastIndexOf('（', st), c = t.lastIndexOf('）', st); if (o < 0 || c > o) continue; }
+    const b = BK_ID[m[1]], nCh = BOOKS[b - 1][1];
+    let i = st + m[1].length, c = null, end = -1; const items = [];
+    for (;;) {
+      const u = unit.exec(t.slice(i));
+      if (!u || !u[0] || (!u[1] && !u[2])) break;
+      const nxc = t.slice(i + u[0].length);
+      if (/^[頁首節歲年人個次天位分倍]/.test(nxc) || (!any && !u[2] && !/^[）)，,、；;。]/.test(nxc))) break;
+      if (u[1]) c = cnN(u[1]); else if (c == null) { if (nCh === 1) c = 1; else break; }
+      const v1 = u[2] ? +u[2] : 0; let c2 = c, v2 = v1;
+      if (u[3] || u[4]) { c2 = u[3] ? cnN(u[3]) : c; v2 = u[4] ? +u[4] : 0; }
+      if (!(c >= 1 && c2 >= c && c2 <= nCh)) break;
+      items.push({ b, c1: c, v1, c2, v2 }); c = c2; i += u[0].length; end = i;
+      const n = /^[，,、]\s*/.exec(t.slice(i)); if (!n) break;
+      const nx = t.slice(i + n[0].length);
+      if (cont.test(nx) || !new RegExp(`^[${VR_CN}\\d]`).test(nx)) break;
+      i += n[0].length;
+    }
+    if (items.length) { out.push({ s: st, e: end, r: items }); re.lastIndex = end; }
+  }
+  return out;
+}
+function vrWrap(root) {
+  root.querySelectorAll('.bk-p[data-vr] .tx').forEach(tx => {
+    const any = tx.closest('.bk-p').dataset.vr === '1', hits = vrFind(tx.textContent, any);
+    for (let h = hits.length - 1; h >= 0; h--) {   // 從後面包，前面的位置不會跑掉
+      const { s: a, e: z, r } = hits[h], w = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT);
+      let pos = 0, n, sn = null, so = 0, en = null, eo = 0;
+      while ((n = w.nextNode())) { const L = n.length;
+        if (!sn && a < pos + L) { sn = n; so = a - pos; }
+        if (sn && z <= pos + L) { en = n; eo = z - pos; break; }
+        pos += L; }
+      if (!sn || !en) continue;
+      const rg = document.createRange(); rg.setStart(sn, so); rg.setEnd(en, eo);
+      const sp = document.createElement('span'); sp.className = 'vlink'; sp.dataset.r = JSON.stringify(r);
+      try { rg.surroundContents(sp); } catch (e) { /* 跨過劃記：不包 */ }
+    }
+  });
+}
+async function vrToggle(a) {
+  const para = a.closest('.bk-p'), key = a.textContent;
+  for (let el = para.nextElementSibling; el && el.classList.contains('vr-box'); el = el.nextElementSibling)
+    if (el.dataset.k === key) { el.remove(); a.classList.remove('on'); return; }
+  let last = para; while (last.nextElementSibling && last.nextElementSibling.classList.contains('vr-box')) last = last.nextElementSibling;
+  const box = document.createElement('div'); box.className = 'vr-box'; box.dataset.k = key;
+  box.innerHTML = `<div class="vr-h"><b>${esc(key)}</b><button class="vr-x" type="button" aria-label="收起">收起 ▴</button></div><div class="vr-b muted small">經文載入中…</div>`;
+  last.after(box); a.classList.add('on');
+  box.querySelector('.vr-x').onclick = () => { box.remove(); a.classList.remove('on'); };
+  try {
+    const parts = [];
+    for (const x of JSON.parse(a.dataset.r)) for (let c = x.c1; c <= x.c2; c++) {
+      const ix = CHAPTERS.findIndex(([n, k]) => n === BOOKS[x.b - 1][0] && k === c);
+      const d = await getJSON(`api/bible?b=${x.b}&c=${c}&v=3`, `bv3-${ix}`);
+      const vs = d.verses.filter(v => !(c === x.c1 && x.v1 && v.v < x.v1) && !(c === x.c2 && x.v2 && v.v > x.v2));
+      parts.push(`<div class="vr-c">${esc(BOOKS[x.b - 1][0])} ${c}${x.v1 && x.c1 === x.c2 ? ':' + x.v1 + (x.v2 > x.v1 ? '-' + x.v2 : '') : ''}</div>` + vs.map(v => `<p><sup>${v.v}</sup>${esc(vText(v))}</p>`).join(''));
+    }
+    box.querySelector('.vr-b').className = 'vr-b'; box.querySelector('.vr-b').innerHTML = parts.join('');
+  } catch (e) { box.querySelector('.vr-b').textContent = navigator.onLine ? '讀不到經文' : '離線中，無法載入經文'; }
+}
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('.vlink'); if (!a || !getSelection().isCollapsed) return; e.stopPropagation(); e.preventDefault(); vrToggle(a); }, true);
 var gdTocs = {}, gdTocP = {};   // nt：新約讀經指引（進階版）；ot：舊約讀經指引 → [{p, t, wk, d, r, rg}]
 const GD_NAME = { nt: '新約指引', ot: '舊約指引' };
 function gdLoad(k) {
@@ -1369,7 +1439,9 @@ function renderText() {
       const paraHtml = i => { const p = d.paras[i], at = isCur && i === bk.at;
         if (p.startsWith('§img:')) { const [src, alt] = p.slice(5).split('|'); return `<figure class="bk-fig" id="bp-${i}"><img src="${esc(src)}" alt="${esc(alt || '')}" loading="lazy"></figure>`; }
         if (i in pray) return `<h4 id="bp-${i}">禱讀${pray[i] ? `<span class="bk-hymn">${esc(pray[i])}</span>` : ''}</h4>`;
-        if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div class="para bk-p ${(W || /^data\//.test(bk.url)) && isVerse(unHead(p)) ? 'verse' : ''} ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}${vref[i] ? `<span class="vref">${esc(vref[i])}</span> ` : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; };
+        if (p.startsWith('§fold:')) { const [h, ...tx] = p.slice(6).split('|'); return `<details class="bk-fold" id="bp-${i}"><summary>${esc(h)}</summary><div>${tx.map(x => `<p>${esc(x)}</p>`).join('')}</div></details>`; }
+        const vr = /^data\//.test(bk.url) ? (i && /^§§(經文|背經|讀經)$/.test(d.paras[i - 1]) ? ' data-vr="1"' : ' data-vr="0"') : '';
+        if (isHead(p) && !at) return `<h4 class="bk-h" id="bp-${i}">${esc(unHead(p))}</h4>`; return `<div${vr} class="para bk-p ${(W || /^data\//.test(bk.url)) && isVerse(unHead(p)) ? 'verse' : ''} ${at ? 'at' : ''}" id="bp-${i}" data-pid="b${i}" data-ts="bp" data-v="${i}">${at ? '<span class="bk-flag">讀到這裡</span>' : ''}${vref[i] ? `<span class="vref">${esc(vref[i])}</span> ` : ''}<span class="tx">${hlText(unHead(p), hlList(marks['b' + i]), 'b' + i)}</span></div>`; };
       if (W) {   // 晨興聖言體：綱目／週一…週六 分頁
         if (ts.wd == null) ts.wd = isCur && bk.at != null ? Math.max(0, W.findIndex(w => w.a != null && bk.at >= w.a && bk.at < w.b)) : 0;
         const w = W[ts.wd] || W[0];
@@ -1444,6 +1516,7 @@ function renderText() {
   if (trIn) { dlg.appendChild(trBox); setTimeout(tourPlace, 30); }
   if (ts.nbOpen) Object.keys(ts.nbOpen).forEach(nbFill);
   if (ts.kind === 'gd') favShow();
+  if (ts.kind === 'book') vrWrap(dlg);
   { const c = ts.ol && dlg.querySelector('.ol-pop.bol .cur'); if (c) c.parentNode.scrollTop = c.offsetTop - 50; }
   barScroll(dlg);  auAfter();
 }

@@ -1023,3 +1023,15 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 #imgDlg .iz-x{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:2}
 #imgDlg .iz-tip{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#888;font-size:13px;pointer-events:none}
 @media (orientation:landscape){#imgDlg img{width:auto;height:100%}}
+/* 內建書：經文出處點了展開恢復本；參考資料收在最下面 */
+.vlink{color:var(--accent,#3b5b7a);text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer;border-radius:4px}
+.vlink.on{background:rgba(59,91,122,.12)}
+.vr-box{margin:-4px 0 12px;padding:10px 12px;border-left:3px solid var(--line,#dde3ea);background:rgba(0,0,0,.025);border-radius:0 10px 10px 0;font-size:.95em}
+.vr-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.vr-x{background:none;border:0;color:var(--muted,#7a8794);font-size:13px;padding:2px 4px}
+.vr-c{font-weight:600;margin:6px 0 2px;font-size:.92em}
+.vr-b p{margin:2px 0;line-height:1.7}
+.vr-b sup{color:var(--muted,#7a8794);margin-right:3px}
+.bk-fold{margin:28px 0 8px;font-size:13px;color:var(--muted,#7a8794)}
+.bk-fold summary{cursor:pointer}
+.bk-fold p{margin:6px 0;line-height:1.6}
