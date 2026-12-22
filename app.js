@@ -3248,7 +3248,6 @@ function prayerView() {
       </div>
       <div class="pr-acts">
         ${prayNote === x.id || x.result ? '' : `<button class="chip ghost" data-act="pr-note" data-id="${x.id}">摸著</button>`}
-        <button class="trash" data-act="del" data-key="prayer" data-id="${x.id}" aria-label="刪除">${SVG.trash}</button>
       </div>
       <button class="sw-arc" type="button">封存</button><button class="sw-del" type="button">刪除</button>
     </div>`;
