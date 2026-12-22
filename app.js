@@ -1896,8 +1896,64 @@ function hlText(text, all, pid, base = 0) {
 }
 // 綱目、要點：同一排兩個按鈕，點了在下面展開（再點一次收起）
 var mrPts = {};
-const ptsOf = d => (((mrPts[`${d.series}|${d.week}`] || {}).days || {})[d.day]) || null;
-async function ptsLoad(d) {
+const ptsRaw = d => (((mrPts[`${d.series}|${d.week}`] || {}).days || {})[d.day]) || null;
+// 自訂要點、問題（大家共用）：網站沒有時有人打了，全部人都看得到；有打就以自訂的為準
+var mrX = {}, mrxReg = {};
+const mrxOf = d => (((mrX[`${d.series}|${d.week}`] || {}).days || {})[d.day]) || null;
+const ptsOf = d => {
+  const r = ptsRaw(d), x = mrxOf(d);
+  if (!x || !(x.t || (x.p || []).length)) return r;
+  return { ...(r || {}), t: x.t || (r && r.t) || '要點', p: (x.p || []).length ? x.p : (r ? r.p : []), x: 1, by: x.by };
+};
+async function mrxLoad(d) {
+  const k = `${d.series}|${d.week}`, c = mrX[k];
+  if (c && Date.now() - c.at < 6e4) return false;
+  try {
+    const j = await (await fetch(`api/mrx?series=${encodeURIComponent(d.series || '')}&w=${d.week}`)).json();
+    const ch = JSON.stringify((c || {}).days || {}) !== JSON.stringify(j.days || {});
+    mrX[k] = { days: j.days || {}, at: Date.now() }; return ch;
+  } catch (e) { return false; }
+}
+async function ptsLoad(d) { const [a, b] = await Promise.all([ptsLoad0(d), mrxLoad(d)]); return a || b; }
+const mrxBtn = (d, f, t) => { const k = `${d.series}|${d.week}|${d.day}`; mrxReg[k] = d; return `<button type="button" class="cp-b mrx-b" data-mrx="${esc(k)}" data-f="${f}">${t}</button>`; };
+function mrxEdit(k, f) {
+  const d = mrxReg[k]; if (!d) return;
+  const c = syncCfg(); if (!c) { alert('要先設定同步密碼（設定 → 同步）才能編輯，大家才知道是誰打的。'); return; }
+  const P = ptsOf(d) || {}, Q = mrQOf(d), x = mrxOf(d);
+  let dl = document.getElementById('mrxDlg');
+  if (!dl) { dl = document.createElement('dialog'); dl.id = 'mrxDlg'; document.body.appendChild(dl); }
+  const strip = t => String(t).replace(/[（(]\s*P[^）)]*[）)]/g, '').trim();
+  dl.innerHTML = `<div class="ld-h"><h3>週${'日一二三四五六'[d.day]}的要點、問題</h3><button class="x ld-x" type="button" data-x>✕</button></div>
+    <p class="muted small">打好儲存後，所有人都會看到。${x && x.by ? `上次由 ${esc(x.by)} 修改。` : ''}一行一點，不用打編號。</p>
+    <form class="sy-form" id="mrxForm">
+      <label class="f">主題</label><input type="text" name="t" maxlength="200" value="${esc(P.t && P.t !== '要點' ? P.t : '')}" data-nomic>
+      <label class="f">要點</label><textarea name="p" rows="4">${esc((P.p || []).join('\n'))}</textarea>
+      <label class="f">問題</label><textarea name="q" rows="4">${esc(Q.map(strip).join('\n'))}</textarea>
+      <div class="btns"><button class="btn" type="submit">儲存</button></div></form>`;
+  dl.querySelector('[data-x]').onclick = () => dl.close();
+  dl.showModal();
+  const el = dl.querySelector(f === 'q' ? '[name=q]' : '[name=t]'); setTimeout(() => el.focus(), 50);
+  dl.querySelector('form').onsubmit = async ev => {
+    ev.preventDefault(); const F = ev.target, btn = F.querySelector('[type=submit]');
+    const L = v => v.split('\n').map(t => t.replace(/^\s*\d+\s*[.．、)）]\s*/, '').trim()).filter(Boolean);
+    const body = { id: c.id || c.name, auth: c.auth, series: d.series, w: d.week, d: d.day, t: F.t.value.trim(), p: L(F.p.value), q: L(F.q.value), nick: db.name || '' };
+    btn.disabled = true; btn.textContent = '儲存中…';
+    try {
+      const r = await fetch('api/mrx', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '儲存失敗');
+      const mk = `${d.series}|${d.week}`, m = mrX[mk] || (mrX[mk] = { days: {}, at: Date.now() });
+      if (body.t || body.p.length || body.q.length) m.days[d.day] = { t: body.t, p: body.p, q: body.q, by: body.nick, upd: Date.now() }; else delete m.days[d.day];
+      dl.close(); toast('已儲存，大家都看得到');
+      const rdl = document.getElementById('reader'); if (rdl.open && rd.data) renderReader();
+      keepScroll = true; render();
+    } catch (e) { alert(navigator.onLine ? e.message : '要連上網路才能儲存'); btn.disabled = false; btn.textContent = '儲存'; }
+  };
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-mrx]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); mrxEdit(b.dataset.mrx, b.dataset.f);
+}, true);
+async function ptsLoad0(d) {
   const k = `${d.series}|${d.week}`, c = mrPts[k];
   if (c && (c.ok || Date.now() - c.at < 6e5)) return false;
   try { const j = await (await fetch(`api/mr?pts=1&series=${encodeURIComponent(d.series || '')}&w=${d.week}`)).json(); const ok = Object.keys(j.days || {}).length > 0; mrPts[k] = { days: j.days || {}, ok, at: Date.now() }; return ok; } catch (e) { return false; }
@@ -1926,9 +1982,9 @@ function foldRow(d, lg) {
 }
 function ptsPanel(d) {
   const P = ptsOf(d); if (!d.day) return '';
-  if (!P || !P.t) return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="muted small">這週的要點部落格還沒放上來，放上來後約 10 分鐘內會出現。</div></div>`;
+  if (!P || !P.t) return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="muted small">這週的要點部落格還沒放上來，放上來後約 10 分鐘內會出現。也可以自己打，大家都會看到。</div><div class="cp-row">${mrxBtn(d, 'p', '自己打要點')}</div></div>`;
   const cp = [`週${'日一二三四五六'[d.day]}要點`, P.t, ...P.p.map((x, i) => `${i + 1}. ${x}`)].join('\n');
-  return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="pts-t">${esc(P.t)}<button type="button" class="cp-b" data-copy="${esc(cp)}">複製</button></div>${P.p.map((x, i) => `<div class="pts-i"><b>${i + 1}</b>${esc(x)}</div>`).join('')}</div>`;
+  return `<div class="fold-p pts" data-fp="pt"${rd.fold === 'pt' ? '' : ' hidden'}><div class="pts-t">${esc(P.t)}<button type="button" class="cp-b" data-copy="${esc(cp)}">複製</button>${mrxBtn(d, 'p', '編輯')}</div>${P.p.map((x, i) => `<div class="pts-i"><b>${i + 1}</b>${esc(x)}</div>`).join('')}${P.x && P.by ? `<div class="muted small mrx-by">${esc(P.by)} 打的</div>` : ''}</div>`;
 }
 document.addEventListener('click', e => {   // 要點、問題的「複製」
   const b = e.target.closest('[data-copy]'); if (!b) return;
@@ -2154,16 +2210,17 @@ const touchText = r => [r.note, r.word].filter(x => x && x.trim()).join('\n');
 // 晨興每天的問題：幫助釐清思路，回答存在 db.bkAns（不進本週摸著）
 var mrQ = null;
 async function mrQLoad() { try { mrQ = await (await fetch('data/mrq.json', { cache: 'no-cache' })).json(); } catch (e) { mrQ = mrQ || {}; } }
-function mrQOf(d) { return (((mrQ || {})[`${d.series}|${d.week}`] || {})[d.day]) || []; }
+function mrQOf(d) { const x = mrxOf(d); if (x && (x.q || []).length) return x.q; return (((mrQ || {})[`${d.series}|${d.week}`] || {})[d.day]) || []; }
 function mrQHtml(d) {
   const Q = mrQOf(d);
   if (!Q.length) {   // 文字版還沒整理：直接看部落格上這週的問題圖（跟要點同一篇）
-    const g = (ptsOf(d) || {}).q; if (!g || !d.day) return '';
+    if (!d.day) return '';
+    const g = (ptsOf(d) || {}).q; if (!g) return `<div class="mr-q mrx-add">${mrxBtn(d, 'q', '＋ 打這天的問題（大家都會看到）')}</div>`;
     const k = `mr|${d.series}|${d.week}|${d.day}|img`;
-    return `<details class="mr-q fold-q"${(db.bkAns || {})[k] ? ' open' : ''}><summary>問題</summary><img class="mr-q-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(g)}&sz=w1600" alt="這週的問題" loading="lazy">${bkAnsHtml(k)}</details>`;
+    return `<details class="mr-q fold-q"${(db.bkAns || {})[k] ? ' open' : ''}><summary>問題</summary><div class="cp-row">${mrxBtn(d, 'q', '打成文字')}</div><img class="mr-q-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(g)}&sz=w1600" alt="這週的問題" loading="lazy">${bkAnsHtml(k)}</details>`;
   }
   const has = Q.some((q, i) => (db.bkAns || {})[`mr|${d.series}|${d.week}|${d.day}|${i}`]);
-  return `<details class="mr-q fold-q"${has ? ' open' : ''}><summary>問題（${Q.length}）</summary><div class="cp-row"><button type="button" class="cp-b" data-copy="${esc(`週${'日一二三四五六'[d.day] || ''}問題\n` + Q.map((q, i) => `${i + 1}. ${q.replace(/[（(]\s*P[^）)]*[）)]/g, '')}`).join('\n'))}">複製問題</button></div>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</details>`;
+  return `<details class="mr-q fold-q"${has ? ' open' : ''}><summary>問題（${Q.length}）</summary><div class="cp-row"><button type="button" class="cp-b" data-copy="${esc(`週${'日一二三四五六'[d.day] || ''}問題\n` + Q.map((q, i) => `${i + 1}. ${q.replace(/[（(]\s*P[^）)]*[）)]/g, '')}`).join('\n'))}">複製問題</button>${mrxBtn(d, 'q', '編輯')}</div>${Q.map((q, i) => `<div class="mr-q-i"><div class="mr-q-t">${i + 1}. ${esc(q.replace(/[（(]\s*P[^）)]*[）)]/g, ''))}</div>${bkAnsHtml(`mr|${d.series}|${d.week}|${d.day}|${i}`)}</div>`).join('')}</details>`;
 }
 function noteHtml() {
   const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
@@ -3384,6 +3441,7 @@ const TOUR = [
   ['today', 'section.task:has(#mrBody) .mr-set', '晨興：先設定進度', '第一次先點「設定進度」，選系列和這週是第幾週，按儲存。之後每週自動往下。', '晨興'],
   ['today', '#mrMore:not([hidden]) || section.task:has(#mrBody) .mr-body', '晨興：閱讀', '每天的晨興在這裡，按「閱讀全文」打開來讀。', '晨興'],
   ['today', '[data-act=mr-dg]', '職事文摘', '晨興上方切到「職事文摘」，這週配的文摘開頭直接顯示，按「閱讀全文」看全部，可以上下篇切換；打開「五分鐘文摘」可以聽重點音檔。', '晨興', 12],
+  ['reader', '#reader .mrx-b', '自己打要點、問題', '網站上沒有要點或問題時，按「自己打要點」「打這天的問題」或「編輯」打進去。儲存後所有人都會看到，會標示是誰打的。', '晨興', 22],
   ['reader', '#reader [data-pen=mode]', '劃記開關', '打開後，手指左右劃過文字就能劃記，會自動對齊整句（從句首劃到句點），不用對準第一個字；關掉就可以長按選字複製。', '晨興', 21],
   ['reader', '#reader [data-pen=toggle]', '筆的樣式', '換顏色、螢光筆／底線／波浪線、濃度。劃錯了，長按那段劃記可以刪除。', '晨興'],
   ['reader', '#reader .fold-row', '綱目與要點', '經文下面的「綱目」「要點」點了才展開，再點一次收起。要點是當天的主題和兩三個重點；「綱目」分頁最上面還有這週的「負擔應用」。', '晨興', 14],
@@ -3435,7 +3493,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 21;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 22;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {

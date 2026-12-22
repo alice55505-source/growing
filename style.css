@@ -991,3 +991,9 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 .nm-row{display:flex;align-items:center;gap:10px}
 .nm-row span{flex:1;font-size:16px}
 .fold-b.dim{opacity:.55}
+.mrx-b{margin-left:6px}
+.cp-row .mrx-b:first-child{margin-left:0}
+.mrx-add{padding:4px 0;border:0;background:none}
+.mrx-by{text-align:right;margin-top:6px}
+#mrxDlg{width:min(94vw,520px)}
+#mrxDlg textarea{width:100%}

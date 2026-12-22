@@ -1,0 +1,42 @@
+// 晨興要點、問題的自訂版本：網站沒有時，任何有同步身分的人都可以打，全部人一起看到。
+// GET  ?series=&w=          → {days:{d:{t, p:[], q:[], by, upd}}}
+// POST {id, auth, series, w, d, t, p:[], q:[], nick} → {ok}（全部空白＝刪除）
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
+let ready = false;
+async function ensure(db) {
+  if (ready) return;
+  await db.prepare('CREATE TABLE IF NOT EXISTS mrx (series TEXT NOT NULL, w INTEGER NOT NULL, d INTEGER NOT NULL, t TEXT, p TEXT, q TEXT, by TEXT, upd INTEGER, PRIMARY KEY (series, w, d))').run();
+  ready = true;
+}
+const lines = (a, n) => (Array.isArray(a) ? a : []).map(x => String(x || '').trim().slice(0, 500)).filter(Boolean).slice(0, n);
+const parse = s => { try { return JSON.parse(s) || []; } catch (e) { return []; } };
+
+export async function onRequestGet({ request, env }) {
+  const db = env.PUSH_DB; if (!db) return json({ days: {} });
+  const q = new URL(request.url).searchParams, series = String(q.get('series') || '').trim().slice(0, 100), w = parseInt(q.get('w')) || 0;
+  if (!series || !w) return json({ days: {} });
+  await ensure(db);
+  const r = await db.prepare('SELECT d, t, p, q, by, upd FROM mrx WHERE series = ? AND w = ?').bind(series, w).all();
+  const days = {};
+  for (const x of r.results) days[x.d] = { t: x.t || '', p: parse(x.p), q: parse(x.q), by: x.by || '', upd: x.upd };
+  return json({ days });
+}
+
+export async function onRequestPost({ request, env }) {
+  const db = env.PUSH_DB; if (!db) return json({ error: '伺服器沒有資料庫' }, 503);
+  const txt = await request.text(); if (txt.length > 30000) return json({ error: '資料太大' }, 413);
+  let b; try { b = JSON.parse(txt); } catch (e) { return json({ error: 'bad json' }, 400); }
+  await ensure(db);
+  const uid = String(b.id || '').trim().toLowerCase();
+  const me = uid && await db.prepare('SELECT auth FROM sync WHERE name = ?').bind(uid).first();
+  if (!me) return json({ error: '請先在設定裡設定同步密碼' }, 401);
+  if (typeof b.auth !== 'string' || await sha(b.auth) !== me.auth) return json({ error: '身分驗證失敗，請重新設定同步' }, 403);
+  const series = String(b.series || '').trim().slice(0, 100), w = parseInt(b.w) || 0, d = parseInt(b.d);
+  if (!series || !(w >= 1 && w <= 60) || !(d >= 0 && d <= 6)) return json({ error: '參數錯誤' }, 400);
+  const t = String(b.t || '').trim().slice(0, 200), p = lines(b.p, 20), qs = lines(b.q, 20);
+  if (!t && !p.length && !qs.length) { await db.prepare('DELETE FROM mrx WHERE series = ? AND w = ? AND d = ?').bind(series, w, d).run(); return json({ ok: 1 }); }
+  await db.prepare('INSERT OR REPLACE INTO mrx (series, w, d, t, p, q, by, upd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(series, w, d, t, JSON.stringify(p), JSON.stringify(qs), String(b.nick || '').trim().slice(0, 12), Date.now()).run();
+  return json({ ok: 1 });
+}
