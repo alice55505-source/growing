@@ -1035,3 +1035,11 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 .bk-fold{margin:28px 0 8px;font-size:13px;color:var(--muted,#7a8794)}
 .bk-fold summary{cursor:pointer}
 .bk-fold p{margin:6px 0;line-height:1.6}
+/* 代禱：左滑出現「封存」「刪除」 */
+.sw-arc{position:absolute;top:0;bottom:0;right:-164px;width:76px;border:0;border-radius:10px;background:#8796a5;color:#fff;font-family:var(--sans);font-size:14px;cursor:pointer}
+.pr-item.sw-row .sw-arc,.pr-item.sw-row .sw-del{top:8px;bottom:8px}
+.sw-row .sw-arc{visibility:hidden}
+.sw-row.sw-open .sw-arc,.sw-row[style*="translate"] .sw-arc{visibility:visible}
+.pr-arch{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.pr-arch summary{cursor:pointer}
+.pr-arch-i{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;font-size:14px;color:var(--muted)}

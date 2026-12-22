@@ -211,7 +211,7 @@ function prayItem(x, undo) {
 const prHeart = x => `<button class="pr-ht ${prayedToday(x) ? 'on' : ''}" data-act="pr-did" data-id="${x.id}" aria-label="禱告一次">${HEART}<b>${(x.pd || []).length || ''}</b></button>`;
 function prayCard() {
   const c = tdCat || dayCat(), on = db.prayLog.includes(today()), s = prayStreak(), n = db.prayer.filter(prayedToday).length;
-  const list = sortDesc(db.prayer).filter(x => x.cat === c);
+  const list = sortDesc(db.prayer).filter(x => x.cat === c && !x.arch);
   return `
   <section class="card task ${on ? 'is-done' : ''}" id="prayCard">
     <div class="task-h">
@@ -3228,8 +3228,8 @@ function prophecyView() {
 // 代禱：只有禱告事項；應允了按一下；偶爾記一下摸著
 let prayNote = null;   // 正在寫摸著的那一項
 function prayerView() {
-  const all = sortDesc(db.prayer).filter(x => !prCat || x.cat === prCat);
-  const wait = all;
+  const all0 = sortDesc(db.prayer).filter(x => !prCat || x.cat === prCat);
+  const wait = all0.filter(x => !x.arch), arch = all0.filter(x => x.arch);
   const text = x => [x.who, x.content].filter(Boolean).join('：');
   const item = x => prEdit === x.id ? `
     <form class="pr-item pr-edit" data-form="predit" data-id="${x.id}">
@@ -3239,7 +3239,7 @@ function prayerView() {
         <div class="btns"><button class="btn ghost" type="button" data-act="pr-edit-x">取消</button><button class="btn" type="submit">儲存</button></div>
       </div>
     </form>` : `
-    <div class="pr-item ${prayedToday(x) ? 'ok' : ''}">
+    <div class="pr-item sw-row ${prayedToday(x) ? 'ok' : ''}" data-pr="${x.id}">
       ${prHeart(x)}
       <div class="pr-main">
         <div class="pr-t" data-act="pr-edit" data-id="${x.id}">${prCat ? '' : `<span class="pr-cat">${esc(x.cat)}</span>`}${esc(text(x))}</div>
@@ -3250,11 +3250,12 @@ function prayerView() {
         ${prayNote === x.id || x.result ? '' : `<button class="chip ghost" data-act="pr-note" data-id="${x.id}">摸著</button>`}
         <button class="trash" data-act="del" data-key="prayer" data-id="${x.id}" aria-label="刪除">${SVG.trash}</button>
       </div>
+      <button class="sw-arc" type="button">封存</button><button class="sw-del" type="button">刪除</button>
     </div>`;
   const addCat = prCat || dayCat();
   return `
   <h2 class="page-t">代禱</h2>
-  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${pcats().map(c => `<button class="pc ${c === prCat ? 'on' : ''}" data-act="pr-cat" data-v="${esc(c)}">${esc(c)}<small>${db.prayer.filter(x => x.cat === c).length || ''}</small></button>`).join('')}<button class="pc pc-ed" data-act="pc-edit" aria-label="編輯分類">✎ 編輯</button></div>
+  <div class="pc-row tabs"><button class="pc ${!prCat ? 'on' : ''}" data-act="pr-cat" data-v="">全部</button>${pcats().map(c => `<button class="pc ${c === prCat ? 'on' : ''}" data-act="pr-cat" data-v="${esc(c)}">${esc(c)}<small>${db.prayer.filter(x => x.cat === c && !x.arch).length || ''}</small></button>`).join('')}<button class="pc pc-ed" data-act="pc-edit" aria-label="編輯分類">✎ 編輯</button></div>
   ${pcEdit ? `
   <section class="card">
     <div class="lbl">編輯分類<span class="muted small">　清空就是刪除，週一起每天輪一個</span></div>
@@ -3274,6 +3275,7 @@ function prayerView() {
   <section class="card">
     <div class="lbl">禱告事項 ${wait.length}<span class="muted small">　點事項可以修改</span></div>
     ${wait.map(item).join('') || '<div class="muted small pad0">目前沒有代禱事項</div>'}
+    ${arch.length ? `<details class="pr-arch"><summary class="muted small">已封存 ${arch.length}</summary>${arch.map(x => `<div class="pr-arch-i"><span>${prCat ? '' : `<span class="pr-cat">${esc(x.cat)}</span>`}${esc(text(x))}${x.result ? `<span class="muted small">　${esc(x.result)}</span>` : ''}</span><button class="chip ghost" data-act="pr-unarch" data-id="${x.id}">取消封存</button></div>`).join('')}</details>` : ''}
   </section>
 `;
 }
@@ -3429,7 +3431,7 @@ function phAdd(k, text) {
 }
 // 長按：手指旁邊冒出申言稿分類，不放手直接滑過去放開就加入；左滑劃記：出現「刪除」
 var lp = null, swRow = null;
-const lpRow = t => t.closest && (current === 'today' ? t.closest('.bk-row[data-bk]') : current === 'notebook' ? t.closest('.entry .fav-row, .hist-g .fav-row') : current === 'group' ? t.closest('.gp-col') : null);
+const lpRow = t => t.closest && (current === 'today' ? t.closest('.bk-row[data-bk]') : current === 'notebook' ? t.closest('.entry .fav-row, .hist-g .fav-row') : current === 'group' ? t.closest('.gp-col') : current === 'prayer' ? t.closest('.pr-item.sw-row') : null);
 // 年終數算的靈感 → 蒙恩見證／思考範本哪一題
 const YR_SHORT = ['活動、聚會', '印象深刻的內容', '重要的事、禱告', '認識主是怎樣的神', '進步', '羨慕的人、期許', '感謝'];
 function yrAdd(i, text) {
@@ -3472,8 +3474,8 @@ function lpHit(x, y) { const el = document.elementFromPoint(x, y); const b = el 
 view.addEventListener('touchstart', ev => {
   if (ev.touches.length !== 1) return;
   const t = ev.touches[0], row = lpRow(ev.target);
-  if (swRow && !ev.target.closest('.sw-del')) { swClose(); swEat = Date.now(); if (row) return; }
-  if (!row || (ev.target.closest('button') && !row.matches('.bk-row'))) return;
+  if (swRow && !ev.target.closest('.sw-del, .sw-arc')) { swClose(); swEat = Date.now(); if (row) return; }
+  if (!row || (ev.target.closest('button') && !row.matches('.bk-row')) || ev.target.closest('textarea')) return;
   lp = { row, x: t.clientX, y: t.clientY, st: 'wait', dx: 0, moved: false };
   lp.t = setTimeout(() => { if (lp && lp.st === 'wait') { lp.menu = lpMenu(row, lp.x, lp.y); lp.st = lp.menu ? 'menu' : 'off'; } }, 450);
 }, { passive: true });
@@ -3484,7 +3486,7 @@ view.addEventListener('touchmove', ev => {
     if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) && lp.row.querySelector('.sw-del')) { clearTimeout(lp.t); lp.st = 'swipe'; lp.row.style.transition = 'none'; }
     else if (Math.hypot(dx, dy) > 10) { clearTimeout(lp.t); lp = null; return; }
   }
-  if (lp.st === 'swipe') { ev.preventDefault(); lp.dx = Math.max(-90, Math.min(0, dx)); lp.row.style.transform = `translateX(${lp.dx}px)`; }
+  if (lp.st === 'swipe') { ev.preventDefault(); lp.dx = Math.max(lp.row.querySelector('.sw-arc') ? -170 : -90, Math.min(0, dx)); lp.row.style.transform = `translateX(${lp.dx}px)`; }
   if (lp.st === 'menu') { ev.preventDefault(); if (Math.hypot(dx, dy) > 8) lp.moved = true; lpHit(t.clientX, t.clientY); }
 }, { passive: false });
 view.addEventListener('touchend', ev => {
@@ -3493,7 +3495,7 @@ view.addEventListener('touchend', ev => {
   const t = ev.changedTouches[0];
   if (lp.st === 'swipe') {
     lp.row.style.transition = '';
-    if (lp.dx < -40) { lp.row.style.transform = 'translateX(-80px)'; lp.row.classList.add('sw-open'); swRow = lp.row; }
+    if (lp.dx < -40) { lp.row.style.transform = `translateX(${lp.row.querySelector('.sw-arc') ? -160 : -80}px)`; lp.row.classList.add('sw-open'); swRow = lp.row; }
     else lp.row.style.transform = '';
   }
   if (lp.st === 'menu') {
@@ -3513,11 +3515,17 @@ view.addEventListener('contextmenu', ev => {   // 長按時瀏覽器自己的選
 document.addEventListener('pointerdown', ev => { if (document.querySelector('.lp-menu') && !ev.target.closest('.lp-menu') && !(lp && lp.st === 'menu')) lpClose(); }, true);
 var swEat = 0;
 view.addEventListener('click', ev => {
-  if (Date.now() - swEat < 500 && !ev.target.closest('.sw-del')) { swEat = 0; ev.preventDefault(); ev.stopPropagation(); return; }   // 點一下收起左滑，不要順便打開
-  const d = ev.target.closest('.sw-del'); if (!d) return;
+  if (Date.now() - swEat < 500 && !ev.target.closest('.sw-del, .sw-arc')) { swEat = 0; ev.preventDefault(); ev.stopPropagation(); return; }   // 點一下收起左滑，不要順便打開
+  const d = ev.target.closest('.sw-del, .sw-arc'); if (!d) return;
   ev.preventDefault(); ev.stopPropagation();
-  const row = d.closest('.fav-row, .bk-row'); swRow = null;
-  if (row.matches('.bk-row[data-bk]')) { const id = row.dataset.bk, bk = shelf().find(x => x.id === id); if (bk) { (bk.toc || []).forEach((x, i) => localStorage.removeItem(chKey(id, i))); if (/^local:/.test(bk.url)) pdfDel(bk.url.slice(6)); } db.shelf = shelf().filter(x => x.id !== id); save(); toast('已從書架移除'); keepScroll = true; return render(); }
+  const row = d.closest('.fav-row, .bk-row, .pr-item'); swRow = null;
+  if (row.matches('.pr-item[data-pr]')) {   // 代禱：左滑封存或刪除
+    const x = db.prayer.find(p => p.id === row.dataset.pr); if (!x) return;
+    if (d.matches('.sw-arc')) { x.arch = today(); toast('已封存，在最下面「已封存」可以找回'); }
+    else { db.prayer = db.prayer.filter(p => p !== x); toast('已刪除'); }
+    save(); keepScroll = true; return render();
+  }
+  if (row.matches('.bk-row[data-bk]')) { const id = row.dataset.bk, bk = shelf().find(x => x.id === id); if (bk) { (bk.toc || []).forEach((x, i) => localStorage.removeItem(chKey(id, i))); if (/^local:/.test(bk.url)) pdfDel(bk.url.slice(6)); } { const a = shelf(), j = a.findIndex(x => x.id === id); if (j >= 0) a.splice(j, 1); } save(); toast('已從書架移除'); keepScroll = true; return render(); }
   if (row.matches('.hl-item[data-hk]')) return delHL(row, true);
   delMo(row.dataset.mo);
 }, true);
@@ -3675,6 +3683,7 @@ view.addEventListener('click', ev => {
   }
   if (act === 'pr-cat') { prCat = b.dataset.v || null; prEdit = null; keepScroll = true; return render(); }
   if (act === 'pr-edit-x') { prEdit = null; keepScroll = true; return render(); }
+  if (act === 'pr-unarch') { const x = db.prayer.find(p => p.id === b.dataset.id); if (x) delete x.arch; save(); keepScroll = true; return render(); }
   if (act === 'pr-did') { const x = db.prayer.find(p => p.id === b.dataset.id); if (x) prayItem(x); keepScroll = true; return render(); }
   if (act === 'pr-ok') {
     const x = db.prayer.find(p => p.id === b.dataset.id);
@@ -3782,6 +3791,7 @@ const TOUR = [
   ['prayer', '.pc-row.tabs', '代禱分類', '點分類只看那一類的事項（以下是示範內容）。', '代禱'],
   ['prayer', '.pc-ed', '編輯分類', '分類可以改名、刪除、新增。', '代禱'],
   ['prayer', '.pr-item.ok .pr-ht || .pr-item .pr-ht', '禱告一次按一下', '每為這項禱告一次就按一下愛心，數字是總次數；今天禱告過會變實心。按錯了長按減一次。', '代禱'],
+  ['prayer', '.pr-item.sw-row', '左滑封存或刪除', '事項往左滑，出現「封存」「刪除」。封存的收到最下面「已封存」，點開可以取消封存。', '代禱', 25],
   ['prayer', '.pr-item .pr-t', '修改事項', '點事項文字可以修改內容、換分類。', '代禱'],
   ['prayer', '.pr-item .pr-res || [data-act=pr-note]', '代禱的摸著', '禱告中有摸著、主的回應，寫在這裡，會整理到簿本的「本週摸著」。', '代禱'],
   ['notebook', '.seg.big', '簿本', '分成本週摸著、申言稿、年終數算（以下是示範內容）。', '簿本'],
@@ -3807,7 +3817,7 @@ const TOUR = [
   ['today', '#menuBtn', '設定', '名字、字體大小、介面顏色、同步都在這裡。開了同步，換手機也能接上資料。說明也可以從這裡再看。', '設定'],
 ];
 let tourAt = -1, tourEl = null, tourOpened = null, tourList = [], tourMode = 'all';   // 這次要跑的步驟（TOUR 的編號）；all / group / new
-const NEWV = 24;   // 新功能版本：沒看過的人打開時展示一次
+const NEWV = 25;   // 新功能版本：沒看過的人打開時展示一次
 function tourBox() {
   let o = document.getElementById('tour');
   if (!o) {
@@ -3909,7 +3919,7 @@ function tourEnd() {
   tourAt = -1; tourEl = null; db.guided = 3; save(); localStorage.setItem(STORE + '-seenV', NEWV); go('today'); window.scrollTo(0, 0);
 }
 // 從頭看的導覽只講表面看不出來的操作（長按、滑動、按住說話…）；看得到的按鈕不解釋，其餘在「說明」裏照分類點開看
-const TOUR_KEY = new Set(['.pills', '#reader [data-pen=mode]', '#reader [data-pen=toggle]', '#reader .rnote', '#textSheet .bk-mark', '#bkForm', '#landFab', '#prayCard', '.hl-fold', '.col-card', '.entry .word.res', '.yr-fav']);
+const TOUR_KEY = new Set(['.pills', '#reader [data-pen=mode]', '#reader [data-pen=toggle]', '#reader .rnote', '#textSheet .bk-mark', '#bkForm', '#landFab', '#prayCard', '.hl-fold', '.col-card', '.entry .word.res', '.yr-fav', '.pr-item.sw-row']);
 // g：只看某一類（例如「代禱」）；不給就從頭看重點
 const showGuide = g => {
   tourMode = g ? 'group' : 'all';
