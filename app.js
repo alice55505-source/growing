@@ -232,7 +232,7 @@ function landCard() {
   <section class="card task ${list.length ? 'is-done' : ''}" id="landCard">
     <div class="task-h">
       <span class="task-ic">${SVG.land}</span>
-      <div class="task-t">美地${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${list.length ? `今天 ${list.length} 則` : '隨手記下此刻的享受'}</div></div>
+      <div class="task-t">美地${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${list.length ? `今天 ${list.length} 則` : '點美地球記下此刻的享受'}</div></div>
       <span class="status" aria-hidden="true">${list.length ? SVG.check : ''}</span>
     </div>
     ${list.map(e => landEdit === e.id ? `
@@ -245,11 +245,6 @@ function landCard() {
         <span class="tl-t">${hhmm(e.time)}</span><span class="tl-w">${esc(e.word)}</span>
         <button class="trash" data-act="del" data-key="land" data-id="${e.id}" aria-label="刪除">${SVG.trash}</button>
       </div>`).join('')}
-    <form data-form="landq" class="land-q td-land tl-form">
-      <input type="text" name="time" value="${nowHHMM()}" inputmode="numeric" maxlength="4" aria-label="時間點" class="tl-time">
-      <textarea name="word" rows="1" placeholder="此刻的享受與禱告…" required></textarea>
-      <button class="btn" type="submit">記</button>
-    </form>
   </section>`;
 }
 
@@ -3783,7 +3778,7 @@ const TOUR = [
   ['text', '#textSheet .bk-mark', '記得讀到哪裡', '讀的時候點一下段落，會出現「📍 讀到這裡」，按下去就記住了。下次點篇名或書名，直接跳回這裡。書報也一樣。', '生命讀經'],
   ['text', '#textSheet .au-start', '朗讀', '讀經、生命讀經、晨興都能聽朗讀，書報用手機內建語音。打開「朗讀」後，點哪一節、哪一段就從那裡往下念；不用就關掉。讀經念完自動打卡接下一章。音檔線上串流，不佔手機空間。', '生命讀經', 9],
   ['today', '#bkForm', '書報', '打書名關鍵字搜尋（mana、水流職事站、lightinnj 的書，以及初信餵養、李常受文集、倪柝聲文集都在裡面；李文集可加年份，如「李文集 1968」），點一本就加入書架；也可以直接貼目錄連結。分章閱讀，一樣點段落按「📍 讀到這裡」記住讀到哪。不讀的書往左滑就能刪除。', '書報', 11],
-  ['today', '#landCard', '美地', '隨時記下此刻的享受與禱告，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
+  ['today', '#landCard', '美地', '用美地球記下的會出現在這裡，自動帶入時間；點一則可以修改。本週的美地會出現在簿本。', '美地', 5],
   ['today', '#landFab', '美地懸浮球', '在哪個分頁都能點這顆球，馬上記一則美地。長按球直接說話，放開就自動記下；點一下則打開框打字。按住球拖動可以移到旁邊。所有打字框的麥克風都一樣：按住說、放開停。', '美地', 25],
   ['today', '#prayCard', '今日代禱', '每天輪一個分類。每禱告一次就按一下愛心，愛心上是次數；長按減一次。', '代禱'],
   ['prayer', 'form[data-form=prayq]', '加入代禱事項', '輸入事項按「加入」，會放進上面選的分類。按住右邊的麥克風說話，放開就停。', '代禱'],
