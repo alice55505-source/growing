@@ -863,7 +863,8 @@ function bibleCard() {
   const gd = BP().way === 'gd' && !(lm && !L); if (gd) ['nt', 'ot'].forEach(k => gdTocs[k] || gdLoad(k));
   const way = lm && !L ? '' : `<div class="seg bp-way"><button data-act="bp-way" data-v="ch" class="${gd ? '' : 'on'}">章節</button><button data-act="bp-way" data-v="gd" class="${gd ? 'on' : ''}">指引</button></div>`;
   const who = `<div class="seg-row bp-segs"><div class="seg bp-who"><button data-act="bp-mode" data-v="self" class="${lm ? '' : 'on'}">自己進度</button><button data-act="bp-mode" data-v="lamb" class="${lm ? 'on' : ''}">陪小羊</button></div>${way}</div>`
-    + (lm ? `<div class="bp-lambs">${lambs().map(x => `<button class="chip ${L && x.id === L.id ? '' : 'ghost'}" data-act="bp-lamb" data-v="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="lamb-add">＋ 新增小羊</button></div>` : '');
+    + (lm ? `<div class="bp-lambs">${lambs().map(x => `<button class="chip ${L && x.id === L.id ? '' : 'ghost'}" data-act="bp-lamb" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : '')
+    + (lm && !lambs().length ? `<div class="btns"><button class="btn ghost" data-act="lamb-add">＋ 新增小羊</button></div>` : '');
   return `
   <section class="card task ${e ? 'is-done' : ''}">
     <div class="task-h">
@@ -872,7 +873,7 @@ function bibleCard() {
       ${bell('bible')}<button class="status" data-act="toggle" data-key="bible" aria-label="打卡">${e ? SVG.check : ''}</button>
     </div>
     ${who}
-    ${lm && !L ? '<p class="muted small bp-empty">按「＋ 新增小羊」，取個名字，就能記他讀到哪裡。</p>' : `<div class="bp-stats">
+    ${lm && !L ? (lambs().length ? '' : '<p class="muted small bp-empty">按「＋ 新增小羊」，取個名字，就能記他讀到哪裡。</p>') : `<div class="bp-stats">
       ${ts.map(t => { if (gd) { const T = gdTocs[t.k]; if (!T) return `<div class="bp-go"><div class="muted small">指引載入中…</div></div>`; const gi = gdPos(t.k), x = T[Math.min(gi, T.length - 1)], fin = gi >= T.length, pct = gi / T.length; return `
       <button class="bp-go" data-k="${t.k}" ${fin ? 'data-act="gd-reset"' : `data-act="gd-open" data-v="${gi}"`}>${ring(pct, Math.floor(pct * 100) + '%', t.k === 'nt' ? 'dark' : '')}<div><div class="bp-t">${GD_NAME[t.k]}${fin ? '' : ' ›'}</div><div class="muted small">${fin ? '讀完一遍・點這裡再讀一遍' : gdName(x)}</div><div class="muted small">${fin ? '' : esc(x.r)}</div></div></button>`; }
       const n = BP().read.filter(i => i >= t.from && i < t.to).length; const pct = n / t.len; return `
@@ -892,9 +893,11 @@ function bibleCard() {
       ${gd ? ['ot', 'nt'].filter(k => gdTocs[k]).map(k => `<form id="gdForm" data-k="${k}"><label class="f">${GD_NAME[k]}從哪一天開始</label><select name="gi">${gdTocs[k].map((x, i) => `<option value="${i}" ${i === gdPos(k) ? 'selected' : ''}>${gdName(x)}　${esc(x.r)}</option>`).join('')}</select>
         <div class="btns"><button class="btn ghost" type="submit">儲存${GD_NAME[k]}進度</button></div></form>`).join('') : ''}
       <p class="muted small">之後從${L ? '讀到' : '你讀到'}的地方自動接下去，沒讀完的隔天會留著。</p>
-      ${L ? `<form id="lambForm"><label class="f">小羊名字</label><div class="row"><div><input type="text" name="name" value="${esc(L.name)}" maxlength="20" required></div></div>
-        <div class="btns"><button class="btn ghost danger-t" type="button" data-act="lamb-del">刪除${esc(L.name)}</button><button class="btn ghost" type="submit">改名</button></div></form>` : ''}
-    </details>`}
+    </details>
+    ${L ? `<details class="fold-in mr-set"><summary>管理小羊</summary>
+      <form id="lambForm"><label class="f">小羊名字</label><div class="row"><div><input type="text" name="name" value="${esc(L.name)}" maxlength="20" required></div></div>
+        <div class="btns"><button class="btn ghost danger-t" type="button" data-act="lamb-del">刪除${esc(L.name)}</button><button class="btn ghost" type="submit">改名</button></div></form>
+      <div class="btns"><button class="btn ghost" type="button" data-act="lamb-add">＋ 新增小羊</button></div></details>` : ''}`}
   </section>`;
 }
 function checkBibleDone() {
@@ -3681,7 +3684,7 @@ const TOUR = [
   ['today', 'section.task:has(.bp-stats) .mr-set', '讀經：先設定進度', '選舊約、新約各從哪一卷哪一章開始讀，按儲存。之後從讀到的地方自動接下去。', '讀經'],
   ['today', '.bp-way', '讀經：章節／指引', '「章節」是一章一章讀；「指引」照《新約聖經恢復本讀經指引（進階版）》一天一段：禱告、禱讀、當天經文都放在一起，填空直接點格子打字，會自動儲存。點底線的經節或註解可以看內容。', '讀經', 17],
   ['today', '.bp-way', '讀經：綱目', '經文裡會插著恢復本的綱目。打開一章後，按左上角「綱目」看整卷書的綱目，點一條就跳到那段經文。', '讀經', 20],
-  ['today', '.bp-who', '讀經：陪小羊', '切到「陪小羊」，按「＋ 新增小羊」取名字，每隻小羊有自己的進度。陪他讀的章不會算到你自己的打卡。', '讀經', 16],
+  ['today', '.bp-who', '讀經：陪小羊', '切到「陪小羊」，按「＋ 新增小羊」取名字（之後新增、改名、刪除都在「管理小羊」裡），每隻小羊有自己的進度。陪他讀的章不會算到你自己的打卡。', '讀經', 16],
   ['today', '.bp-stats', '讀經：閱讀', '點「舊約」或「新約」打開下一章，讀完按「讀完」，自動打卡、接到下一章。', '讀經'],
   ['today', '.ls-mode', '生命讀經：選讀法', '「共追」跟著大家的進度，兩篇分 6 天；「自己讀」自己選卷、選篇。', '生命讀經'],
   ['today', '.co-set', '共追：先設定進度', '點「設定共追進度」，選書卷、輸入本週從第幾篇開始，按儲存。一週兩篇，分 6 天讀。', '生命讀經'],
