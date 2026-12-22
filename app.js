@@ -577,7 +577,7 @@ async function pdfChapter(url, e) {
 // 書報搜尋：三個網站的書名清單（伺服器每週更新，手機轉成繁體後存一份）
 var bkIdx = null;
 // 內建的書（整理好放在 data/ 裏）：福音牧養材料
-const LOCAL_BKS = [{ t: '福音牧養材料（精簡版）', u: 'data/gospel.json', local: 1 }, { t: '初信牧養材料（精簡版）', u: 'data/newbeliever.json', local: 1 }];
+const LOCAL_BKS = [{ t: '福音牧養材料（精簡版）', u: 'data/gospel.json', local: 1 }, { t: '初信牧養材料（精簡版）', u: 'data/newbeliever.json', local: 1 }, { t: '兒童教材第七冊　雲彩─舊約人物', u: 'data/kids7.json', local: 1 }];
 async function bkIndex() {
   if (bkIdx) return bkIdx;
   const r = await bkIndex0(); LOCAL_BKS.forEach(x => { if (!r.some(y => y.u === x.u)) r.unshift(x); }); return r;
