@@ -362,6 +362,24 @@ async function toTrad(arr) {
   }
   return arr.map(t => occ(t));
 }
+// 詩歌簡譜圖：點開全螢幕，雙指縮放、拖曳，點兩下放大／還原
+function imgZoom(src, alt) {
+  let dl = document.getElementById('imgDlg');
+  if (!dl) { dl = document.createElement('dialog'); dl.id = 'imgDlg'; document.body.appendChild(dl); }
+  dl.innerHTML = `<div class="iz-wrap"><img src="${esc(src)}" alt="${esc(alt || '')}" draggable="false"></div><button class="x iz-x" aria-label="關閉">✕</button><div class="iz-tip">雙指縮放・點兩下放大</div>`;
+  const w = dl.querySelector('.iz-wrap'), im = dl.querySelector('img');
+  let sc = 1, tx = 0, ty = 0, pts = new Map(), d0 = 0, s0 = 1, last = 0, moved = false;
+  const set = () => { sc = Math.max(1, Math.min(5, sc)); if (sc === 1) tx = ty = 0; im.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
+  w.onpointerdown = e => { w.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); s0 = sc; } };
+  w.onpointermove = e => { const p0 = pts.get(e.pointerId); if (!p0) return;
+    if (pts.size === 2) { pts.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.values()]; sc = s0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / d0; moved = true; set(); }
+    else if (sc > 1) { tx += e.clientX - p0[0]; ty += e.clientY - p0[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); if (Math.abs(e.clientX - p0[0]) + Math.abs(e.clientY - p0[1]) > 2) moved = true; set(); } };
+  w.onpointerup = w.onpointercancel = e => { pts.delete(e.pointerId);
+    if (!moved && e.type === 'pointerup' && !pts.size) { const t = Date.now(); if (t - last < 320) { if (sc > 1) sc = 1; else { sc = 2.5; const r = w.getBoundingClientRect(); tx = (r.width / 2 - (e.clientX - r.left)) * 1.5; ty = (r.height / 2 - (e.clientY - r.top)) * 1.5; } set(); last = 0; } else last = t; } };
+  dl.querySelector('.iz-x').onclick = () => dl.close();
+  dl.showModal();
+}
+document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('.bk-fig img'); if (im) imgZoom(im.getAttribute('src'), im.alt); });
 var localBk = {};
 async function localBook(f) { return localBk[f] || (localBk[f] = await fetch(f).then(r => { if (!r.ok) throw new Error('讀取失敗'); return r.json(); })); }
 async function fetchPage(url) {
@@ -462,6 +480,7 @@ async function ocrCanvas(doc, p) {
 // 辨識後的智慧修正：這類屬靈書報常見的認錯字（照前後文判斷），再把括號裡的經卷名稱對到正確書名
 const OCR_RULES = [
   [/[「『\[【〔]/g, '『'], [/[」』\]】〕]/g, '』'],
+  [/(?<![菜剪大小快寶刺])刀(?=[是至因])/g, '乃'], [/(?<=[，。；：])刀(?=[為在])/g, '乃'],
   [/症(?![狀候])/g, '着'], [/(?<=[得活靠藉向隨跟摸看顯守等照接拿帶])[葬凍]/g, '着'], [/『+/g, '『'], [/』+/g, '』'], [/得著/g, '得着'],
   [/([渴愛戀羨仰思])幕/g, '$1慕'], [/幕([求戀])/g, '慕$1'],
   [/[加知]何/g, '如何'], [/聖[濠溢潔]/g, '聖潔'],
