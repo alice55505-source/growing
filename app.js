@@ -1569,6 +1569,8 @@ function renderText() {
   if (ts.nbOpen) Object.keys(ts.nbOpen).forEach(nbFill);
   if (ts.kind === 'gd') favShow();
   if (ts.kind === 'book') vrWrap(dlg);
+  // 書報：有「讀到這裡」→ 摸著框搬到那段下面（同一個框，寫的一樣存進本週摸著）
+  if (ts.kind === 'book') { const at = dlg.querySelector('.bk-p.at'), rn = dlg.querySelector('.card.rnote'); if (at && rn) { rn.classList.add('at-note'); at.after(rn); } }
   { const c = ts.ol && dlg.querySelector('.ol-pop.bol .cur'); if (c) c.closest('.ol-pop').scrollTop = c.offsetTop - 80; }
   barScroll(dlg);  auAfter();
 }

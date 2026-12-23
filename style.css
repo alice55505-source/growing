@@ -1064,3 +1064,6 @@ body.kb nav#tabs,body.kb #landFab{display:none}
 .sel-bar.put button.pt-mo{background:#fdf1e2;color:#b5651d;font-weight:600;text-align:center;margin:2px 0 8px;border:1px solid #f1d3ad;-webkit-line-clamp:1}
 .sel-bar.put button.pt-mo:active{background:#f8e2c6}
 .sel-bar.put button.pt-del{font-size:14px}
+/* 書報：讀到這裡下面的摸著框 */
+.card.rnote.at-note{margin:10px 0 18px;border:1.5px solid #f1d3ad;background:#fffaf3}
+.card.rnote.at-note .f{color:#b5651d;font-weight:600}
