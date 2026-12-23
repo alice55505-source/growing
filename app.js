@@ -1276,11 +1276,12 @@ async function gdGet({ k, i }) {
   return { k, i, p: x.p, t: x.t, r: x.r, name: gdName(x), secs, verses, full };
 }
 const gdWho = () => (curLamb() || {}).id || 'me';
+const gdKey = g => /^(\d+|q\d+)$/.test(g);   // 填空格、問答題
 // 同一篇指引、別人（自己或其他小羊）的填空答案，自己優先、填得多的在前
 function gdSrc(key) {
   const suf = key.slice(key.indexOf('|')), A = db.gdAns || {};
-  return Object.keys(A).filter(k => k !== key && k.endsWith(suf) && k.slice(0, k.length - suf.length) && Object.keys(A[k]).some(g => /^\d+$/.test(g)))
-    .map(k => { const w = k.slice(0, k.length - suf.length); return { k, r: A[k], n: w === 'me' ? '自己' : ((lambs().find(l => l.id === w) || {}).name || '小羊'), c: Object.keys(A[k]).filter(g => /^\d+$/.test(g)).length }; })
+  return Object.keys(A).filter(k => k !== key && k.endsWith(suf) && k.slice(0, k.length - suf.length) && Object.keys(A[k]).some(gdKey))
+    .map(k => { const w = k.slice(0, k.length - suf.length); return { k, r: A[k], n: w === 'me' ? '自己' : ((lambs().find(l => l.id === w) || {}).name || '小羊'), c: Object.keys(A[k]).filter(gdKey).length }; })
     .sort((a, b) => (b.n === '自己') - (a.n === '自己') || b.c - a.c);
 }
 function gdItem(it, key, n) {   // 填空：底線換成輸入格；經節／註解變成可點的小標
@@ -1405,7 +1406,8 @@ function renderText() {
     const qa = g => g.s.qa.map((q, j) => `<div class="gd-q"><div class="gd-qt">${j + 1}. ${esc(q.q)}</div><textarea class="gd-ta" data-gk="${esc(key)}" data-gi="q${j}" rows="2" placeholder="寫下你的回答…">${esc(A['q' + j] || '')}</textarea>${q.a ? `<div class="muted small gd-hint">提示：${esc(q.a)}</div>` : ''}</div>`).join('');
     // 套用筆記：自己或其他小羊讀過這篇、有填空答案，可以一鍵帶入空著的格子
     const src = gdSrc(key);
-    const apply = src.some(x => Object.keys(x.r).some(g => /^\d+$/.test(g) && !A[g])) ? `<div class="gd-apply"><button class="btn ghost sm" data-ts="gdapply">套用筆記</button><span class="muted small">從${src.map(x => esc(x.n)).join('、')}帶入填空答案</span></div>` : '';
+    const can = src.some(x => Object.keys(x.r).some(g => gdKey(g) && !A[g]));
+    const apply = `<div class="gd-apply"><button class="btn ghost sm" data-ts="gdapply" ${can ? '' : 'disabled'}>套用筆記</button><span class="muted small">${can ? `從${src.map(x => esc(x.n)).join('、')}帶入答案` : src.length ? '答案都已經填了' : '自己或其他小羊還沒寫過這篇'}</span></div>`;
     body = apply + G.pr.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('') + verses + `<h4>你喜歡的經節</h4>${fav()}`
       + G.fill.filter(g => !(/你喜歡/.test(g.h) && !g.items.length)).map(g => `<h4>${esc(g.h)}</h4>${g.s.qa && g.s.qa.length ? qa(g) : paras(g, 'gd-fill')}`).join('')
       + G.ref.map(g => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="gd-ref muted small">${g.h ? esc(g.h) + '：' : ''}${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('')).join('')
@@ -1660,10 +1662,10 @@ document.getElementById('textSheet').addEventListener('click', ev => {
   }
   if (b.dataset.ts === 'oltab') { ts.olTab = b.dataset.v; return renderTextKeep(); }
   if (b.dataset.ts === 'gdapply') {
-    const box = dlg.querySelector('.gd-in'); if (!box) return;
+    const box = dlg.querySelector('.gd-in, .gd-ta'); if (!box) return;
     const key = box.dataset.gk, A = db.gdAns || (db.gdAns = {}), R = A[key] || (A[key] = {});
     let c = 0;
-    dlg.querySelectorAll('.gd-in').forEach(el => { const g = el.dataset.gi; if (R[g]) return; const f = gdSrc(key).find(x => x.r[g]); if (f) { R[g] = f.r[g]; c++; } });
+    dlg.querySelectorAll('.gd-in, .gd-ta').forEach(el => { const g = el.dataset.gi; if (R[g]) return; const f = gdSrc(key).find(x => x.r[g]); if (f) { R[g] = f.r[g]; c++; } });
     save(); toast(c ? `已帶入 ${c} 格` : '沒有可以帶入的答案'); return renderTextKeep();
   }
   if (b.dataset.ts === 'gdtoc') { ts.ol = true; ts.olTab = 'day'; renderText(); const p = dlg.querySelector('.rd-body'); if (p) p.scrollTop = 0; return; }

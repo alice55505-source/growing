@@ -1056,3 +1056,4 @@ body.kb nav#tabs,body.kb #landFab{display:none}
 .gd-wk{font-size:12px;color:var(--muted);margin:10px 0 2px;font-weight:600}
 .gd-di .gd-ok{color:var(--green,#6aa57a);margin-right:4px}
 .gd-apply{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.gd-apply .btn{flex:0 0 auto;width:auto}
