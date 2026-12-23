@@ -4004,17 +4004,17 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   function listen(s) {
     const r = new SR(); s.r = r;
     r.lang = 'zh-TW'; r.continuous = isIOS(); r.interimResults = true; r.maxAlternatives = 1;
-    let got = false, cur = '';
+    let got = false; s.cur = '';
     r.onresult = ev => {
-      if (isIOS()) {   // iPhone：連續模式，每句定稿就打；沒定稿的先記著，結束時補打
-        for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) { put(s.el, x[0].transcript); cur = ''; } else cur = x[0].transcript; }
-        s.b.dataset.tip = cur; return;
+      if (s.dead) return;   // 已經放開：後到的不要
+      if (isIOS()) {   // iPhone：連續模式，每句定稿就打；沒定稿的先記著，放開時補打
+        for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) { put(s.el, x[0].transcript); s.cur = ''; } else s.cur = x[0].transcript; }
+        s.b.dataset.tip = s.cur; return;
       }
       const res = ev.results[ev.results.length - 1];
-      if (res.isFinal) { if (!got) { got = true; put(s.el, res[0].transcript); } s.b.dataset.tip = ''; }
-      else s.b.dataset.tip = res[0].transcript;
+      if (res.isFinal) { if (!got) { got = true; put(s.el, res[0].transcript); } s.cur = ''; s.b.dataset.tip = ''; }
+      else s.b.dataset.tip = s.cur = res[0].transcript;
     };
-    r.addEventListener('end', () => { if (cur) { put(s.el, cur); cur = ''; } });
     r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('請允許使用麥克風'); s.hold = false; } };
     // 還按著：再聽下一句（隔一下再開，避免手機上一直重開卡住）；放開了：結束
     r.onend = () => { if (s.hold && sess === s && document.contains(s.el)) setTimeout(() => { if (s.hold && sess === s) { try { listen(s); } catch (e) { done(s); } } else done(s); }, 120); else done(s); };
@@ -4026,7 +4026,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
     try { listen(s); } catch (e) { done(s); }
   }
   // 放開：讓這句說完的話送出來（stop 不是 abort），不再重開
-  function release() { const s = sess; if (!s || !s.hold) return; s.hold = false; s.b.classList.remove('on'); try { s.r.stop(); } catch (e) { done(s); } setTimeout(() => { if (sess === s) { try { s.r.abort(); } catch (e) {} done(s); } }, 4000); }
+  // 放開＝結束：手上有的字馬上打進去，麥克風立刻關
+  function release() { const s = sess; if (!s || !s.hold) return; s.hold = false; s.dead = true; if (s.cur) put(s.el, s.cur); s.cur = ''; try { s.r.abort(); } catch (e) {} done(s); }
   window.micRelease = release;
   function add() {
     document.querySelectorAll(sel).forEach(el => {
@@ -4830,9 +4831,9 @@ view.addEventListener('click', ev => {
   function vPre() { if (vs) { if (vs.hold) vCancel(); else vEnd(vs); }   /* 上一段還在收尾：先存起來 */ const s = vs = { hold: true, txt: [], cur: '', armed: false }; try { vListen(s); } catch (e) { vs = null; } }
   function vArm() { const s = vs; if (!s) return; s.armed = true; b.classList.add('rec'); showTip([...s.txt, s.cur].filter(Boolean).join('，') || '聽你說…（放開就記下）'); if (navigator.vibrate) navigator.vibrate(30); }
   function vCancel() { const s = vs; if (!s) return; vs = null; s.hold = false; try { s.r.abort(); } catch (e) {} }
-  function vRelease() { const s = vs; if (!s || !s.hold) return; s.hold = false; b.classList.remove('rec'); try { s.r.stop(); } catch (e) { vEnd(s); } setTimeout(() => { if (vs === s) { try { s.r.abort(); } catch (e) {} vEnd(s); } }, 2500); }
+  function vRelease() { const s = vs; if (!s || !s.hold) return; s.hold = false; vEnd(s); try { s.r.abort(); } catch (e) {} }   // 放開＝結束，馬上存
   function vEnd(s) {
-    if (vs !== s) return; vPush(s); vs = null; b.classList.remove('rec'); tip.hidden = true;
+    if (vs !== s) return; vPush(s); vs = null; s.armed = false; b.classList.remove('rec'); tip.hidden = true;
     const word = s.txt.join('\n').trim(); if (!word) return toast('沒有聽到聲音');
     db.land.push({ id: uid(), date: today(), time: normTime(nowHHMM()), word }); save(); toast('已記下美地'); keepScroll = true; render();
   }
