@@ -1569,8 +1569,7 @@ function renderText() {
   if (ts.nbOpen) Object.keys(ts.nbOpen).forEach(nbFill);
   if (ts.kind === 'gd') favShow();
   if (ts.kind === 'book') vrWrap(dlg);
-  // 書報：有「讀到這裡」→ 摸著框搬到那段下面（同一個框，寫的一樣存進本週摸著）
-  if (ts.kind === 'book') { const at = dlg.querySelector('.bk-p.at'), rn = dlg.querySelector('.card.rnote'); if (at && rn) { rn.classList.add('at-note'); at.after(rn); } }
+    if (ts.kind === 'book') pnRender(dlg);
   { const c = ts.ol && dlg.querySelector('.ol-pop.bol .cur'); if (c) c.closest('.ol-pop').scrollTop = c.offsetTop - 80; }
   barScroll(dlg);  auAfter();
 }
@@ -2558,7 +2557,26 @@ function penHtml() {
     </div>`;
 }
 // 讀的時候寫的摸著，存在 db.rnote[key]（舊的「筆記」併進摸著）
-const touchText = r => [r.note, r.word].filter(x => x && x.trim()).join('\n');
+const touchText = r => [r.note, r.word, ...Object.keys(r.pn || {}).sort((a, b) => a - b).map(i => r.pn[i].t)].filter(x => x && x.trim()).join('\n');
+// 書報：每按一次「讀到這裡」，那段下面多一個摸著框（存在 db.rnote[key].pn[段落] = {t, d}）；以前的框留在原處
+function pnRender(dlg) {
+  const c = hlCtx(); if (!c) return;
+  const P = ((db.rnote[c.key] || {}).pn) || {}, at = dlg.querySelector('.bk-p.at'), ids = new Set(Object.keys(P));
+  if (at) ids.add(at.dataset.v);
+  [...ids].forEach(i => { const p = document.getElementById('bp-' + i); if (!p) return; const x = P[i] || {};
+    p.insertAdjacentHTML('afterend', `<div class="card rnote at-note"><label class="f">摸著${x.d ? `<span class="muted small">　${x.d.slice(5).replace('-', '/')}</span>` : ''}</label><textarea data-pn="${i}" rows="2" placeholder="讀到這裡摸著的">${esc(x.t || '')}</textarea></div>`); });
+}
+document.addEventListener('input', ev => {
+  const t = ev.target.closest('[data-pn]'); if (!t) return;
+  const c = hlCtx(); if (!c) return;
+  const r = db.rnote[c.key] || (db.rnote[c.key] = { ...c.meta }), P = r.pn || (r.pn = {});
+  if (t.value.trim()) P[t.dataset.pn] = { t: t.value, d: (P[t.dataset.pn] || {}).d || today() }; else delete P[t.dataset.pn];
+  if (!Object.keys(P).length) delete r.pn;
+  r.date = c.meta.date;
+  if (!touchText(r).trim()) delete db.rnote[c.key];
+  clearTimeout(pnT); pnT = setTimeout(save, 500);
+});
+let pnT = 0;
 // 晨興每天的問題：幫助釐清思路，回答存在 db.bkAns（不進本週摸著）
 var mrQ = null;
 async function mrQLoad() { try { mrQ = await (await fetch('data/mrq.json', { cache: 'no-cache' })).json(); } catch (e) { mrQ = mrQ || {}; } }
@@ -2577,8 +2595,8 @@ function mrQHtml(d) {
 function noteHtml() {
   const c = hlCtx(), r = (c && db.rnote[c.key]) || {};
   return `<div class="card rnote">
-      <label class="f">摸著</label><textarea data-rn="word" rows="3" placeholder="讀的時候摸著的">${esc(touchText(r))}</textarea>
-      <div class="muted small rn-st">${touchText(r) ? '已儲存' : '打字會自動儲存'}</div>
+      <label class="f">摸著</label><textarea data-rn="word" rows="3" placeholder="讀的時候摸著的">${esc([r.note, r.word].filter(x => x && x.trim()).join('\n'))}</textarea>
+      <div class="muted small rn-st">${(r.word || r.note) ? '已儲存' : '打字會自動儲存'}</div>
     </div>`;
 }
 document.addEventListener('input', ev => {
@@ -2592,7 +2610,7 @@ document.addEventListener('input', ev => {
   const c = hlCtx(); if (!c) return;
   const r = db.rnote[c.key] || (db.rnote[c.key] = { ...c.meta });
   r.date = c.meta.date; r.word = t.value; delete r.note;
-  if (!(r.note || '').trim() && !(r.word || '').trim()) delete db.rnote[c.key];
+  if (!touchText(r).trim()) delete db.rnote[c.key];
   save();
   const st = t.closest('.rnote').querySelector('.rn-st'); if (st) st.textContent = '已儲存';
 });
@@ -3518,8 +3536,8 @@ function lpApply(m, k) { const t = m.dataset.text, yr = m.dataset.yr, hk = m.dat
 // 簿本的劃記 → 放進那篇的摸著
 function rnAdd(key, text) {
   const h = db.hl[key] || {}, r = db.rnote[key] || (db.rnote[key] = { kind: h.kind, label: h.label, date: h.date || today(), week: h.week, day: h.day });
-  const w = touchText(r);
-  if (w.split('\n').includes(text)) return toast('已經在摸著裡了');
+  if (touchText(r).split('\n').includes(text)) return toast('已經在摸著裡了');
+  const w = [r.note, r.word].filter(x => x && x.trim()).join('\n');
   r.word = w ? w.replace(/\s+$/, '') + '\n' + text : text; delete r.note;
   save(); toast('已放進摸著'); keepScroll = true; render();
 }
