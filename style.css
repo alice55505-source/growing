@@ -1050,3 +1050,8 @@ button,.chip,.pr-ht,.chn,nav,#landFab{-webkit-user-select:none;user-select:none;
 #landTip.l{right:auto;left:16px}
 /* 鍵盤打開時收起分頁列與美地球 */
 body.kb nav#tabs,body.kb #landFab{display:none}
+/* 讀經指引：每日目錄 */
+.ol-tabs{margin:0 0 8px}
+.gd-days{max-height:60vh;overflow:auto}
+.gd-wk{font-size:12px;color:var(--muted);margin:10px 0 2px;font-weight:600}
+.gd-di .gd-ok{color:var(--green,#6aa57a);margin-right:4px}

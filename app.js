@@ -1402,6 +1402,8 @@ function renderText() {
       + G.pray.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('')
       + G.end.map(g => `<h4 class="bk-h gd-end">${esc(g.h.replace(/^結語[：:]?/, '結語　'))}</h4>${paras(g, '')}`).join('');
     done = (BP()[gdF(d.k)] || 0) > d.i;
+    { const T = gdTocs[d.k] || [];   // 上一天／下一天
+      foot = `<div class="bk-nav">${d.i > 0 ? `<button class="btn ghost" data-ts="gdd" data-v="${d.i - 1}">‹ 前一天</button>` : '<span></span>'}<button class="btn ghost" data-ts="gdtoc">每日目錄</button>${d.i < T.length - 1 ? `<button class="btn ghost" data-ts="gdd" data-v="${d.i + 1}">下一天 ›</button>` : '<span></span>'}</div>`; }
   } else if (ts.kind === 'bible') {
     title = chName(ts.arg); sub = '聖經恢復本';
     body = `<div class="verses">${d.verses.map((v, vi) => { let base = 0; const L = hlList(marks['v' + vi]); return `${bvOl(v)}<p data-pid="v${vi}"><sup class="vn">${v.v}</sup><span class="tx">${(v.p || [v.t]).map((x, xi) => {
@@ -1494,9 +1496,13 @@ function renderText() {
   // 綱目：這篇的小標題（點了跳過去）＋全書目錄
   const hasOl = ts.view !== 'toc' && (ts.kind === 'book' || ts.kind === 'ls' || ts.kind === 'gs' || ts.kind === 'bible' || ts.kind === 'gd');
   let ol = '';
-  if (hasOl && ts.ol && (ts.kind === 'bible' || ts.kind === 'gd')) {
+  if (hasOl && ts.ol && ts.kind === 'gd' && ts.olTab !== 'bol') {   // 讀經指引：每日目錄（照週分），點一天就打開
+    const T = gdTocs[d.k] || [], done = BP()[gdF(d.k)] || 0;
+    let wk = 0;
+    ol = `<div class="ol-pop bol gd-days"><div class="seg ol-tabs"><button class="on" data-ts="oltab" data-v="day">每日目錄</button><button data-ts="oltab" data-v="bol">整卷綱目</button></div>${T.map((x, i) => (x.wk !== wk ? `<div class="gd-wk">第${zhNum(wk = x.wk)}週</div>` : '') + `<button class="ol-i gd-di ${i === d.i ? 'cur' : ''}" data-ts="gdd" data-v="${i}">${i < done ? '<span class="gd-ok">✓</span>' : ''}${esc(x.d)}<span class="ol-r">${esc(x.r)}</span></button>`).join('')}</div>`;
+  } else if (hasOl && ts.ol && (ts.kind === 'bible' || ts.kind === 'gd')) {
     const bk = tsBook(), cc = ts.kind === 'bible' ? [CHAPTERS[ts.arg][1]] : [...new Set(d.verses.map(v => CHAPTERS[v.ch][1]))];
-    ol = `<div class="ol-pop bol"><div class="bol-t">${esc(bk)}　綱目</div>${!ts.bol ? '<div class="muted small">載入中…</div>' : ts.bol.length ? ts.bol.map(o => { const m = o.t.match(/^(.*)　(\S+)$/); return `<button class="ol-i bl${Math.min(o.l || 1, 5)} ${cc.includes(o.c) ? 'cur' : ''}" data-ts="bjump" data-c="${o.c}" data-v="${o.v}">${esc(m ? m[1] : o.t)}${m ? ` <span class="ol-r">${esc(m[2])}</span>` : ''}</button>`; }).join('') : '<div class="muted small">這卷書沒有綱目</div>'}</div>`;
+    ol = `<div class="ol-pop bol">${ts.kind === 'gd' ? '<div class="seg ol-tabs"><button data-ts="oltab" data-v="day">每日目錄</button><button class="on" data-ts="oltab" data-v="bol">整卷綱目</button></div>' : ''}<div class="bol-t">${esc(bk)}　綱目</div>${!ts.bol ? '<div class="muted small">載入中…</div>' : ts.bol.length ? ts.bol.map(o => { const m = o.t.match(/^(.*)　(\S+)$/); return `<button class="ol-i bl${Math.min(o.l || 1, 5)} ${cc.includes(o.c) ? 'cur' : ''}" data-ts="bjump" data-c="${o.c}" data-v="${o.v}">${esc(m ? m[1] : o.t)}${m ? ` <span class="ol-r">${esc(m[2])}</span>` : ''}</button>`; }).join('') : '<div class="muted small">這卷書沒有綱目</div>'}</div>`;
   } else if (hasOl && ts.ol) {
     const heads = ts.kind === 'book' ? d.paras.map((p, i) => isHead(p) ? [i, unHead(p)] : null).filter(Boolean)
       : d.blocks.map((x, i) => x.h ? [i, x.h, x.lv] : null).filter(Boolean);
@@ -1520,7 +1526,7 @@ function renderText() {
   if (ts.nbOpen) Object.keys(ts.nbOpen).forEach(nbFill);
   if (ts.kind === 'gd') favShow();
   if (ts.kind === 'book') vrWrap(dlg);
-  { const c = ts.ol && dlg.querySelector('.ol-pop.bol .cur'); if (c) c.parentNode.scrollTop = c.offsetTop - 50; }
+  { const c = ts.ol && dlg.querySelector('.ol-pop.bol .cur'); if (c) c.closest('.ol-pop').scrollTop = c.offsetTop - 80; }
   barScroll(dlg);  auAfter();
 }
 document.getElementById('textSheet').addEventListener('click', ev => {
@@ -1642,6 +1648,9 @@ document.getElementById('textSheet').addEventListener('click', ev => {
     if (N[id] && N[id].tag === tag) { delete N[id]; const box = document.getElementById(id); if (box) box.hidden = true; return; }
     N[id] = { ...o, tag }; nbFill(id); return;
   }
+  if (b.dataset.ts === 'oltab') { ts.olTab = b.dataset.v; return renderTextKeep(); }
+  if (b.dataset.ts === 'gdtoc') { ts.ol = true; ts.olTab = 'day'; renderText(); const p = dlg.querySelector('.rd-body'); if (p) p.scrollTop = 0; return; }
+  if (b.dataset.ts === 'gdd') { ts.ol = false; return openText('gd', { k: ts.data.k, i: +b.dataset.v }); }
   if (b.dataset.ts === 'done' && ts.data) {
     if (ts.kind === 'bible') {
       if (!BP().read.includes(ts.arg)) readChapter(ts.arg, true);
