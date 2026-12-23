@@ -1569,7 +1569,7 @@ function renderText() {
   if (ts.nbOpen) Object.keys(ts.nbOpen).forEach(nbFill);
   if (ts.kind === 'gd') favShow();
   if (ts.kind === 'book') vrWrap(dlg);
-    if (ts.kind === 'book') pnRender(dlg);
+    if (ts.kind === 'book' || ts.kind === 'ls' || ts.kind === 'gs') pnRender(dlg);
   { const c = ts.ol && dlg.querySelector('.ol-pop.bol .cur'); if (c) c.closest('.ol-pop').scrollTop = c.offsetTop - 80; }
   barScroll(dlg);  auAfter();
 }
@@ -2558,10 +2558,13 @@ function penHtml() {
 }
 // 讀的時候寫的摸著，存在 db.rnote[key]（舊的「筆記」併進摸著）
 const touchText = r => [r.note, r.word, ...Object.keys(r.pn || {}).sort((a, b) => a - b).map(i => r.pn[i].t)].filter(x => x && x.trim()).join('\n');
-// 書報：每按一次「讀到這裡」，那段下面多一個摸著框（存在 db.rnote[key].pn[段落] = {t, d}）；以前的框留在原處
+// 書報、生命讀經：每按一次「讀到這裡」，那段下面多一個摸著框（存在 db.rnote[key].pn[段落] = {t, d}）；以前的框留在原處
 function pnRender(dlg) {
   const c = hlCtx(); if (!c) return;
-  const P = ((db.rnote[c.key] || {}).pn) || {}, at = dlg.querySelector('.bk-p.at'), ids = new Set(Object.keys(P));
+  const at = dlg.querySelector('.bk-p.at'), r0 = db.rnote[c.key];
+  // 舊的：寫在最下面摸著框的，搬到讀到這裡的框
+  if (at && r0 && !r0.pn && (r0.word || r0.note || '').trim()) { r0.pn = { [at.dataset.v]: { t: [r0.note, r0.word].filter(x => x && x.trim()).join('\n'), d: r0.date || today() } }; delete r0.word; delete r0.note; save(); const w = dlg.querySelector('textarea[data-rn=word]'); if (w) w.value = ''; }
+  const P = ((db.rnote[c.key] || {}).pn) || {}, ids = new Set(Object.keys(P));
   if (at) ids.add(at.dataset.v);
   [...ids].forEach(i => { const p = document.getElementById('bp-' + i); if (!p) return; const x = P[i] || {};
     p.insertAdjacentHTML('afterend', `<div class="card rnote at-note"><label class="f">摸著${x.d ? `<span class="muted small">　${x.d.slice(5).replace('-', '/')}</span>` : ''}</label><textarea data-pn="${i}" rows="2" placeholder="讀到這裡摸著的">${esc(x.t || '')}</textarea></div>`); });
