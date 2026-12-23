@@ -3994,13 +3994,18 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   function done(s) { s.b.classList.remove('on'); s.b.dataset.tip = ''; if (sess === s) sess = null; }
   function listen(s) {
     const r = new SR(); s.r = r;
-    r.lang = 'zh-TW'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
-    let got = false;
+    r.lang = 'zh-TW'; r.continuous = isIOS(); r.interimResults = true; r.maxAlternatives = 1;
+    let got = false, cur = '';
     r.onresult = ev => {
+      if (isIOS()) {   // iPhone：連續模式，每句定稿就打；沒定稿的先記著，結束時補打
+        for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal) { put(s.el, x[0].transcript); cur = ''; } else cur = x[0].transcript; }
+        s.b.dataset.tip = cur; return;
+      }
       const res = ev.results[ev.results.length - 1];
       if (res.isFinal) { if (!got) { got = true; put(s.el, res[0].transcript); } s.b.dataset.tip = ''; }
       else s.b.dataset.tip = res[0].transcript;
     };
+    r.addEventListener('end', () => { if (cur) { put(s.el, cur); cur = ''; } });
     r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('請允許使用麥克風'); s.hold = false; } };
     // 還按著：再聽下一句（隔一下再開，避免手機上一直重開卡住）；放開了：結束
     r.onend = () => { if (s.hold && sess === s && document.contains(s.el)) setTimeout(() => { if (s.hold && sess === s) { try { listen(s); } catch (e) { done(s); } } else done(s); }, 120); else done(s); };
@@ -4804,37 +4809,39 @@ view.addEventListener('click', ev => {
   const tip = document.createElement('div'); tip.id = 'landTip'; tip.hidden = true; document.body.append(tip);
   const showTip = t => { const r = b.getBoundingClientRect(); tip.textContent = t; tip.hidden = false; tip.style.bottom = (innerHeight - r.top + 10) + 'px'; tip.classList.toggle('l', pos.s === 'l'); };
   let vs = null;
+  // iPhone：一定要在手指按下的那一刻就開麥克風（不能等長按計時後才開），而且用連續模式；結果常常只有暫定字，放開時也要收
   function vListen(s) {
-    const r = new SR(); s.r = r; r.lang = 'zh-TW'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
-    let got = false;
-    r.onresult = ev => { const res = ev.results[ev.results.length - 1], t = res[0].transcript.trim();
-      if (res.isFinal) { if (!got) { got = true; if (t && t !== s.txt[s.txt.length - 1]) s.txt.push(t); } showTip(s.txt.join('，') || '聽你說…'); }
-      else showTip([...s.txt, t].filter(Boolean).join('，') || '聽你說…'); };
-    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('請允許使用麥克風'); s.hold = false; } };
-    r.onend = () => { if (s.hold && vs === s) setTimeout(() => { if (s.hold && vs === s) { try { vListen(s); } catch (e) { vEnd(s); } } else vEnd(s); }, 120); else vEnd(s); };
+    const r = new SR(); s.r = r; r.lang = 'zh-TW'; r.continuous = isIOS(); r.interimResults = true; r.maxAlternatives = 1;
+    r.onresult = ev => { s.cur = Array.from(ev.results).map(x => x[0].transcript).join('').trim(); if (s.armed) showTip([...s.txt, s.cur].filter(Boolean).join('，') || '聽你說…'); };
+    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { if (s.armed) toast('請允許使用麥克風'); s.hold = false; } };
+    r.onend = () => { vPush(s); if (s.hold && vs === s) setTimeout(() => { if (s.hold && vs === s) { try { vListen(s); } catch (e) { vEnd(s); } } else vEnd(s); }, 120); else vEnd(s); };
     r.start();
   }
-  function vStart() { const s = vs = { hold: true, txt: [] }; b.classList.add('rec'); showTip('聽你說…（放開就記下）'); if (navigator.vibrate) navigator.vibrate(30); try { vListen(s); } catch (e) { vEnd(s); } }
+  const vPush = s => { const t = (s.cur || '').trim(); s.cur = ''; if (t && t !== s.txt[s.txt.length - 1]) s.txt.push(t); };
+  function vPre() { if (vs) vCancel(); const s = vs = { hold: true, txt: [], cur: '', armed: false }; try { vListen(s); } catch (e) { vs = null; } }
+  function vArm() { const s = vs; if (!s) return; s.armed = true; b.classList.add('rec'); showTip([...s.txt, s.cur].filter(Boolean).join('，') || '聽你說…（放開就記下）'); if (navigator.vibrate) navigator.vibrate(30); }
+  function vCancel() { const s = vs; if (!s) return; vs = null; s.hold = false; try { s.r.abort(); } catch (e) {} }
   function vRelease() { const s = vs; if (!s || !s.hold) return; s.hold = false; b.classList.remove('rec'); try { s.r.stop(); } catch (e) { vEnd(s); } setTimeout(() => { if (vs === s) { try { s.r.abort(); } catch (e) {} vEnd(s); } }, 2500); }
   function vEnd(s) {
-    if (vs !== s) return; vs = null; b.classList.remove('rec'); tip.hidden = true;
+    if (vs !== s) return; vPush(s); vs = null; b.classList.remove('rec'); tip.hidden = true;
     const word = s.txt.join('\n').trim(); if (!word) return toast('沒有聽到聲音');
     db.land.push({ id: uid(), date: today(), time: normTime(nowHHMM()), word }); save(); toast('已記下美地'); keepScroll = true; render();
   }
   let sx, sy, drag = false, down = false, voice = false, lpT = 0;
   b.addEventListener('contextmenu', e => e.preventDefault());
   b.addEventListener('pointerdown', e => { down = true; drag = false; voice = false; sx = e.clientX; sy = e.clientY; b.setPointerCapture(e.pointerId);
-    clearTimeout(lpT); if (SR) lpT = setTimeout(() => { if (down && !drag) { voice = true; vStart(); } }, 450); });
+    clearTimeout(lpT); if (SR) { vPre(); lpT = setTimeout(() => { if (down && !drag) { voice = true; vArm(); } }, 450); } });
   b.addEventListener('pointermove', e => {
     if (!down || voice) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
     if (!drag && Math.hypot(dx, dy) < 8) return;
-    clearTimeout(lpT); drag = true; b.classList.add('drag'); b.style.transform = `translate(${dx}px,${dy}px)`;
+    clearTimeout(lpT); if (!drag) vCancel(); drag = true; b.classList.add('drag'); b.style.transform = `translate(${dx}px,${dy}px)`;
   });
   const up = e => {
     clearTimeout(lpT);
     if (!down) return; down = false; b.classList.remove('drag');
     if (voice) { vRelease(); return; }
+    vCancel();
     if (!drag) return;
     const r = b.getBoundingClientRect();
     pos = { s: r.left + r.width / 2 < innerWidth / 2 ? 'l' : 'r', y: innerHeight - r.bottom };
