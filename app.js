@@ -2688,11 +2688,11 @@ function showBar(rect, html, state) {
 // 點劃記 → 把那段文字放進下面的摸著或問題回答
 function hlPut(c, ref, v) {
   const dlg = c.dlg, t = [...dlg.querySelectorAll(`.hl[data-r="${ref}"]`)].map(e => e.textContent).join('').trim(); if (!t) return;
-  const ta = v === 'n' ? (dlg.querySelector('.bk-p.at + .at-note textarea') || dlg.querySelector('textarea[data-rn=word]')) : dlg.querySelectorAll('.mr-q .bk-ans')[+v]; if (!ta) return;
+  const ta = v === 'n' ? (dlg.querySelector('.bk-p.at + .at-note textarea') || dlg.querySelector('textarea[data-rn=word]')) : qTas(dlg)[+v]; if (!ta) return;
   const q = ta.closest('details'); if (q) q.open = true;
   ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + t + '\n';
   ta.dispatchEvent(new Event('input', { bubbles: true }));
-  toast(v === 'n' ? '已放進摸著' : '已放進問題' + (dlg.querySelectorAll('.mr-q .bk-ans').length > 1 ? +v + 1 : ''));
+  toast(v === 'n' ? '已放進摸著' : '已放進問題' + (qTas(dlg).length > 1 ? +v + 1 : ''));
 }
 function gdDone(d) {
   const P = BP(), f = gdF(d.k); P[f] = Math.max(P[f] || 0, d.i + 1);
@@ -2700,6 +2700,8 @@ function gdDone(d) {
   if (!curLamb() && !todayEntry('bible')) db.bible.push({ id: uid(), date: today(), progress: `指引 ${d.r}`, word: '', auto: 1 });
   save(); toast(`${d.name} 讀完了`);
 }
+// 可以放進的問題回答框：晨興問題、生命讀經問答
+const qTas = dlg => [...dlg.querySelectorAll('.mr-q .bk-ans, .card.qa textarea[data-qa]')];
 function hideBar() { document.querySelectorAll('.sel-bar').forEach(b => b.remove()); selBar = null; }
 const MARK_BTN = `<button class="mk" data-hl="mark">劃記</button>`;
 function barScroll(dlg) {
@@ -2855,8 +2857,9 @@ function sharedClick(ev) {
   if (ev.target.closest('textarea,input')) return true;
   const h = ev.target.closest('[data-pid] .hl');
   if (h && getSelection().isCollapsed) {
-    const qn = c.dlg.querySelectorAll('.mr-q .bk-ans').length, hasN = !!c.dlg.querySelector('textarea[data-rn=word]');
-    const Q = qn && rd.data ? mrQOf(rd.data).map(q => q.replace(/[（(]\s*P[^）)]*[）)]/g, '')) : [];
+    const QT = qTas(c.dlg), qn = QT.length, hasN = !!c.dlg.querySelector('textarea[data-rn=word], textarea[data-pn]');
+    const Q0 = qn && rd.data && c.dlg.id === 'reader' ? mrQOf(rd.data).map(q => q.replace(/[（(]\s*P[^）)]*[）)]/g, '')) : [];
+    const Q = QT.map((t, i) => t.dataset.qa ? ((t.closest('.mic-wrap') || t).previousElementSibling || {}).textContent || '' : Q0[i] || '');
     showBar(h.getBoundingClientRect(), (hasN || qn ? `<div class="pt-l">放進</div>` : '') + (hasN ? `<button class="pt pt-mo" data-hl="put" data-v="n">摸著</button>` : '')
       + Q.slice(0, qn).map((q, i) => `<button class="pt" data-hl="put" data-v="${i}"><span class="pt-n">${i + 1}</span>${esc(q)}</button>`).join('')
       + `<button class="pt pt-del" data-hl="unmark">移除劃記</button>`, { kind: 'del', ref: h.dataset.r, put: 1 });
