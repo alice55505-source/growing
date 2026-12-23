@@ -261,11 +261,10 @@ function landCard() {
   const list = db.land.filter(e => e.date === today()).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const s = streak('land');
   return `
-  <section class="card task ${list.length ? 'is-done' : ''}" id="landCard">
+  <section class="card task" id="landCard">
     <div class="task-h">
       <span class="task-ic">${SVG.land}</span>
       <div class="task-t">美地${s ? `<span class="streak">連續 ${s} 天</span>` : ''}<div class="task-sub">${list.length ? `今天 ${list.length} 則` : '點美地球記下此刻的享受'}</div></div>
-      <span class="status" aria-hidden="true">${list.length ? SVG.check : ''}</span>
     </div>
     ${list.map(e => landEdit === e.id ? `
       <form data-form="landq" data-id="${e.id}" class="land-q td-land">
