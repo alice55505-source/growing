@@ -1057,3 +1057,10 @@ body.kb nav#tabs,body.kb #landFab{display:none}
 .gd-di .gd-ok{color:var(--green,#6aa57a);margin-right:4px}
 .gd-apply{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .gd-apply .btn{flex:0 0 auto;width:auto}
+/* 放進摸著／問題：字大一點，摸著獨立一格、換色 */
+.sel-bar.put{width:min(300px,calc(100vw - 32px));padding:6px}
+.sel-bar.put .pt-l{font-size:13px}
+.sel-bar.put button.pt{font-size:16px;line-height:1.5;padding:10px}
+.sel-bar.put button.pt-mo{background:#fdf1e2;color:#b5651d;font-weight:600;text-align:center;margin:2px 0 8px;border:1px solid #f1d3ad;-webkit-line-clamp:1}
+.sel-bar.put button.pt-mo:active{background:#f8e2c6}
+.sel-bar.put button.pt-del{font-size:14px}

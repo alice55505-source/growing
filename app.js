@@ -2803,7 +2803,7 @@ function sharedClick(ev) {
   if (h && getSelection().isCollapsed) {
     const qn = c.dlg.querySelectorAll('.mr-q .bk-ans').length, hasN = !!c.dlg.querySelector('textarea[data-rn=word]');
     const Q = qn && rd.data ? mrQOf(rd.data).map(q => q.replace(/[（(]\s*P[^）)]*[）)]/g, '')) : [];
-    showBar(h.getBoundingClientRect(), (hasN || qn ? `<div class="pt-l">放進</div>` : '') + (hasN ? `<button class="pt" data-hl="put" data-v="n">摸著</button>` : '')
+    showBar(h.getBoundingClientRect(), (hasN || qn ? `<div class="pt-l">放進</div>` : '') + (hasN ? `<button class="pt pt-mo" data-hl="put" data-v="n">摸著</button>` : '')
       + Q.slice(0, qn).map((q, i) => `<button class="pt" data-hl="put" data-v="${i}"><span class="pt-n">${i + 1}</span>${esc(q)}</button>`).join('')
       + `<button class="pt pt-del" data-hl="unmark">移除劃記</button>`, { kind: 'del', ref: h.dataset.r, put: 1 });
     return true;
