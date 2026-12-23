@@ -1407,7 +1407,7 @@ function renderText() {
     // 套用筆記：自己或其他小羊讀過這篇、有填空答案，可以一鍵帶入空著的格子
     const src = gdSrc(key);
     const can = src.some(x => Object.keys(x.r).some(g => gdKey(g) && !A[g]));
-    const apply = `<div class="gd-apply"><button class="btn ghost sm" data-ts="gdapply" ${can ? '' : 'disabled'}>套用筆記</button><span class="muted small">${can ? `從${src.map(x => esc(x.n)).join('、')}帶入答案` : src.length ? '答案都已經填了' : '自己或其他小羊還沒寫過這篇'}</span></div>`;
+    const apply = can ? `<div class="gd-apply"><button class="btn ghost sm" data-ts="gdapply">套用筆記</button><span class="muted small">從${src.map(x => esc(x.n)).join('、')}帶入答案</span></div>` : '';
     body = apply + G.pr.map(g => `<h4>${esc(g.h)}</h4>${paras(g, '')}`).join('') + verses + `<h4>你喜歡的經節</h4>${fav()}`
       + G.fill.filter(g => !(/你喜歡/.test(g.h) && !g.items.length)).map(g => `<h4>${esc(g.h)}</h4>${g.s.qa && g.s.qa.length ? qa(g) : paras(g, 'gd-fill')}`).join('')
       + G.ref.map(g => g.items.map(({ it, ii }) => { n.k = `${g.si}-${ii}`; return `<div class="gd-ref muted small">${g.h ? esc(g.h) + '：' : ''}${gdItem(it, key, n)}</div><div class="note-box" id="gdn-${g.si}-${ii}" hidden></div>`; }).join('')).join('')
