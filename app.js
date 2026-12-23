@@ -2685,7 +2685,7 @@ function showBar(rect, html, state) {
 // 點劃記 → 把那段文字放進下面的摸著或問題回答
 function hlPut(c, ref, v) {
   const dlg = c.dlg, t = [...dlg.querySelectorAll(`.hl[data-r="${ref}"]`)].map(e => e.textContent).join('').trim(); if (!t) return;
-  const ta = v === 'n' ? dlg.querySelector('textarea[data-rn=word]') : dlg.querySelectorAll('.mr-q .bk-ans')[+v]; if (!ta) return;
+  const ta = v === 'n' ? (dlg.querySelector('.bk-p.at + .at-note textarea') || dlg.querySelector('textarea[data-rn=word]')) : dlg.querySelectorAll('.mr-q .bk-ans')[+v]; if (!ta) return;
   const q = ta.closest('details'); if (q) q.open = true;
   ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + t + '\n';
   ta.dispatchEvent(new Event('input', { bubbles: true }));
