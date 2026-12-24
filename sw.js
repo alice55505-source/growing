@@ -1,4 +1,4 @@
-const CACHE = 'ariel-v318';
+const CACHE = 'ariel-v319';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/leaves.svg', 'icons/land-96.png', 'icons/land-192.png'];
 
 self.addEventListener('install', e => {
@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
 // 提醒推播
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch (x) { d = { title: '屬靈打卡', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || '屬靈打卡', { body: d.body || '', tag: d.tag || 'rem', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './' } }));
+  e.waitUntil(self.registration.showNotification(d.title || '屬靈打卡', { body: d.body || '', tag: d.tag || 'rem', renotify: true, silent: false, vibrate: [200, 100, 200], icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
