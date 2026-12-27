@@ -2332,7 +2332,8 @@ function dgMerge(src, cx) {
       if (used.has(c) || (cat(x.title) && cat(c.title) && cat(x.title) !== cat(c.title))) continue;
       const s = sim(x.title, c.title); if (s > bs) { bs = s; best = c; }
     }
-    if (best && bs >= 0.5) {
+    if (best && bs >= 0.5 && best.auto && x.pdf) { used.add(best); out.push(x); }   // 來源本來就有全文，自動補的不用
+    else if (best && bs >= 0.5) {
       used.add(best);
       // 顯示照來源的編號：真理1、事奉1（分頁與標題都用這個，不用文檔存的「真理-」）
       const label = ((x.title.match(/^(真理|生命|事奉)\s*\d+/) || [])[0] || '').replace(/\s/g, '');
@@ -2341,15 +2342,30 @@ function dgMerge(src, cx) {
     }
     else out.push(x);
   }
-  for (const c of cx) if (!used.has(c)) out.push(c);
+  for (const c of cx) {
+    if (used.has(c)) continue;
+    if (c.auto && src.some(x => (!cat(x.title) || !cat(c.title) || cat(x.title) === cat(c.title)) && sim(x.title, c.title) >= 0.5)) continue;   // 已有自己文檔或來源全文配上，自動補的不要重複列
+    out.push(c);
+  }
   return out;
+}
+// 自動補全文：來源沒有 PDF 時，用 repo 裡 dg/<系列>-w<週>.json（由完整信息 PDF 轉文字，定期更新）
+async function dgAutoGet(at) {
+  try {
+    const r = await fetch(`dg/${encodeURIComponent(at.series || '')}-w${at.week}.json`);
+    if (!r.ok) return [];
+    const j = await r.json();
+    return (j.items || []).map((c, i) => { const k = `x:auto-${at.series}-w${at.week}-${i}`; dgText[k] = c.paras || []; return { title: c.title, pdf: k, auto: 1, by: c.by || '' }; });
+  } catch (e) { return []; }
 }
 async function loadDigest(body, at) {
   const key = `${at.series}|${at.week}`;
   try {
     if (!dgCache[key] || (!dgCache[key].length && Date.now() - dgCache[key].at > 6e5)) {   // 沒有文摘的結果 10 分鐘後再問一次
-      const [j, cx] = await Promise.all([fetch(`api/mr?digest=1&series=${encodeURIComponent(at.series || '')}&w=${at.week}`).then(r => r.json()).catch(() => ({})), dgxGet(at)]);
-      const src = j.items || [], all = [...src, ...cx], tt = all.length ? await toTrad(all.map(x => x.title)) : [];
+      const [j, cx0] = await Promise.all([fetch(`api/mr?digest=1&series=${encodeURIComponent(at.series || '')}&w=${at.week}`).then(r => r.json()).catch(() => ({})), dgxGet(at)]);
+      const src = j.items || [];
+      const cx = src.some(x => !x.pdf) ? [...cx0, ...await dgAutoGet(at)] : cx0;   // 來源有全文就不補
+      const all = [...src, ...cx], tt = all.length ? await toTrad(all.map(x => x.title)) : [];
       all.forEach((x, i) => { x.title = (tt[i] || x.title).replace(/併/g, '並'); });
       const items = dgMerge(src, cx); items.at = Date.now(); dgCache[key] = items;
     }
