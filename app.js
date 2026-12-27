@@ -3279,10 +3279,11 @@ function prophecyView() {
     <input type="hidden" name="date" value="${e ? e.date : today()}">
     ${PROPH.map(([k, n, r]) => k === 'topic'
       ? `<label class="f">${n}</label><input type="text" name="topic" value="${esc(e ? e.topic : '')}" required>`
-      : (k === 'verses' ? nbField(k, n, e ? e[k] : '', r).replace('</label>', '</label>' + phMrRow()) : nbField(k, n, e ? e[k] : '', r))).join('')}
+      : (() => { const fld = nbField(k, n, e ? e[k] : '', r).replace('class="f"', 'class="f proph-f"');
+          return k === 'verses' ? fld.replace('</label>', '</label>' + phMrRow()) : fld; })()).join('')}
     <div class="btns">${e && !e.draft ? '<button class="btn ghost" type="button" data-act="cancel">取消</button>' : ''}<button class="btn" type="submit">儲存</button></div>
   </form>`;
-  const show = e => `${PROPH.slice(1).map(([k, n]) => e[k] ? `<div class="lbl">${n}</div><div class="word">${esc(e[k])}</div>` : '').join('')}`;
+  const show = e => `${PROPH.slice(1).map(([k, n]) => e[k] ? `<div class="proph-sec"><div class="proph-h">${n}</div><div class="word">${esc(e[k])}</div></div>` : '').join('')}`;
   return `
   <section class="card">
     <div class="card-t">本週申言稿 <span class="muted small">${fmtDate(mon)} – ${fmtDate(sun)}</span></div>
@@ -4643,7 +4644,7 @@ function grpHtml(d) {
     const s = live(m) ? m.stat : null, chk = (s && s.chk) || [], st = (s && s.st) || {};
     let body = '';
     const ph = P.ph && m.stat && m.stat.ph && m.stat.ph.w === ymd(mondayOf(new Date())) ? m.stat.ph : null;   // 申言稿一週一篇，不限今天
-    const phHtml = ph ? `<details class="gp-ph gp-blk"><summary><span class="lbl">申言稿</span>${esc(ph.topic || '（沒有主題）')}</summary>${PROPH.slice(1).map(([k, n]) => ph[k] ? `<div class="lbl">${n}</div><div class="word">${esc(ph[k]).replace(/\n/g, '<br>')}</div>` : '').join('')}</details>` : '';
+    const phHtml = ph ? `<details class="gp-ph gp-blk"><summary><span class="lbl">申言稿</span>${esc(ph.topic || '（沒有主題）')}</summary>${PROPH.slice(1).map(([k, n]) => ph[k] ? `<div class="proph-sec"><div class="proph-h">${n}</div><div class="word">${esc(ph[k])}</div></div>` : '').join('')}</details>` : '';
     if (!s) body = '<p class="muted small">今天還沒有動態</p>' + phHtml;
     else {
       if (P.chk) body += `<div class="gp-pills">${keys.map(([k, n]) => `<span class="gp-p ${chk.includes(k) ? 'on' : ''}">${chk.includes(k) ? '✓ ' : ''}${n}${P.streak && st[k] ? `<small>${st[k]}天</small>` : ''}</span>`).join('')}</div>`;

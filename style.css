@@ -194,6 +194,14 @@ details.proph summary{list-style:none;cursor:pointer}
 details.proph summary::after{content:"⌄";float:right;color:var(--muted);margin-top:-30px}
 details.proph[open] summary::after{transform:rotate(180deg)}
 .proph-t{font-size:17px;font-weight:500;letter-spacing:.08em;padding-right:24px}
+/* 申言稿四段：標題粗體、段與段之間空一行 */
+.proph-sec{margin-top:22px}
+.proph-h{font-weight:700;letter-spacing:.05em;margin-bottom:6px}
+.proph-sec .word{white-space:pre-wrap}
+label.f.proph-f{font-weight:700;color:var(--ink);font-size:15px;letter-spacing:.05em;margin-top:22px}
+.gp-ph .proph-sec{margin-top:14px}
+.gp-ph .proph-h{margin-bottom:2px}
+.gp-ph .proph-sec .word{white-space:pre-wrap}
 .proph-acts{text-align:right;margin-top:10px}
 input[type=time]{width:100%;font-family:var(--sans);font-size:16px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);min-height:46px;-webkit-appearance:none;appearance:none}
 button.status{background:none;cursor:pointer;padding:0;color:inherit}
