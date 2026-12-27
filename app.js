@@ -2336,20 +2336,21 @@ async function loadDigest(body, at) {
     body.innerHTML = items.length ? up + (items.length > 1 ? `<div class="seg bk-days dg-tabs">${items.map((y, i) => `<button data-act="dg-tab" data-v="${i}" class="${i === di ? 'on' : ''}">${esc(y.title.split(/[：:]/)[0].slice(0, 8))}</button>`).join('')}</div>` : '')
       + `<div class="dg-item"><div class="dg-t">${esc(x.title)}</div>
       ${x.cid ? `<div class="muted small dg-by">${esc(x.by || '')} 上傳<button class="dg-lk" type="button" data-dged="${x.cid}" data-k="${esc(key)}">編輯</button>${dgMine().includes(x.cid) ? `<button class="dg-lk" type="button" data-dgdel="${x.cid}" data-k="${esc(key)}">刪除</button>` : ''}</div>` : ''}
-      ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : ''}
+      ${x.pdf ? `<div class="dg-body muted small" data-pdf="${esc(x.pdf)}">文摘載入中…</div>` : x.audio ? `<div class="dg-body muted small">這篇只有五分鐘文摘音檔，沒有文字稿，點下面打開播放。</div>` : ''}
 </div>`
       : `<div class="muted small center">這週（第${at.week}週）還沒有職事文摘</div>` + up;
     body.querySelectorAll('.dg-body[data-pdf]').forEach(dgLoad);
     // 預覽高度跟本日、綱目一樣；「閱讀全文」用卡片下面那顆
     body.classList.remove('open'); body.classList.toggle('short', !items.length);
     const mm = document.getElementById('mrMore');
-    if (mm) { mm.hidden = !items.length; mm.dataset.act = 'dg-open'; mm.dataset.v = di; mm.textContent = '閱讀全文' + (x && x.audio ? '・五分鐘文摘' : ''); }
+    if (mm) { mm.hidden = !items.length; mm.dataset.act = 'dg-open'; mm.dataset.v = di; mm.textContent = (x && !x.pdf && x.audio ? '打開文摘' : '閱讀全文') + (x && x.audio ? '・五分鐘文摘' : ''); }
   } catch (e) { if (document.body.contains(body)) body.innerHTML = `<div class="muted small center">${navigator.onLine ? '讀不到職事文摘' : '離線中，無法載入'}</div>`; }
 }
 
 // 文摘 PDF：在手機上取出文字、轉繁體，直接顯示
 var dgText = {}, dgAt = {};
 async function dgTextOf(u) {
+  if (!u) return [];   // 只有音檔、沒有 PDF 的文摘（例如雅歌系列）
   if (u.startsWith('x:')) return dgText[u] || [];
   if (!dgText[u]) {
     const doc = await pdfDoc(u), lines = await pdfLines(doc, 1, doc.numPages);
@@ -2476,6 +2477,7 @@ async function openDigest(list, i) {
     const T = await dgTextOf(x.pdf);
     // 音檔開頭會先念標題：標題當第一段，朗讀才對得上
     const blocks = [{ h: x.title }, ...T.filter((t, i) => i || !dgHead(t)).map(t => dgHead(t) ? { h: t } : { p: t })];
+    if (!x.pdf && x.audio) blocks.push({ p: '這篇文摘只有五分鐘音檔，沒有文字稿。按上方「五分鐘文摘」就可以播放。' });
     if (ts.kind !== 'dg' || ts.arg !== x) return;
     ts.data = { key: (x.audio || x.pdf).replace(/^.*attachment%3A([0-9a-f-]{36}).*$/i, '$1').slice(0, 40), title: x.title, blocks, audio: x.audio || '' };
     renderText();
