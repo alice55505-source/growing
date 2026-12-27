@@ -2320,13 +2320,32 @@ async function loadMR() {
 
 // 職事文摘：這週那篇配的文摘（PDF＋音檔，來源 notion）
 const dgCache = {};
+// 自己新增的文檔配上對應的五分鐘音檔：同分類、標題相像就合併成一篇（文檔在前、音檔掛上去），不再另外列一篇只有音檔的
+function dgMerge(src, cx) {
+  const norm = t => String(t || '').replace(/^(真理|生命|事奉)\s*\d*\s*[-－—：:]\s*/, '').replace(/[\s\-－—：:，。、]/g, '');
+  const cat = t => (String(t || '').match(/^(真理|生命|事奉)/) || [])[1] || '';
+  const sim = (a, b) => { a = norm(a); b = norm(b); if (!a || !b) return 0; const B = new Set(b); return [...a].filter(c => B.has(c)).length / Math.max(a.length, b.length); };
+  const used = new Set(), out = [];
+  for (const x of src) {
+    let best = null, bs = 0;
+    for (const c of cx) {
+      if (used.has(c) || (cat(x.title) && cat(c.title) && cat(x.title) !== cat(c.title))) continue;
+      const s = sim(x.title, c.title); if (s > bs) { bs = s; best = c; }
+    }
+    if (best && bs >= 0.5) { used.add(best); out.push({ ...best, audio: best.audio || x.audio, pdf: best.pdf || x.pdf }); }
+    else out.push(x);
+  }
+  for (const c of cx) if (!used.has(c)) out.push(c);
+  return out;
+}
 async function loadDigest(body, at) {
   const key = `${at.series}|${at.week}`;
   try {
     if (!dgCache[key] || (!dgCache[key].length && Date.now() - dgCache[key].at > 6e5)) {   // 沒有文摘的結果 10 分鐘後再問一次
       const [j, cx] = await Promise.all([fetch(`api/mr?digest=1&series=${encodeURIComponent(at.series || '')}&w=${at.week}`).then(r => r.json()).catch(() => ({})), dgxGet(at)]);
-      const items = [...(j.items || []), ...cx], tt = items.length ? await toTrad(items.map(x => x.title)) : [];
-      items.forEach((x, i) => { x.title = (tt[i] || x.title).replace(/併/g, '並'); }); items.at = Date.now(); dgCache[key] = items;
+      const src = j.items || [], all = [...src, ...cx], tt = all.length ? await toTrad(all.map(x => x.title)) : [];
+      all.forEach((x, i) => { x.title = (tt[i] || x.title).replace(/併/g, '並'); });
+      const items = dgMerge(src, cx); items.at = Date.now(); dgCache[key] = items;
     }
     if (!document.body.contains(body)) return;
     const items = dgCache[key]; dgAt[key] = at;
