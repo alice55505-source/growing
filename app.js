@@ -2332,7 +2332,13 @@ function dgMerge(src, cx) {
       if (used.has(c) || (cat(x.title) && cat(c.title) && cat(x.title) !== cat(c.title))) continue;
       const s = sim(x.title, c.title); if (s > bs) { bs = s; best = c; }
     }
-    if (best && bs >= 0.5) { used.add(best); out.push({ ...best, audio: best.audio || x.audio, pdf: best.pdf || x.pdf }); }
+    if (best && bs >= 0.5) {
+      used.add(best);
+      // 顯示照來源的編號：真理1、事奉1（分頁與標題都用這個，不用文檔存的「真理-」）
+      const label = ((x.title.match(/^(真理|生命|事奉)\s*\d+/) || [])[0] || '').replace(/\s/g, '');
+      const core = best.title.replace(/^(真理|生命|事奉)\s*\d*\s*[-－—：:]\s*/, '');
+      out.push({ ...best, title: label ? `${label}：${core}` : best.title, audio: best.audio || x.audio, pdf: best.pdf || x.pdf });
+    }
     else out.push(x);
   }
   for (const c of cx) if (!used.has(c)) out.push(c);
@@ -2380,7 +2386,7 @@ async function dgTextOf(u) {
 // 文摘分類：標題寫成「真理-標題」
 const DG_CAT = ['真理', '生命', '事奉'];
 const dgTitle = (c, t) => (c ? c + '-' : '') + t.replace(/^(真理|生命|事奉)\s*[-－—]\s*/, '');
-const dgSplit = T => { const m = String(T || '').match(/^(真理|生命|事奉)\s*[-－—]\s*(.*)$/); return m ? { c: m[1], t: m[2] } : { c: '', t: String(T || '') }; };
+const dgSplit = T => { const m = String(T || '').match(/^(真理|生命|事奉)\s*\d*\s*[-－—：:]\s*(.*)$/); return m ? { c: m[1], t: m[2] } : { c: '', t: String(T || '') }; };
 const dgCatHtml = c => `<label class="f">分類</label><div class="seg dg-cat">${DG_CAT.map(x => `<button type="button" data-c="${x}" class="${x === c ? 'on' : ''}">${x}</button>`).join('')}</div>`;
 function dgCatWire(root) { root.querySelectorAll('.dg-cat button').forEach(b => { b.onclick = () => { const on = !b.classList.contains('on'); root.querySelectorAll('.dg-cat button').forEach(x => x.classList.remove('on')); b.classList.toggle('on', on); }; }); }
 const dgCatOf = root => ((root.querySelector('.dg-cat button.on') || {}).dataset || {}).c || '';
