@@ -2136,17 +2136,17 @@ const hlIsRef = inner => {
     return !!m && seg.length <= 12 && (!!m[1] || /[0-9]/.test(seg));
   });
 };
-function hlRefRanges(text) {   // 出處括號的區間；句尾出處連後面的句號一起不劃
-  const out = [], re = /（[^（）]{1,40}）|\([^()]{1,40}\)/g; let m;
+function hlRefRanges(text) {   // 出處括號的區間（全形半形括號混用也算）；出處後面的句號也不要劃
+  const out = [], re = /[（(][^（）()]{1,40}[）)]/g; let m;
   while ((m = re.exec(text))) {
     if (!hlIsRef(m[0].slice(1, -1))) continue;
     let e = m.index + m[0].length;
-    if (/^[。！？；!?」』”’\s]*$/.test(text.slice(e))) e = text.length;
+    while (e < text.length && /[。！？；!?」』”’]/.test(text[e])) e++;
     out.push([m.index, e]);
   }
   return out;
 }
-const hlStripRef = t => { let s = String(t || ''); hlRefRanges(s).reverse().forEach(([a, b]) => { s = s.slice(0, a) + s.slice(b); }); return s.trim(); };
+const hlStripRef = t => String(t || '').replace(/[（(][^（）()]{1,40}[）)]/g, m => hlIsRef(m.slice(1, -1)) ? '' : m).trim();   // 簿本清單只拿掉出處括號，句號留著分句
 function hlText(text, all, pid, base = 0) {
   const refs = hlRefRanges(text);
   const list = [];
