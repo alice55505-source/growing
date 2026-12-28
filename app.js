@@ -2131,8 +2131,10 @@ const hlList = v => Array.isArray(v) ? v : v ? [{ from: 0, to: 1e9, ...v }] : []
 const hlIsRef = inner => {
   const s = inner.replace(/\s/g, '');
   if (!s || s.length > 40) return false;
+  // 書報出處：如（傳道書生命讀經，二至三、七至八頁）（李常受文集一九六五年第一冊，二○○頁）
+  if (/[一二三四五六七八九十百廿0-9○]/.test(s) && (/頁/.test(s) || /(生命讀經|文集|文摘)/.test(s))) return true;
   return s.split(/[，、；;]/).every(seg => {
-    const m = seg.match(/^(?:參見|參|見)?([\u4e00-\u9fff]{1,3})?([一二三四五六七八九十百廿0-9]+)([0-9上下～~\-—：:節章]*)$/);
+    const m = seg.match(/^(?:參見|參|見)?([\u4e00-\u9fff]{1,3})?([一二三四五六七八九十百廿0-9○]+)([0-9上下至～~\-—：:節章頁]*)$/);
     return !!m && seg.length <= 12 && (!!m[1] || /[0-9]/.test(seg));
   });
 };
