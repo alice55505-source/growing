@@ -2127,8 +2127,34 @@ function withOutline(bs, lines, day) {
 const hlKey = data => `${data.series}|${data.week}|${data.day}`;
 // 劃記：每段存成區間陣列 [{from,to,c,s,a,t}]；舊版整段劃記 {c,s,a,t} 視為整段
 const hlList = v => Array.isArray(v) ? v : v ? [{ from: 0, to: 1e9, ...v }] : [];
+// 劃線不包括括號裡的經文出處：如「…不是個人生活（羅十二4～5，林前十二27）。」只劃到「個人生活」
+const hlIsRef = inner => {
+  const s = inner.replace(/\s/g, '');
+  if (!s || s.length > 40) return false;
+  return s.split(/[，、；;]/).every(seg => {
+    const m = seg.match(/^(?:參見|參|見)?([\u4e00-\u9fff]{1,3})?([一二三四五六七八九十百廿0-9]+)([0-9上下～~\-—：:節章]*)$/);
+    return !!m && seg.length <= 12 && (!!m[1] || /[0-9]/.test(seg));
+  });
+};
+function hlRefRanges(text) {   // 出處括號的區間；句尾出處連後面的句號一起不劃
+  const out = [], re = /（[^（）]{1,40}）|\([^()]{1,40}\)/g; let m;
+  while ((m = re.exec(text))) {
+    if (!hlIsRef(m[0].slice(1, -1))) continue;
+    let e = m.index + m[0].length;
+    if (/^[。！？；!?」』”’\s]*$/.test(text.slice(e))) e = text.length;
+    out.push([m.index, e]);
+  }
+  return out;
+}
+const hlStripRef = t => { let s = String(t || ''); hlRefRanges(s).reverse().forEach(([a, b]) => { s = s.slice(0, a) + s.slice(b); }); return s.trim(); };
 function hlText(text, all, pid, base = 0) {
-  const list = all.map(r => ({ ...r, from: r.from - base, to: r.to - base }));
+  const refs = hlRefRanges(text);
+  const list = [];
+  all.forEach((r, oi) => {   // 顯示時把出處括號挖掉（舊劃記也適用），data-r 仍指回原區間
+    let segs = [[r.from - base, r.to - base]];
+    refs.forEach(([a, b]) => { segs = segs.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, Math.min(y, a)], [Math.max(x, b), y]]); });
+    segs.filter(([x, y]) => y > x).forEach(([x, y]) => list.push({ ...r, from: x, to: y, oi }));
+  });
   if (!list.some(r => r.to > 0 && r.from < text.length)) return esc(text);
   const cut = new Set([0, text.length]);
   list.forEach(r => { cut.add(Math.max(0, Math.min(text.length, r.from))); cut.add(Math.max(0, Math.min(text.length, r.to))); });
@@ -2136,7 +2162,7 @@ function hlText(text, all, pid, base = 0) {
   let out = '';
   for (let k = 0; k < pts.length - 1; k++) {
     const a = pts[k], b = pts[k + 1], seg = esc(text.slice(a, b));
-    let ri = -1; list.forEach((r, i) => { if (r.from <= a && r.to >= b) ri = i; });
+    let ri = -1; list.forEach(r => { if (r.from <= a && r.to >= b) ri = r.oi; });
     out += ri < 0 ? seg : `<span class="hl" data-r="${pid}|${ri}" style="${hlStyle(all[ri])}">${seg}</span>`;
   }
   return out;
@@ -2708,8 +2734,10 @@ function rangeParts(r) {
     const text = txNodes(tx).map(n => n.data).join('');
     const from = tx.contains(r.startContainer) ? txOff(tx, r.startContainer, r.startOffset) : 0;
     const to = tx.contains(r.endContainer) ? txOff(tx, r.endContainer, r.endOffset) : text.length;
-    const t = text.slice(from, to);
-    if (t.trim()) parts.push({ pid: tx.parentNode.dataset.pid, from, to, t });
+    // 新劃記直接避開出處括號（存進去的區間就不含出處）
+    let segs = [[from, to]];
+    hlRefRanges(text).forEach(([a, b]) => { segs = segs.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, Math.min(y, a)], [Math.max(x, b), y]]); });
+    segs.forEach(([x, y]) => { const t = text.slice(x, y); if (t.trim()) parts.push({ pid: tx.parentNode.dataset.pid, from: x, to: y, t }); });
   });
   return parts.length ? { parts, rect: r.getBoundingClientRect() } : null;
 }
@@ -3050,7 +3078,7 @@ const cpBtn = t => `<i hidden data-cp="${esc(t)}"></i>`;   // 不顯示；長按
 function noteEntry(x, l, lab) { return `
         <div class="entry">
           <div class="meta"><span>${fmtDate(x.date)} · ${esc(lab || x.label)}</span></div>
-          ${x.hls.length ? `<details class="hl-fold"><summary class="lbl">劃記 ${x.hls.length} 處</summary>${x.hls.flatMap(h => sentences(h.t).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${cpBtn(t)}${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}<button class="sw-del" type="button">刪除</button></div>`)).join('')}</details>` : ''}
+          ${x.hls.length ? `<details class="hl-fold"><summary class="lbl">劃記 ${x.hls.length} 處</summary>${x.hls.flatMap(h => sentences(hlStripRef(h.t)).map(t => `<div class="hl-item fav-row" data-hk="${esc(x.k)}" data-hp="${esc(h.pid)}" data-hf="${h.from}" style="border-color:${PEN_COLORS[h.c] || PEN_COLORS[0]}"><span><span style="${hlStyle(h)}">${esc(t)}</span></span>${cpBtn(t)}${favBtn('h|' + x.k + '|' + t, { date: x.date, cat: l.name, label: x.label, text: t })}<button class="sw-del" type="button">刪除</button></div>`)).join('')}</details>` : ''}
           ${x.word ? `<div class="lbl">摸著</div><div class="word res">${favWhole('w|' + x.k, x.word, { date: x.date, cat: l.name, label: x.label })}</div>` : ''}
         </div>`; }
 function oldEntry(e, l) { return `
